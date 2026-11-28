@@ -1776,6 +1776,19 @@
       el("button", { class: "nebenknopf", text: "✈️ Meine Airline", onclick: () => { tafelZu(); meineAirline(); } }));
   }
 
+  // Kredit: leihen in Schritten, tilgen jederzeit. Was es kostet, steht direkt daneben.
+  function kreditTeil(p) {
+    const rahmen = L.kreditRahmen(st, L.SPIELER);
+    const schritt = Math.min(1000000, rahmen);
+    const zins = (b) => geld(Math.round(b * L.REGELN.kreditZins)) + " am Tag";
+    return el("div", { class: "kredit-teil" },
+      el("div", { class: "zeile mini" }, el("span", { text: "🏦 Bank: " + (rahmen ? "bis " + geld(rahmen) + " leihbar" : p.kredit ? "kein weiterer Kredit" : "leiht dir gerade nichts") }),
+        p.kredit ? el("b", { class: "rechts minus", text: "Zinsen −" + zins(p.kredit) }) : null),
+      el("div", { class: "knopfreihe" },
+        schritt > 0 ? el("button", { class: "nebenknopf", text: "🏦 " + geld(schritt) + " leihen (" + geld(Math.round(schritt * L.REGELN.kreditZins)) + "/Tag)", onclick: () => { L.kreditAufnehmen(st, schritt); nachAktion(); zeigeKasse(); } }) : null,
+        p.kredit > 0 ? el("button", { class: "nebenknopf", disabled: p.geld <= 0, text: "Tilgen (" + geld(Math.min(p.kredit, Math.max(0, p.geld))) + ")", onclick: () => { L.tilgen(st); nachAktion(); zeigeKasse(); } }) : null));
+  }
+
   function zeigeKasse() {
     const p = ich();
     const lt = st.letzterTag;
@@ -1785,7 +1798,7 @@
       L.verwaltungKosten(p) ? el("div", { class: "zeile mini" }, el("span", { text: "🏢 Verwaltung (" + p.routen.length + " Linien)" }), el("b", { class: "rechts minus", text: "−" + geld(L.verwaltungKosten(p)) + "/Tag" })) : null,
       L.gehaelter(p) ? el("div", { class: "zeile mini" }, el("span", { text: "👔 Assistenten" }), el("b", { class: "rechts minus", text: "−" + geld(L.gehaelter(p)) + "/Tag" })) : null,
       el("div", { class: "saeulen" }, p.verlauf.map((v) => el("div", { style: { height: Math.max(3, Math.abs(v) / max * 58) + "px", background: v >= 0 ? "#4ADE80" : "#F87171" } }))),
-      p.kredit > 0 ? el("button", { class: "hauptknopf", disabled: p.geld <= 0, text: "Kredit tilgen (" + geld(Math.min(p.kredit, Math.max(0, p.geld))) + ")", onclick: () => { L.tilgen(st); nachAktion(); zeigeKasse(); } }) : null,
+      kreditTeil(p),
       lt ? lt.routen.map((r) => el("div", { class: "zeile mini" }, el("span", { class: "farbstrich", style: { background: farbeGewinn(r.gewinn) } }), el("span", { text: L.STADT[r.a].name + " – " + L.STADT[r.b].name }), el("b", { class: "rechts", style: { color: farbeGewinn(r.gewinn) }, text: kurz(r.gewinn) }))) : null);
   }
 
@@ -2132,6 +2145,12 @@
       test.ok && schau ? el("span", { class: "kauf-zahl" + (verlust ? " rot" : ""), text: (verlust ? "Verlust: " + (ratF ? "etwa " : "grob ") + kurz(spanneTag[0]) + " bis " + kurz(spanneTag[1])
         : (ratF ? "✨ Bringt etwa " : "Grob geschätzt ") + kurz(spanneTag[0]) + " bis " + kurz(spanneTag[1]).replace("+", "")) + " am Tag" }) : null,
       test.ok && test.kosten.gesamt ? el("span", { class: "blass mini mitte-text", text: [test.kosten.flugzeug ? "Flugzeug " + geld(test.kosten.flugzeug) : null, test.kosten.slots ? (freiGewaehlt ? "Slots ab " : "Slots ") + geld(test.kosten.slots) : null, (knapp ? "danach bleiben dir nur " : "danach bleiben dir ") + geld(p.geld - test.kosten.gesamt)].filter(Boolean).join(" · ") }) : null,
+      (() => {
+        if (test.ok || test.grund !== "geld" || !test.kosten) return null;
+        const fehlt = Math.ceil((test.kosten.gesamt - p.geld) / L.REGELN.kreditSchritt) * L.REGELN.kreditSchritt;
+        if (fehlt <= 0 || fehlt > L.kreditRahmen(st, L.SPIELER)) return null;
+        return el("button", { class: "nebenknopf", text: "🏦 " + geld(fehlt) + " leihen (kostet " + geld(Math.round(fehlt * L.REGELN.kreditZins)) + " am Tag)", onclick: () => { L.kreditAufnehmen(st, fehlt); nachAktion(); flugSeite(a, b); } });
+      })(),
       el("button", { class: "hauptknopf gross-knopf", disabled: !test.ok,
         text: !test.ok ? (GRUND[test.grund] || "geht nicht") + (test.grund === "geld" && test.kosten ? " (" + geld(test.kosten.gesamt) + ")" : "") : (freiGewaehlt ? "Bieten und " + (neuLinie ? "eröffnen" : "hinzufügen") : neuLinie ? "Linie eröffnen" : "Flug hinzufügen") + (test.kosten.gesamt ? " · " + (freiGewaehlt ? "ab " : "") + geld(test.kosten.gesamt) : ""),
         onclick: () => {

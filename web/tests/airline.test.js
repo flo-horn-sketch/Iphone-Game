@@ -832,3 +832,35 @@ test("Große Flughäfen sind voller: andere Airlines belegen dort vor allem die 
     assert.equal(L.fremdeStunden(st, gross[0].id).join(","), vorher);
   } finally { L.REGELN.fremdBelegt = { 1: 0, 2: 0, 3: 0 }; }
 });
+
+test("Gleiche Regeln: Rivalen zahlen Gehalt nach Stufe", () => {
+  for (const [gegner, lohn] of [["leicht", 3000], ["mittel", 8000], ["schwer", 18000]]) {
+    const st = L.neuesSpiel({ seed: 3, basis: "wien", gegner });
+    for (const id of ["k", "s", "a"]) st.airlines[id].stil = "ruhig";
+    const vorher = st.airlines.k.geld;
+    L.vorruecken(st, 24);
+    assert.equal(vorher - st.airlines.k.geld, lohn, gegner);
+  }
+});
+
+test("Langstrecke: Ticket pro km sinkt ab 1.500 km", () => {
+  const t = (km) => L.ticket(km);
+  assert.ok(t(1500) - t(1000) > (t(6000) - t(5500)) * 1.5);
+  assert.ok(t(5900) < 650 && t(5900) > 450, "Delhi " + t(5900));
+});
+
+test("Kredit: Rahmen halber Firmenwert, Leihen erhöht ihn nicht, Zinsen jeden Tag", () => {
+  const st = leer();
+  const p = st.airlines.p;
+  const r0 = L.kreditRahmen(st, "p");
+  assert.ok(r0 >= L.REGELN.kreditMin);
+  assert.equal(L.kreditAufnehmen(st, r0 + 500000), false);
+  assert.ok(L.kreditAufnehmen(st, 1000000));
+  assert.equal(p.kredit, 1000000);
+  assert.equal(L.kreditRahmen(st, "p"), r0 - 1000000);
+  const g = p.geld;
+  L.vorruecken(st, 24);
+  assert.ok(g - p.geld >= 1000000 * L.REGELN.kreditZins - 1);
+  assert.ok(L.tilgen(st, 500000));
+  assert.equal(p.kredit, 500000);
+});
