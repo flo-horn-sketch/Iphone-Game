@@ -1,6 +1,6 @@
 // Oberfläche von "Luftlinie". Alle Regeln stehen in airline-logik.js, die Karte in airline-karte.js.
 //
-// Aufbau: Die Karte ist zum Schauen da. Neue Linien entstehen nur im Linien-Editor (✏️).
+// Aufbau: Die Karte ist zum Schauen da. Flüge plant man über 🛩️ Flotte und den Planer; Linien stellt man an der Linie selbst ein.
 // Flugzeuge kauft man zusammen mit einem Flug. Unten steht immer genau ein Ziel.
 (function () {
   "use strict";
@@ -961,7 +961,7 @@
         el("div", {}, el("b", { text: "🏗️ Zum Drehkreuz ausbauen" }), el("small", { text: "Eigene Tafel mit 10 Slots, +60 % Umsteiger, mehr Gäste." })),
         el("button", { class: "nebenknopf", disabled: p.geld < ausbauPreis, text: geld(ausbauPreis), onclick: () => { L.drehkreuzAusbauen(st, L.SPIELER, id); nachAktion(); meldung("🏗️", c.name + " ist jetzt dein ausgebautes Drehkreuz."); zeigeStadt(id); } })) : null,
       routen.map(routeZeile),
-      el("button", { class: "hauptknopf", text: eigeneTafel ? "✏️ Neuer Flug ab " + c.name : "✏️ Flug nach " + c.name + " planen", onclick: () => editorOeffnen(eigeneTafel ? { start: id } : { start: p.basis, ziel: id }) }));
+      el("button", { class: "hauptknopf", text: eigeneTafel ? "🗓️ Neuer Flug ab " + c.name : "🗓️ Flug nach " + c.name + " planen", onclick: () => editorOeffnen(eigeneTafel ? { start: id } : { start: p.basis, ziel: id }) }));
   }
 
   // Die Tafel der Heimat (oder eines ausgebauten Drehkreuzes): jede Stunde ein Slot, nur für dich.
@@ -995,7 +995,7 @@
           el("b", { text: gew ? uhr(gew.h) + " Uhr ausgewählt" : "Tippe eine Uhrzeit an" }),
           el("span", { text: gew ? ZEIT_LANG[gew.art] + ". " + (gew.preis ? "Kostet " + geld(gew.preis) + ", gezahlt wird beim Eröffnen des Flugs." : "Geschenkt.") : "Slots kauft man nur zusammen mit einem Flug: Tippe eine Uhrzeit an und plane den Flug." })),
         // Slots gibt es nur zusammen mit einem Flug: Der Knopf öffnet die Planung mit dieser Abflugzeit.
-        gew ? el("button", { class: "hauptknopf", text: "✏️ Flug um " + uhr(gew.h) + " planen",
+        gew ? el("button", { class: "hauptknopf", text: "🗓️ Flug um " + uhr(gew.h) + " planen",
           onclick: () => { const h = gew.h; seite.remove(); ui.modal = false; ui.tafelWahl = null; editorOeffnen({ start: id, vor: { e1: { art: "tafel", h, preis: p.geschenk > 0 ? 0 : L.heimPreis(id, h) } } }); } }) : null));
     feld.append(seite);
     erklaeren("tafel");
@@ -1185,7 +1185,7 @@
     tafel("handel", "🤝 " + c.name + " " + uhr(s.h) + " Uhr", "Slot von " + a.name,
       el("div", { class: "blass mini", text: (F ? a.name + " fliegt darauf nach " + L.STADT[F.von === s.stadt ? F.nach : F.von].name + ". " : a.name + " nutzt den Slot gerade nicht. ") + "Kaufen oder tauschen kannst du ihn, wenn du einen Flug hierher planst." }),
       s.heim ? el("div", { class: "hinweis", text: "Slots an der eigenen Heimat gibt niemand her." })
-        : el("button", { class: "hauptknopf", text: "✏️ Flug planen und Slot kaufen", onclick: () => editorOeffnen({ start: p.basis, ziel: s.stadt, vor: { oeffne: { art: "handel", sid } } }) }),
+        : el("button", { class: "hauptknopf", text: "🗓️ Flug planen und Slot kaufen", onclick: () => editorOeffnen({ start: p.basis, ziel: s.stadt, vor: { oeffne: { art: "handel", sid } } }) }),
       el("button", { class: "nebenknopf", text: "◀ Zum Flughafen", onclick: () => zeigeStadt(s.stadt) }));
   }
 
@@ -1265,8 +1265,34 @@
       sitzplan(e.auslastung),
       geldstapel(e),
       (L.vergleich(st, rid) || []).length > 1 ? el("button", { class: "nebenknopf", text: "⚔️ Mit den Rivalen vergleichen", onclick: () => zeigeDuell(rid) }) : null,
-      el("button", { class: "hauptknopf", text: "＋ Weiterer Flug auf dieser Linie", onclick: () => { const fl = L.fluegeAuf(p, rid)[0]; const a = fl ? fl.von : r.a; flugSeite(a, a === r.a ? r.b : r.a); } }),
-      el("button", { class: "nebenknopf", text: "✏️ Im Editor bearbeiten", onclick: () => editorOeffnen({ linie: rid }) }));
+      ...linieEinstellen(r, e));
+    if (einf.gesehen["erste-linie"] && !tippEl) erklaeren("linie");
+  }
+  // Alles, was man an einer Linie einstellt: ihre Flüge, weitere Flüge, Preis, größeres Flugzeug, schließen.
+  // (Früher stand das in einem eigenen Linien-Editor; jetzt gibt es nur noch einen Ort: die Linie selbst, Florian 2026-11-28.)
+  function linieEinstellen(r, e) {
+    const p = ich(), rid = r.id;
+    const analyst = L.assistent(p, "analyst");
+    const rat = analyst ? ratCache("preis" + rid, () => L.ratPreis(st, rid)) : null;
+    const empf = rat && rat.empfehlung !== r.stufe ? rat.empfehlung : null;
+    const start = e.fluege.length ? e.fluege[0].von : r.a;
+    const neu = () => (ich().routen.some((x) => x.id === rid) ? zeigeRoute(rid) : zeigeFlotte());
+    return [
+      el("b", { class: "abschnitt", text: "Flüge (jeden Tag)" }),
+      e.fluege.map((fl) => el("div", { class: "flugzeile" },
+        el("div", { class: "mitte" },
+          el("b", { text: uhr(fl.z.ab) + " hin · " + uhr(fl.z.rueck) + " zurück" }),
+          el("span", { text: L.TYPEN[fl.typ].kurz + (fl.ruht ? " · heute in der Werkstatt" : " · hin " + prozent(fl.hin.last) + " · zurück " + prozent(fl.zur.last)) + (fl.z.tage > 1 ? " · jeden 2. Tag" : "") })),
+        fl.f ? el("button", { class: "nebenknopf", text: "🗓️", "aria-label": "Planer dieses Flugzeugs", onclick: () => flugzeugPlaner(fl.f) }) : null,
+        sicherKnopf("✕", () => { L.flugStreichen(st, L.SPIELER, fl.id); nachAktion(); neu(); }))),
+      el("button", { class: "hauptknopf", text: "＋ Weiterer Flug auf dieser Linie", onclick: () => flugSeite(start, start === r.a ? r.b : r.a) }),
+      el("b", { class: "abschnitt", text: "Ticketpreis" }),
+      el("div", { class: "blass mini", text: "Billiger bringt mehr Gäste, teurer mehr Geld pro Gast." }),
+      preisSegment(r.stufe, e.km, (s2) => { L.preisStufe(st, L.SPIELER, rid, s2); nachAktion(); zeigeRoute(rid); }, empf),
+      rat ? el("div", { class: "blass mini", text: "✨ " + analyst.name + ": " + (empf ? L.STUFEN[empf].kurz + " brächte etwa " + vonBis(rat.optionen[empf].spanne, kurz) + " am Tag." : "Der Preis passt so.") }) : null,
+      detailsBox("linie", "Details: größeres Flugzeug", umruestenZeile(r, e) || el("div", { class: "blass mini", text: "Gerade gibt es kein größeres Flugzeug für diese Linie." })),
+      sicherKnopf("Linie schließen", () => { L.routeSchliessen(st, L.SPIELER, rid); nachAktion(); zeigeFlotte(); }),
+      el("div", { class: "blass mini", text: "Gestrichene Flüge: Das Flugzeug bleibt in deiner Flotte, die Slots bleiben bis zum Saisonende." })];
   }
 
   // Zwei (oder mehr) gleiche Linien nebeneinander: Preis, Qualität, Gäste. Bei gleichem Preis gewinnt die bessere Airline.
@@ -1298,7 +1324,7 @@
     const p = ich();
     const frei = L.freieFlugzeuge(p);
     tafel("flotte", "Deine Flotte", (p.flotte.length === 1 ? "1 Flugzeug" : p.flotte.length + " Flugzeuge") + (frei.length ? " · " + frei.length + " ohne Flug" : ""),
-      p.flotte.length ? null : el("div", { class: "hinweis", text: "Noch keine Flugzeuge. Du kaufst eins, wenn du im ✏️ Linien-Editor einen Flug anlegst." }),
+      p.flotte.length ? null : el("div", { class: "hinweis", text: "Noch keine Flugzeuge. Tippe auf „＋ Neuer Flug“: Ziel wählen, das Flugzeug kaufst du dabei mit." }),
       p.flotte.map((f) => {
         const t = L.TYPEN[f.typ];
         const ohne = !p.fluege.some((x) => x.f === f.id);
@@ -1316,8 +1342,9 @@
             ohne ? sicherKnopf("Verkaufen · " + geld(t.preis * L.REGELN.verkaufAnteil), () => { L.verkaufen(st, L.SPIELER, f.id); nachAktion(); zeigeFlotte(); }) : null));
       }),
       el("div", { class: "blass mini", text: "Der Balken zeigt den Tag jedes Flugzeugs. Je voller, desto besser verdient es sein Geld." }),
-      el("button", { class: "nebenknopf", text: "＋ Neues Flugzeug mit Flug", onclick: () => editorOeffnen() }),
-      p.routen.length ? el("button", { class: "nebenknopf", text: "✏️ Linien bearbeiten", onclick: () => editorOeffnen({ linie: p.routen[0].id }) }) : null);
+      el("button", { class: "hauptknopf", text: "＋ Neuer Flug", onclick: () => editorOeffnen() }),
+      p.routen.length ? el("b", { class: "abschnitt", text: "Deine Linien (antippen: einstellen)" }) : null,
+      p.routen.slice().sort((x, y) => L.STADT[x.a].name.localeCompare(L.STADT[y.a].name) || L.STADT[x.b].name.localeCompare(L.STADT[y.b].name)).map(routeZeile));
     erklaeren("tagesplan");
   }
 
@@ -1388,7 +1415,7 @@
                 el("small", { text: uhr(z.t.zeiten.ab) + " hin · " + uhr(z.t.zeiten.rueck) + " zurück · " + slotText(z.t) })),
               el("b", { class: "rechts", style: { color: farbeGewinn(z.g) }, text: z.g > 12000 ? "lohnt sich" : z.g > 0 ? "knapp" : "Verlust" })))
             : el("div", { class: "hinweis", text: frei.length ? "Gerade passt kein Ziel mit freiem Slot in die Lücken." : "Kein Platz mehr am Tag." }),
-          el("button", { class: "nebenknopf", text: "✏️ Anderes Ziel auf der Karte wählen", onclick: () => oeffnen({ start: ort, fid }) }))));
+          el("button", { class: "nebenknopf", text: "🗓️ Anderes Ziel auf der Karte wählen", onclick: () => oeffnen({ start: ort, fid }) }))));
     feld.append(seite);
     erklaeren("planer");
   }
@@ -1438,14 +1465,14 @@
   }
 
 
-  // Was dein Analyst über die beste Linie eines Rivalen denkt. Antippen öffnet die Strecke im Editor.
+  // Was dein Analyst über die beste Linie eines Rivalen denkt. Antippen öffnet die Planung dieser Strecke.
   function rivalenLinieEl(aid) {
     const b = L.besteRivalenLinie(st, aid);
     if (!b) return null;
     const N = (id) => L.STADT[id].name;
     const spanneText = b.gewinn[0] === b.gewinn[1] ? "etwa " + kurz(b.gewinn[0]) : kurz(b.gewinn[0]) + " bis " + kurz(b.gewinn[1]).replace("+", "");
     return el("button", { class: "rival-linie", onclick: () => { if (b.duFliegst) return; editorOeffnen({ start: b.a, ziel: b.b }); } },
-      "🔎 Beste Linie " + N(b.a) + "–" + N(b.b) + ": " + spanneText + " am Tag" + (b.duFliegst ? " · fliegst du auch" : " · ✏️"));
+      "🔎 Beste Linie " + N(b.a) + "–" + N(b.b) + ": " + spanneText + " am Tag" + (b.duFliegst ? " · fliegst du auch" : " · 🗓️"));
   }
   function zeigeRang() {
     const liste = L.rangliste(st);
@@ -1590,7 +1617,7 @@
     p.hinweise = (p.hinweise || []).filter((x) => x !== h);
     if (!r) { tafelZu(); return; }
     if (h.vorschlag === "vergleich") { zeigeDuell(r.id); return; }
-    if (h.vorschlag === "groesser") { editorOeffnen({ linie: r.id }); return; }
+    if (h.vorschlag === "groesser") { ui.details = ui.details || {}; ui.details.linie = true; zeigeRoute(r.id); return; }
     if (h.vorschlag === "abziehen") { if (L.flugzeugeAuf(p, r.id).length > 1) L.abziehen(st, L.SPIELER, r.id); }
     else if (h.vorschlag === "schliessen") L.routeSchliessen(st, L.SPIELER, r.id);
     else if (h.vorschlag === "billiger") L.preisStufe(st, L.SPIELER, r.id, "angreifen");
@@ -1625,9 +1652,9 @@
       case "kabine": return { text: `${linie}: Die Kabine der ${typ} passt nicht zu den Gästen. ${Math.round(t.business * 100)} % Business${t.first ? " und " + Math.round(t.first * 100) + " % First" : ""} bringen ${plus}. Der Umbau kostet ${geld(t.preis)} und einen Tag Werkstatt.`, knopf: "💺 Umbauen · " + geld(t.preis) };
       case "bieten": return { text: `In ${N(t.stadt)} wird ein Slot um ${uhr(t.h)} Uhr vergeben. Den können wir gut brauchen: Ich würde etwa ${geld(t.betrag)} bieten.`, knopf: "🎟️ Slot ansehen" };
       case "schliessen": return { text: `${linie} verliert seit ${t.tage} Tagen Geld, und nichts hilft. Schließen bringt ${plus}.`, knopf: "Linie schließen", sicher: true };
-      case "neu": return { text: `Gute Strecke gefunden: ${N(t.start)}–${N(t.ziel)} mit ${typ}. Bringt ${plus}` + (t.kosten > 0 ? `, kostet einmalig ${geld(t.kosten)}.` : "."), knopf: "✏️ Ansehen" };
-      case "mitfliegen": return { text: `${st.airlines[t.wer2].name} verdient auf ${N(t.start)}–${N(t.ziel)} gut: ${t.rivale[0] === t.rivale[1] ? "etwa " + kurz(t.rivale[0]) : kurz(t.rivale[0]) + " bis " + kurz(t.rivale[1]).replace("+", "")} am Tag. Fliegen wir mit, bringt uns das ${plus}. Rechne mit einem Preiskampf.`, knopf: "✏️ Ansehen" };
-      case "plan": return { text: `${st.airlines[t.wer2 || "k"] ? "" : ""}${L.RIVALEN[tippRivale(t)] ? st.airlines[tippRivale(t)].name : "Ein Rivale"} will ${N(t.start)}–${N(t.ziel)} fliegen. Sind wir zuerst da, verzichten sie, und es lohnt sich: ${plus}.`, knopf: "✏️ Zuvorkommen" };
+      case "neu": return { text: `Gute Strecke gefunden: ${N(t.start)}–${N(t.ziel)} mit ${typ}. Bringt ${plus}` + (t.kosten > 0 ? `, kostet einmalig ${geld(t.kosten)}.` : "."), knopf: "🗓️ Ansehen" };
+      case "mitfliegen": return { text: `${st.airlines[t.wer2].name} verdient auf ${N(t.start)}–${N(t.ziel)} gut: ${t.rivale[0] === t.rivale[1] ? "etwa " + kurz(t.rivale[0]) : kurz(t.rivale[0]) + " bis " + kurz(t.rivale[1]).replace("+", "")} am Tag. Fliegen wir mit, bringt uns das ${plus}. Rechne mit einem Preiskampf.`, knopf: "🗓️ Ansehen" };
+      case "plan": return { text: `${st.airlines[t.wer2 || "k"] ? "" : ""}${L.RIVALEN[tippRivale(t)] ? st.airlines[tippRivale(t)].name : "Ein Rivale"} will ${N(t.start)}–${N(t.ziel)} fliegen. Sind wir zuerst da, verzichten sie, und es lohnt sich: ${plus}.`, knopf: "🗓️ Zuvorkommen" };
       default: return null;
     }
   }
@@ -1729,7 +1756,7 @@
           (w.neu || []).length ? el("div", { class: "blass mini", text: "Neue Strecken, die ich mir anschauen würde:" }) : null,
           (w.neu || []).filter((v) => !L.routeVon(p, v.start, v.ziel)).map((v) => el("div", { class: "zeile mini" },
             el("span", { text: "→ " + L.STADT[v.start].name + " – " + L.STADT[v.ziel].name + " " + TYP_ICON[v.typ] }),
-            el("button", { class: "nebenknopf rechts", text: "✏️ " + vonBis(v.gewinn, kurz), onclick: () => editorOeffnen({ start: v.start, ziel: v.ziel, vor: { stufe: v.preis, typ: v.typ } }) })))));
+            el("button", { class: "nebenknopf rechts", text: "🗓️ " + vonBis(v.gewinn, kurz), onclick: () => editorOeffnen({ start: v.start, ziel: v.ziel, vor: { stufe: v.preis, typ: v.typ } }) })))));
       }
       teile.push(el("div", { class: "blass mini", text: "Nur Schätzungen (" + ctrl.mackeText + "). Jahreszeit und Konkurrenz ändern die Nachfrage." }));
     }
@@ -1759,13 +1786,13 @@
     const extra = [];
     if (g.art === "messe") {
       titel = "Messe in " + stadt; text = "Ab Tag " + g.von + " drei Tage lang doppelt so viele Geschäftsreisende.";
-      extra.push(el("button", { class: "hauptknopf", text: "✏️ Flug nach " + stadt + " planen", onclick: () => editorOeffnen({ start: p.basis, ziel: g.stadt }) }));
+      extra.push(el("button", { class: "hauptknopf", text: "🗓️ Flug nach " + stadt + " planen", onclick: () => editorOeffnen({ start: p.basis, ziel: g.stadt }) }));
     } else if (g.art === "plan") {
       const a = st.airlines[g.aid];
       bildName = "air-ereignis-plan";
       titel = a.name + " plant " + L.STADT[g.von].name + " – " + stadt;
       text = `In ${Math.max(1, g.tag - L.tagVon(st))} Tagen geht es los. Fliegst du die Strecke vorher, verzichtet ${a.name}.`;
-      extra.push(el("button", { class: "hauptknopf", text: "✏️ Zuvorkommen", onclick: () => editorOeffnen({ start: g.von, ziel: g.stadt }) }));
+      extra.push(el("button", { class: "hauptknopf", text: "🗓️ Zuvorkommen", onclick: () => editorOeffnen({ start: g.von, ziel: g.stadt }) }));
     } else if (g.art === "slotangebot") {
       const a = st.airlines[g.aid];
       const F = L.slotFlug(p, g.slot);
@@ -1813,21 +1840,23 @@
           el("div", { class: "angebot-zeile" }, el("b", { text: "→ " + L.STADT[o.ziel].name }), el("span", { class: "plus", text: kurz(o.von) + " bis " + kurz(o.bis) + " am Tag" })),
           el("div", { class: "angebot-zeile" }, el("span", { text: L.TYPEN[o.typ].name }), el("span", { class: "kostet", text: "kostet " + geld(o.gesamt) })),
           el("span", { class: "grund", text: o.grund })))),
-      el("button", { class: "nebenknopf", text: "✏️ Lieber selbst planen", onclick: () => { ui.angebote = null; editorOeffnen(); } }));
+      el("button", { class: "nebenknopf", text: "🗓️ Lieber selbst planen", onclick: () => { ui.angebote = null; editorOeffnen(); } }));
   }
 
-  // ---------- Linien-Editor ----------
-  // Der einzige Weg zu neuen Linien. Links deine Linien, rechts der aktuelle Schritt.
+  // ---------- Flug planen: Ziel auf der Karte wählen ----------
+  // Kein eigener Editor mehr (Florian): Die Karte zeigt grün, was sich lohnt; ein Ziel antippen öffnet die Flugplanung.
+  // Linien stellt man an der Linie selbst ein, Flugzeuge im Planer. Alles ist unter 🛩️ Flotte erreichbar.
   let editorEl = null;
   function editorOeffnen(opt) {
     opt = opt || {};
     entscheidungFertig();
+    if (opt.linie) { if (ui.editor) editorZu(); zeigeRoute(opt.linie); return; }
     if (tafelEl) { tafelEl.remove(); tafelEl = null; } feld.classList.remove("tafel-an");
     ui.tafel = null; ui.stadt = null; ui.route = null;
-    ui.editor = { start: opt.start || (opt.linie ? null : ich().basis), ziel: opt.ziel || null, linie: opt.linie || null, vor: opt.vor || null, fid: opt.fid || null };
+    ui.editor = { start: opt.start || ich().basis, ziel: opt.ziel || null, vor: opt.vor || null, fid: opt.fid || null };
     feld.classList.add("editor-an");
     editorZeichnen();
-    if (!gesehen("editor")) tippZeigen("Das ist der Linien-Editor. Die Startstadt ist schon gewählt. Grün leuchtende Ziele lohnen sich und haben einen Slot frei: Tippe eins an.", editorEl.querySelector(".editor-mitte"), "unten", "Okay");
+    if (!gesehen("editor") && !opt.ziel) tippZeigen("Wohin soll es gehen? Grün leuchtende Ziele lohnen sich und haben einen Slot frei: Tippe eins an.", editorEl.querySelector(".editor-mitte"), "unten", "Okay");
   }
   function editorZu() {
     ui.editor = null;
@@ -1838,49 +1867,44 @@
     tippWeg();
     karteZeichnen();
   }
+  // Zurück: zum Planer des Flugzeugs, sonst zur Flotte (wenn es eine gibt), sonst auf die Karte.
+  function editorZurueck() {
+    const e = ui.editor;
+    const fid = e && e.fid;
+    editorZu();
+    if (fid && ich().flotte.some((f) => f.id === fid)) flugzeugPlaner(fid);
+    else if (ich().flotte.length) zeigeFlotte();
+  }
   function editorTippen(t) {
     const e = ui.editor;
-    if (t && t.dataset.route) { editorLinie(t.dataset.route); return; }
     if (!t || !t.dataset.stadt) return;
     const id = t.dataset.stadt;
     if (e.fid && id !== e.start) { e.ziel = id; editorZeichnen(); return; }
-    if (e.linie) { e.linie = null; e.start = id; e.ziel = null; }
-    else if (!e.start || e.wahlStart) { e.start = id; e.ziel = null; e.wahlStart = false; }
+    if (!e.start || e.wahlStart) { e.start = id; e.ziel = null; e.wahlStart = false; }
     else if (id === e.start) { e.ziel = null; }
     else e.ziel = id;
     e.typ = null;
     editorZeichnen();
   }
-  function editorLinie(rid) {
-    ui.editor = { start: null, ziel: null, linie: rid, typ: null, stufe: "normal" };
-    editorZeichnen();
-  }
+  function editorLinie(rid) { editorZu(); zeigeRoute(rid); }
 
   function editorZeichnen() {
     if (!ui.editor) return;
     const p = ich();
     const e = ui.editor;
     if (editorEl) editorEl.remove();
-    const liste = el("div", { class: "editor-liste" },
-      el("button", { class: "wahl neu" + (!e.linie ? " an" : ""), onclick: () => { ui.editor = { start: p.basis, ziel: null, linie: null, typ: null, stufe: "normal" }; editorZeichnen(); } },
-        el("span", { class: "plus-gross", text: "＋" }), el("b", { text: "Neue Linie" })),
-      p.flotte.length ? el("button", { class: "wahl", onclick: () => { editorZu(); zeigeFlotte(); } }, el("span", { class: "plus-gross", text: "🗓️" }), el("b", { text: "Flugzeuge planen" })) : null,
-      p.routen.map((r) => { const z = routeZeile(r); if (e.linie === r.id) z.classList.add("an"); return z; }));
     let mitte;
-    if (e.linie) mitte = "Linie bearbeiten";
-    else if (!e.start || e.wahlStart) mitte = "① Tippe die Startstadt an";
+    if (!e.start || e.wahlStart) mitte = "Tippe die Startstadt an";
     else if (!e.ziel && e.fid) mitte = "Ziel für deinen " + L.TYPEN[(p.flotte.find((f) => f.id === e.fid) || { typ: "a320" }).typ].kurz + ": grün passt in seinen Tag";
-    else if (!e.ziel) mitte = "② Tippe ein Ziel an: grün lohnt sich";
-    else mitte = "③ Zeiten und Flugzeug wählen";
-    editorEl = el("div", { class: "editor" },
+    else if (!e.ziel) mitte = "Tippe ein Ziel an: grün lohnt sich";
+    else mitte = "Zeiten und Flugzeug wählen";
+    editorEl = el("div", { class: "editor nur-kopf" },
       el("div", { class: "editor-kopf" },
-        el("span", { class: "editor-titel", text: "✏️ Linien-Editor" }),
-        el("span", { class: "editor-mitte", text: mitte }),
-        el("button", { class: "hauptknopf klein", text: "Fertig", onclick: editorZu })),
-      liste);
+        el("button", { class: "nebenknopf klein", text: "◀ Zurück", onclick: editorZurueck }),
+        el("span", { class: "editor-titel", text: "🗓️ Flug planen" }),
+        el("span", { class: "editor-mitte", text: mitte })));
     feld.append(editorEl);
-    if (e.linie) linieBearbeiten(e.linie);
-    else if (e.start && e.ziel) { if (tafelEl) { tafelEl.remove(); tafelEl = null; } feld.classList.remove("tafel-an"); const vor = e.vor || (e.fid ? { fid: e.fid } : null); e.vor = null; flugSeite(e.start, e.ziel, vor); }
+    if (e.start && e.ziel) { if (tafelEl) { tafelEl.remove(); tafelEl = null; } feld.classList.remove("tafel-an"); const vor = e.vor || (e.fid ? { fid: e.fid } : null); e.vor = null; flugSeite(e.start, e.ziel, vor); }
     else if (e.start) startTafel(e.start);
     else if (tafelEl) { tafelEl.remove(); tafelEl = null; } feld.classList.remove("tafel-an");
     karteZeichnen();
@@ -1897,7 +1921,7 @@
       el("div", { class: "legende gross" }, [["gruen", "lohnt sich"], ["gelb", "knapp"], ["rot", "Verlust"], ["grau", "kein Slot oder zu weit"]].map(([k, t]) => el("span", {}, el("i", { style: { background: HEAT[k] } }), t))),
       !hat ? el("div", { class: "hinweis orange", text: "In " + L.STADT[id].name + " hast du keinen freien Slot. Ohne Slot kein Abflug." })
         : el("div", { class: "hinweis gruen", text: gruen ? `${gruen} Ziele leuchten grün. Tippe eins auf der Karte an.` : "Von hier lohnt sich gerade kein Ziel mit freiem Slot." }),
-      el("div", { class: "blass mini", text: "Farbig sind nur Ziele, an denen du gerade einen Slot bekommst, auch per Sofortkauf." }),
+      el("div", { class: "blass mini", text: "Farbig sind nur Ziele, an denen du gerade einen Slot bekommen kannst." }),
       fest ? el("button", { class: "nebenknopf", text: "🗓️ Zurück zum Planer", onclick: () => { const fid = fest.id; editorZu(); flugzeugPlaner(fid); } }) : null,
       fest ? null : L.hatTafel(p, id) ? el("button", { class: "nebenknopf", text: "🎟️ Deine Slot-Tafel in " + L.STADT[id].name, onclick: () => tafelSeite(id) }) : null,
       fest ? null : el("button", { class: "nebenknopf", text: "Andere Startstadt wählen", onclick: () => { ui.editor.wahlStart = true; ui.editor.ziel = null; editorZeichnen(); } }));
@@ -2090,10 +2114,9 @@
           zu(true);
           nachAktion();
           meldungenZeigen();
-          if (!ui.editor) feld.classList.add("editor-an");
-          ui.editor = { start: null, ziel: null, linie: r.route.id, typ: null, stufe: "normal" };
-          editorZeichnen();
-          if (!gesehen("erste-linie")) tippZeigen("Deine erste Linie fliegt! Jeden Tag ein Hin- und ein Rückflug. Tippe auf „Fertig“, um zuzuschauen.", editorEl.querySelector(".hauptknopf.klein"), "unten", "Okay");
+          editorZu();
+          zeigeRoute(r.route.id);
+          if (!gesehen("erste-linie")) tippZeigen("Deine erste Linie fliegt! Jeden Tag ein Hin- und ein Rückflug. Hier stellst du sie ein. Wiederfinden kannst du alles oben unter 🛩️ Flotte.", hud.linien, "unten", "Okay");
         } })));
     seite.append(el("div", { class: "flug-reihe" }, spalte1, spalte2, spalte3));
     if (freiGewaehlt && einf.gesehen["regel-slots"]) erklaeren("bieten");
@@ -2108,37 +2131,6 @@
       { angreifen: "🔻 Billiger", normal: "● Normal", abschoepfen: "🔺 Teurer" }[id] + (empf === id ? " ✨" : ""),
       el("small", { text: Math.round(L.ticket(km) * L.profil(p).preis * s.preis) + " €" }))));
   }
-
-  function linieBearbeiten(rid) {
-    const p = ich();
-    const r = p.routen.find((x) => x.id === rid);
-    if (!r) { ui.editor = { start: p.basis, ziel: null, linie: null, typ: null, stufe: "normal" }; editorZeichnen(); return; }
-    const e = L.rechnung(st).routen[rid];
-    const analyst = L.assistent(p, "analyst");
-    const rat = analyst ? ratCache("preis" + rid, () => L.ratPreis(st, rid)) : null;
-    const empf = rat && rat.empfehlung !== r.stufe ? rat.empfehlung : null;
-    const start = e.fluege.length ? e.fluege[0].von : r.a;
-    tafel("editor", L.STADT[r.a].name + " – " + L.STADT[r.b].name, e.km.toLocaleString("de-DE") + " km",
-      el("div", { class: "zeile" }, el("span", { class: "gross zahl", style: { color: farbeGewinn(e.gewinn) }, text: kurz(e.gewinn) }), el("span", { class: "blass", text: "pro Tag" })),
-      e.zubringer > 1000 ? el("div", { class: "hinweis gruen", text: `🔁 Bringt zusätzlich ${kurz(e.zubringer)} auf Anschlussflügen.` }) : null,
-      sitzplan(e.auslastung),
-      el("div", { class: "blass mini", text: "Flüge auf dieser Linie (jeden Tag):" }),
-      e.fluege.map((fl) => el("div", { class: "flugzeile" },
-        el("div", { class: "mitte" },
-          el("b", { text: uhr(fl.z.ab) + " hin · " + uhr(fl.z.rueck) + " zurück" }),
-          el("span", { text: L.TYPEN[fl.typ].kurz + (fl.ruht ? " · heute in der Werkstatt" : " · hin " + prozent(fl.hin.last) + " · zurück " + prozent(fl.zur.last)) + (fl.z.tage > 1 ? " · jeden 2. Tag" : "") })),
-        fl.f ? el("button", { class: "nebenknopf", text: "🗓️", "aria-label": "Planer dieses Flugzeugs", onclick: () => flugzeugPlaner(fl.f) }) : null,
-        sicherKnopf("✕", () => { L.flugStreichen(st, L.SPIELER, fl.id); nachAktion(); if (ich().routen.some((x) => x.id === rid)) editorZeichnen(); else { ui.editor = { start: p.basis, ziel: null, linie: null, typ: null, stufe: "normal" }; editorZeichnen(); } }))),
-      el("button", { class: "hauptknopf", text: "＋ Weiterer Flug auf dieser Linie", onclick: () => flugSeite(start, start === r.a ? r.b : r.a) }),
-      el("div", { class: "blass mini", text: "Ticketpreis: billiger bringt mehr Gäste, teurer mehr Geld pro Gast." }),
-      preisSegment(r.stufe, e.km, (s) => { L.preisStufe(st, L.SPIELER, rid, s); nachAktion(); editorZeichnen(); }, empf),
-      rat ? el("div", { class: "blass mini", text: "✨ " + analyst.name + ": " + (empf ? L.STUFEN[empf].kurz + " brächte etwa " + vonBis(rat.optionen[empf].spanne, kurz) + " am Tag." : "Der Preis passt so.") }) : null,
-      detailsBox("linie", "Details: größeres Flugzeug", umruestenZeile(r, e) || el("div", { class: "blass mini", text: "Gerade gibt es kein größeres Flugzeug für diese Linie." })),
-      sicherKnopf("Linie schließen", () => { L.routeSchliessen(st, L.SPIELER, rid); nachAktion(); ui.editor = { start: p.basis, ziel: null, linie: null, typ: null, stufe: "normal" }; editorZeichnen(); }),
-      el("div", { class: "blass mini", text: "Gestrichene Flüge: Das Flugzeug bleibt in deiner Flotte, die Slots bleiben bis zum Saisonende." }));
-    if (einf.gesehen["erste-linie"] && !tippEl) erklaeren("linie");
-  }
-
 
   // Knopf für Schritte, die etwas wegnehmen: erst beim zweiten Tippen passiert es.
   function sicherKnopf(text, aktion) {
@@ -2175,7 +2167,7 @@
     return el("div", {}, el("div", { class: "blass mini", text: "⬆ Umrüsten (" + L.TYPEN[k0.alt.typ].kurz + " wird verkauft):" }),
       el("div", { class: "knopfreihe" }, typen.map((t) => {
         const k = L.umruestenKosten(st, L.SPIELER, r.id, t);
-        return el("button", { class: "nebenknopf", disabled: p.geld < k.preis, text: L.TYPEN[t].kurz + " · " + geld(k.preis), onclick: () => { L.umruesten(st, L.SPIELER, r.id, t); nachAktion(); editorZeichnen(); } });
+        return el("button", { class: "nebenknopf", disabled: p.geld < k.preis, text: L.TYPEN[t].kurz + " · " + geld(k.preis), onclick: () => { L.umruesten(st, L.SPIELER, r.id, t); nachAktion(); zeigeRoute(r.id); } });
       })));
   }
   // ---------- Statistik ----------
@@ -2263,8 +2255,7 @@
       punkt("✈️", "Meine Airline", meineAirline),
       punkt("📋", "Berichte", zeigeBericht),
       punkt("🎟️", "Slots", slotListe),
-      punkt("🛩️", "Deine Flotte", zeigeFlotte),
-      punkt("✏️", "Linien-Editor", () => editorOeffnen()),
+      punkt("🛩️", "Flotte und Linien", zeigeFlotte),
       punkt("🏆", "Rangliste", zeigeRang),
       punkt("📊", "Statistik", () => statistikZeigen()),
       punkt("💰", "Kasse", zeigeKasse),
@@ -2292,7 +2283,7 @@
     tafel: { bild: "air-regel-tafel", icon: "🏠", titel: "Deine Slot-Tafel", text: "Zu Hause gehört die Tafel dir allein: von 5 bis 23 Uhr jede Stunde ein Slot. Zwei bekommst du geschenkt, weitere kosten einen festen Preis. Slots nimmst du immer beim Planen eines Flugs: Tippe eine Uhrzeit an und plane los. Diese Slots verlierst du nie." },
     tagesplan: { bild: "air-regel-tagesplan", icon: "🗓️", titel: "Ein Flugzeug, viele Flüge", text: "Ein Flugzeug kann mehrmals am Tag fliegen, auch zu verschiedenen Zielen. Der Balken zeigt seinen Tag. Je voller der Balken, desto besser verdient das Flugzeug sein Geld. Oben unter 🛩️ Flotte öffnet 🗓️ Planen den Planer jedes Flugzeugs." },
     planer: { bild: "air-regel-planer", icon: "🗓️", titel: "Der Planer", text: "Hier siehst du den Tag eines Flugzeugs: Wo es fliegt und wann es frei ist. Rechts stehen Ziele, die noch in seine Lücken passen. Tipp eins an, dann ist der Flug schon ausgefüllt: Zeiten, Slots und dieses Flugzeug." },
-    linie: { bild: "air-regel-linie", icon: "✏️", titel: "Deine Linie einstellen", text: "Hier siehst du alle Flüge der Linie mit Uhrzeit und wie voll sie sind. ＋ legt einen weiteren Flug an, ✕ streicht einen. Der Preis 🔻 billiger oder 🔺 teurer gilt für die ganze Linie." },
+    linie: { bild: "air-regel-linie", icon: "🛩️", titel: "Deine Linie einstellen", text: "Tippe eine Linie auf der Karte oder unter 🛩️ Flotte an. Du siehst alle ihre Flüge mit Uhrzeit und wie voll sie sind. ＋ legt einen weiteren Flug an, ✕ streicht einen. Der Preis 🔻 billiger oder 🔺 teurer gilt für die ganze Linie." },
     bieten: { bild: "air-regel-bieten", icon: "🎟️", titel: "Buchen heißt bieten", text: "An fremden Flughäfen ist jede freie Stunde zu haben, bis der Flughafen voll ist. Wer bucht, bietet den Grundpreis. Dann haben alle anderen 5 Sekunden, um einen Schritt höher zu gehen. Jedes neue Gebot startet die 5 Sekunden neu. Bietet keiner mehr, gewinnt das letzte Gebot. Will ein Rivale einen Slot in deinem Netz, darfst du auch mitbieten." },
     meine: { bild: "air-regel-meine", icon: "✈️", titel: "Meine Airline", text: "Im Menü ☰ unter „Meine Airline“: Name, Farbe und deine Grundsätze wie Essen, Koffer und Sitzabstand. Unter jeder Einstellung steht, was sie sofort bewirkt. Am nächsten Morgen meldet das Spiel, was eine Änderung wirklich gebracht hat." },
     reisende: { bild: "air-regel-reisende", icon: "👥", titel: "Reisende sind begrenzt", text: "Jede Stadt hat nur eine feste Zahl Reisender am Tag. Alle Flüge und alle Airlines teilen sie sich. Der Balken am Flughafen zeigt, wie viele schon fliegen. Zwei Flüge kurz nacheinander nehmen sich die Gäste weg." },
