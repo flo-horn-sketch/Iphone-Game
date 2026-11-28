@@ -293,6 +293,9 @@ button:disabled { opacity: .4; cursor: default; }
   border-radius: 12px; padding: 7px 10px; box-shadow: 0 4px 14px rgba(0,0,0,.4); box-sizing: border-box; pointer-events: none; }
 .editor-liste { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; touch-action: pan-y; }
 .editor-liste > * { flex-shrink: 0; }
+.editor.nur-kopf { bottom: auto; pointer-events: none; }
+.editor.nur-kopf .editor-kopf > * { pointer-events: auto; }
+.editor-kopf .nebenknopf.klein { padding: 5px 10px; font-size: 12px; flex: none; }
 .wahl.an { border-color: var(--gold); background: rgba(242,193,78,.12); }
 .wahl.neu { justify-content: center; border: 1px dashed rgba(242,193,78,.6); }
 .plus-gross { font-size: 18px; font-weight: 800; color: var(--gold); }
