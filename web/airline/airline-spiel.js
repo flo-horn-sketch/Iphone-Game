@@ -15,9 +15,6 @@
   const SEK_PRO_STUNDE = 2.5;          // ein Tag dauert eine Minute
   const SVG = "http://www.w3.org/2000/svg";
   const TEMPI = [0, 1, 2, 4];
-  // Finger, die gerade auf dem Bildschirm liegen (siehe "Tippen zuverlässig" unten).
-  const finger = new Map();
-  let fingerAufgaben = [], fingerTimer = 0, klickZahl = 0, nachgeholt = null;
 
   const feld = document.getElementById("feld");
   const rahmen = document.getElementById("rahmen");
@@ -745,7 +742,6 @@
 
   function hudAktualisieren() {
     if (!st || !hud.geldB) return;
-    fingerAufraeumen();
     const p = ich();
     const tag = L.tagVon(st);
     const rufSig = p.name + p.farbe + Math.round(p.ruf);
@@ -762,11 +758,10 @@
     textSetzen(hud.kerosin, st.kerosin !== 1 ? (st.kerosin < 1 ? "⛽⬇" : "⛽⬆") : "");
     hud.kerosin.title = st.kerosin < 1 ? "Kerosin billiger" : "Kerosin teurer";
     hud.balken.style.width = ((st.zeit % 24) / 24 * 100).toFixed(1) + "%";
-    textSetzen(hud.tempo, ["❚❚", "▶", "▶▶", "▶▶▶"][TEMPI.indexOf(ui.tempo)]);
+    hud.tempo.textContent = ["❚❚", "▶", "▶▶", "▶▶▶"][TEMPI.indexOf(ui.tempo)];
     hud.tempo.classList.toggle("pause", ui.tempo === 0);
     const pl = L.platz(st);
-    const platzSig = pl + "|" + (L.tagVon(st) < L.REGELN.rangAb) + "|" + !!st.rennen;
-    if (hud.platzSig !== platzSig) hud.platzSig = platzSig, hud.platz.replaceChildren(el("span", { class: "stufen-bild" }, [3, 1, 2].map((i) => el("i", { class: i === pl ? "an" : "", style: { height: (i === 1 ? 14 : i === 2 ? 10 : 7) + "px" } }))), el("b", { text: L.tagVon(st) < L.REGELN.rangAb ? "–" : pl + "." }),
+    hud.platz.replaceChildren(el("span", { class: "stufen-bild" }, [3, 1, 2].map((i) => el("i", { class: i === pl ? "an" : "", style: { height: (i === 1 ? 14 : i === 2 ? 10 : 7) + "px" } }))), el("b", { text: L.tagVon(st) < L.REGELN.rangAb ? "–" : pl + "." }),
       ...(st.rennen ? [el("span", { class: "abzeichen rennen-abzeichen", text: "🏁" })] : []));
     const frei = L.freieFlugzeuge(p).length;
     hud.frei.textContent = frei; hud.frei.style.display = frei ? "" : "none";
@@ -778,7 +773,7 @@
     hud.bericht.style.display = au.length || ctrl ? "" : "none";
     textSetzen(hud.bericht, laeuft && !fertig ? "⏳" : "📋");
     hud.bericht.classList.toggle("neu", fertig);
-    if (!finger.size) zielZeichnen();   // die Ziel-Leiste ist ein Knopf: nicht unter dem Finger umbauen
+    zielZeichnen();
     warnungZeichnen();
   }
 
@@ -2468,7 +2463,7 @@
       if (L.tagVon(st) !== tagVorher) tagEnde();
       if (st.ende) { endeSeite(); return; }
       if (st.auktion) auktionPruefen();
-      if (st.gelegenheiten.length !== gelVorher || L.tagVon(st) !== tagVorher) wennFingerWeg(entscheidungPruefen);
+      if (st.gelegenheiten.length !== gelVorher || L.tagVon(st) !== tagVorher) entscheidungPruefen();
     }
     fliegerZeichnen();
     if (jetzt - letzteHud > 250) {
@@ -2480,7 +2475,7 @@
   function tagEnde() {
     heatCache = null;
     karteZeichnen();
-    wennFingerWeg(tafelNeu);          // nicht unter dem Finger neu bauen, sonst geht der Tipp verloren
+    tafelNeu();
     meldungenZeigen();
     const lt = st.letzterTag;
     if (lt && lt.tag !== ui.letzterAbschluss) {
@@ -2726,71 +2721,6 @@
   document.addEventListener("visibilitychange", () => { if (document.hidden) speichern(); });
   window.addEventListener("pagehide", speichern);
   skalieren();
-
-  // ---------- Tippen zuverlässig ----------
-  // Auf dem iPhone geht ein Tipp verloren, wenn der Knopf zwischen Berühren und Loslassen neu gebaut wird
-  // (die Uhr läuft weiter und baut Tafeln und Anzeigen neu). Darum:
-  // 1. Solange ein Finger liegt, baut das Spiel Tafeln nicht von selbst neu (wennFingerWeg).
-  // 2. Ging ein Tipp trotzdem verloren, holt das Spiel ihn am selben Knopf nach.
-  const KNOPF = "button";
-  const knopfSig = (k) => k.className + "|" + (k.getAttribute("aria-label") || "") + "|" + (k.textContent || "").trim().slice(0, 80);
-  function wennFingerWeg(f) {
-    if (!finger.size && !fingerTimer) { f(); return; }
-    if (!fingerAufgaben.includes(f)) fingerAufgaben.push(f);
-  }
-  function fingerAufgabenSpaeter() {
-    clearTimeout(fingerTimer);
-    // Etwas warten: Der Klick kommt auf dem iPhone erst kurz nach dem Loslassen.
-    fingerTimer = setTimeout(() => {
-      fingerTimer = 0;
-      if (finger.size) return;
-      const a = fingerAufgaben; fingerAufgaben = [];
-      for (const f of a) f();
-    }, 350);
-  }
-  // Falls ein Loslassen nie ankommt (App im Hintergrund o. Ä.): alte Finger vergessen, damit nichts liegen bleibt.
-  function fingerAufraeumen() {
-    const jetzt = performance.now();
-    for (const [id, f] of finger) if (jetzt - f.t > 4000) finger.delete(id);
-    if (!finger.size && fingerAufgaben.length && !fingerTimer) fingerAufgabenSpaeter();
-  }
-  document.addEventListener("visibilitychange", () => { if (document.hidden) { finger.clear(); fingerAufraeumen(); } });
-  document.addEventListener("pointerdown", (e) => {
-    const ziel = e.target instanceof Element ? e.target : null;
-    const knopf = ziel && ziel.closest(KNOPF);
-    nachgeholt = null;                                            // ein neuer Tipp ist ein neuer Tipp
-    finger.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), ziel, knopf, sig: knopf ? knopfSig(knopf) : "", klicks: klickZahl });
-  }, true);
-  document.addEventListener("click", (e) => {
-    // Ein echter Klick, der nach dem Nachholen doch noch kommt, darf nicht ein zweites Mal wirken.
-    if (e.isTrusted && nachgeholt && performance.now() - nachgeholt.t < 700 && (nachgeholt.knopf.contains(e.target) || (nachgeholt.alt && nachgeholt.alt.contains(e.target)))) {
-      e.stopImmediatePropagation(); e.preventDefault(); nachgeholt = null; return;
-    }
-    klickZahl++;
-  }, true);
-  function fingerHoch(e, abgebrochen) {
-    const f = finger.get(e.pointerId);
-    finger.delete(e.pointerId);
-    if (!finger.size) fingerAufgabenSpaeter();
-    if (abgebrochen || !f || !f.knopf || e.pointerType === "mouse") return;
-    if (Math.hypot(e.clientX - f.x, e.clientY - f.y) > 12 || performance.now() - f.t > 1000) return;
-    const x = e.clientX, y = e.clientY;
-    setTimeout(() => {
-      if (klickZahl !== f.klicks) return;                         // der Tipp ist angekommen
-      let k = null;
-      if (f.knopf.isConnected && f.ziel && !f.ziel.isConnected) k = f.knopf;   // nur der Inhalt des Knopfs wurde neu gebaut
-      else if (!f.knopf.isConnected) {                            // der ganze Knopf wurde neu gebaut: denselben an derselben Stelle suchen
-        const da = document.elementFromPoint(x, y);
-        const neu = da && da.closest(KNOPF);
-        if (neu && knopfSig(neu) === f.sig) k = neu;
-      }
-      if (!k || k.disabled) return;
-      nachgeholt = { knopf: k, alt: f.knopf, t: performance.now() };
-      k.click();
-    }, 180);
-  }
-  document.addEventListener("pointerup", (e) => fingerHoch(e, false), true);
-  document.addEventListener("pointercancel", (e) => fingerHoch(e, true), true);
 
   // Kein Seitenzoom wie im Browser (Zwei-Finger, Doppeltipp, Strg+Rad). Die Karte zoomt weiter über ihre eigenen Gesten.
   for (const art of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(art, (e) => e.preventDefault(), { passive: false });
