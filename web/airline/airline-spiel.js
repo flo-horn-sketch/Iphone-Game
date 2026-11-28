@@ -1413,7 +1413,8 @@
               el("span", { class: "farbstrich", style: { background: farbeGewinn(z.g) } }),
               el("div", { class: "mitte" }, el("b", { text: z.c.name + (z.linie ? " · weiterer Flug" : "") }),
                 el("small", { text: uhr(z.t.zeiten.ab) + " hin · " + uhr(z.t.zeiten.rueck) + " zurück · " + slotText(z.t) })),
-              el("b", { class: "rechts", style: { color: farbeGewinn(z.g) }, text: z.g > 12000 ? "lohnt sich" : z.g > 0 ? "knapp" : "Verlust" })))
+              el("div", { class: "rechts ergebnis", style: { color: farbeGewinn(z.g) } },
+                el("b", { text: kurz(grob(z.g)[0]) + " bis " + kurz(grob(z.g)[1]).replace("+", "") }), el("small", { text: z.g > 0 ? "am Tag" : "Verlust am Tag" }))))
             : el("div", { class: "hinweis", text: frei.length ? "Gerade passt kein Ziel mit freiem Slot in die Lücken." : "Kein Platz mehr am Tag." }),
           el("button", { class: "nebenknopf", text: "🗓️ Anderes Ziel auf der Karte wählen", onclick: () => oeffnen({ start: ort, fid }) }))));
     feld.append(seite);
