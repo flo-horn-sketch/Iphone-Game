@@ -1348,6 +1348,19 @@
         zubringerWert += 2 * pax * u.preis * (1 - meinAnteil);
       }
       k.eco.pax += umst;
+      // Wie voll jeder einzelne Flug wirklich ist: eigene Gäste plus Umsteiger, die freie Plätze füllen.
+      // So passen die Zahlen je Flug zur Gesamtzahl der Linie (Florian 2026-11-28: "97 % verkauft, aber unten hin 73 %").
+      {
+        const roh = e.fluege.reduce((s, fl) => s + fl.hin.pax + fl.zur.pax, 0) / 2;
+        const kl = roh > 0 ? Math.min(1, lokal / roh) : 0;
+        const frei = {};
+        for (const fl of e.fluege) for (const [d, ab] of [[fl.hin, fl.von], [fl.zur, fl.nach]]) frei[ab] = (frei[ab] || 0) + Math.max(0, d.sitze - d.pax * kl);
+        for (const fl of e.fluege) for (const [d, ab] of [[fl.hin, fl.von], [fl.zur, fl.nach]]) {
+          const rest = Math.max(0, d.sitze - d.pax * kl);
+          d.umst = frei[ab] > 0 ? Math.min(rest, umst * rest / frei[ab]) : 0;
+          d.voll = d.sitze > 0 ? Math.min(1, (d.pax * kl + d.umst) / d.sitze) : 0;
+        }
+      }
       e.pax = 2 * (lokal + umst);
       e.auslastung = e.sitzePlaetze > 0 ? (lokal + umst) / e.sitzePlaetze : 0;
       e.extras = 2 * (lokal + umst) * sv.extra;
