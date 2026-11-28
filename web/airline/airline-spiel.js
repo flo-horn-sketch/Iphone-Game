@@ -678,7 +678,7 @@
     hud.geldB = el("b", { class: "zahl" });
     hud.geldS = el("small", { class: "zahl" });
     hud.chef = el("span", { class: "hud-chef" });
-    hud.geldK = el("button", { class: "kachel geld", onclick: zeigeKasse }, hud.chef, el("span", { class: "geld-spalte" }, hud.name, hud.geldB, hud.geldS));
+    hud.geldK = el("button", { class: "kachel geld", onclick: zeigeKasse }, hud.chef, el("span", { class: "geld-spalte" }, hud.name, el("span", { class: "geld-reihe" }, hud.geldB, hud.geldS)));
     hud.tag = el("span"); hud.saison = el("span"); hud.balken = el("i"); hud.kerosin = el("span", { class: "kerosin" });
     hud.uhr = el("div", { class: "kachel uhr" }, el("div", { class: "zeile" }, hud.tag, hud.saison, hud.kerosin), el("div", { class: "balken" }, hud.balken));
     hud.tempo = el("button", { class: "kachel tempoknopf", onclick: tempoWeiter, "aria-label": "Tempo" });
@@ -1286,7 +1286,7 @@
       e.fluege.map((fl) => el("div", { class: "flugzeile" },
         el("div", { class: "mitte" },
           el("b", { text: uhr(fl.z.ab) + " hin · " + uhr(fl.z.rueck) + " zurück" }),
-          el("span", { text: L.TYPEN[fl.typ].kurz + (fl.ruht ? " · heute in der Werkstatt" : " · hin " + prozent(fl.hin.last) + " · zurück " + prozent(fl.zur.last)) + (fl.z.tage > 1 ? " · jeden 2. Tag" : "") })),
+          el("span", { text: L.TYPEN[fl.typ].kurz + (fl.ruht ? " · heute in der Werkstatt" : " · voll: hin " + prozent(fl.hin.voll || 0) + " · zurück " + prozent(fl.zur.voll || 0)) + (fl.z.tage > 1 ? " · jeden 2. Tag" : "") })),
         fl.f ? el("button", { class: "nebenknopf", text: "🗓️", "aria-label": "Planer dieses Flugzeugs", onclick: () => flugzeugPlaner(fl.f) }) : null,
         sicherKnopf("✕", () => { L.flugStreichen(st, L.SPIELER, fl.id); nachAktion(); neu(); }))),
       el("button", { class: "hauptknopf", text: "＋ Weiterer Flug auf dieser Linie", onclick: () => flugSeite(start, start === r.a ? r.b : r.a) }),
