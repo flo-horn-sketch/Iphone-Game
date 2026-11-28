@@ -18,6 +18,8 @@
     nachfrage: 9,            // Fluggäste pro Richtung und Tag = nachfrage × Größe A × Größe B
     grundpreis: 85,          // Ticket = grundpreis + proKm × Entfernung
     proKm: 0.11,
+    langAb: 1500, proKmLang: 0.06,   // ab 1.500 km kostet jeder weitere Kilometer weniger (echte Langstrecke ist pro km viel billiger)
+    rivalenLohn: { leicht: 3000, mittel: 8000, schwer: 18000 },   // auch die Rivalen bezahlen ihre Leute, je klüger, desto teurer
     gebuehr: { 1: 700, 2: 2200, 3: 4800 },       // pro Landung, mal Flugzeuggröße
     slotPreis: { 1: 40000, 2: 120000, 3: 300000 },        // Grundpreis eines Slots an einem fremden Flughafen (ruhige Zeit)
     zeitPreis: { begehrt: 1.5, ruhig: 1, schwach: 0.5 },   // morgens und abends teurer, nachts billiger
@@ -53,11 +55,12 @@
     verkaufAnteil: 0.6,      // ein Flugzeug bringt beim Verkauf so viel vom Neupreis
     abschreibTage: 60,       // so lange zählt ein Flugzeug im Firmenwert mehr als sein Verkaufspreis
     rangAb: 8,               // die Rangliste zählt erst ab Woche 2: am Anfang sagt sie nichts
-    kreditZins: 0.012,       // pro Tag
+    kreditZins: 0.003,       // pro Tag (0,3 %), für alle gleich
+    kreditAnteil: 0.5, kreditMin: 1000000, kreditSchritt: 500000,   // die Bank leiht bis zur Hälfte des Firmenwerts, mindestens 1 Mio
     mahnTage: 2,
     letzteChanceTage: 3,
-    stufe2Wert: 10000000,    // Firmenwert für den Kranich
-    stufe3Wert: 35000000,    // Firmenwert für die Langstrecken-Jets
+    stufe2Wert: 4000000,     // Firmenwert für den Kranich
+    stufe3Wert: 15000000,    // Firmenwert für die Langstrecken-Jets
     stufe4Wert: 100000000,   // Firmenwert für den A380
     gelegenheitAb: 22,       // Woche 4: Messen und Gelegenheiten
     dividende: 0,            // Anteil am Tagesgewinn, den Rivalen nicht wieder anlegen
@@ -66,7 +69,7 @@
     planAb: 10,              // ab hier kündigen Rivalen Züge an
     planTage: 3,
     duellAb: 12,             // ab hier gibt es Preiskämpfe
-    wagnis: 0.025, wagnisAb: 20, wagnisAnteil: 0.25,   // Rivalen kaufen manchmal auf Pump (bis 25 % ihres Werts): so kann einer pleitegehen
+    wagnis: 0.025, wagnisAb: 20,   // Rivalen kaufen manchmal auf Kredit (bis zum Kreditrahmen): so kann einer pleitegehen
     angriffMut: 9000,        // so viel Verlust am Tag nimmt ein Rivale in Kauf, um dir eine Strecke abzunehmen (mal Stufe und Ärger)
     nachahmen: 0.3,         // so wahrscheinlich prüft ein Rivale an einem Tag eine gut laufende Strecke von dir (mal Stufe und Ärger)
     trendAb: 14,             // ab hier ändert sich die Nachfrage über die Zeit
@@ -489,7 +492,7 @@
   const tagVon = (st) => Math.floor(st.zeit / 24) + 1;
   const wochentag = (tag) => (tag - 1) % 7;
   const saison = (tag) => SAISONEN[Math.floor((tag - 1) / REGELN.saisonTage) % 4];
-  const ticket = (km) => REGELN.grundpreis + REGELN.proKm * km;
+  const ticket = (km) => REGELN.grundpreis + REGELN.proKm * Math.min(km, REGELN.langAb) + REGELN.proKmLang * Math.max(0, km - REGELN.langAb);
 
   function staedte() { return ALLE; }
 
@@ -825,19 +828,12 @@
     return true;
   }
   // Will ein Rivale höher gehen? Der mit dem höchsten Limit zuerst. Gibt zurück, wer geboten hat.
-  // Menschlich: Kurz vor seiner Grenze steigt mancher früher aus (Anfänger öfter), und wen du gerade überboten hast,
-  // der legt mit Ärger im Bauch auch mal einen Schritt drauf ("jetzt erst recht"), einmal pro Versteigerung.
+  // Menschlich: Kurz vor seiner Grenze steigt mancher früher aus (Anfänger öfter).
   function auktionKi(st) {
     const A = st.auktion;
     if (!A) return null;
     const n = A.stand + A.schritt;
-    A.raus = A.raus || {}; A.trotz = A.trotz || {};
-    const letzte = A.gebote[A.gebote.length - 1], vorletzte = A.gebote[A.gebote.length - 2];
-    if (letzte && vorletzte && letzte.aid === SPIELER && vorletzte.aid !== SPIELER && !A.trotz[vorletzte.aid] && A.limits[vorletzte.aid] != null && !st.probe) {
-      const k = vorletzte.aid, K = koennen(st, k), kf = kopf(st.airlines[k]);
-      A.trotz[k] = true;
-      if (zufall(st) < K.reagiert * 0.3 + Math.min(2, kf.groll) * 0.15) A.limits[k] += A.schritt;
-    }
+    A.raus = A.raus || {};
     const wer = Object.entries(A.limits).filter(([k, l]) => k !== A.fuehrt && !A.raus[k] && l >= n && st.airlines[k].geld >= n).sort((x, y) => y[1] - x[1])[0];
     if (!wer) return null;
     const K = koennen(st, wer[0]);
@@ -1235,7 +1231,7 @@
           e.sitze += sitze; e.legs += 2 * freq;
           e.kerosin += 2 * freq * km * t.verbrauch * ker * sv.betrieb;
           e.gebuehr += freq * (gA + gB) * t.groesse * sv.betrieb;
-          e.crew += t.crew / anzahl[f.id];
+          e.crew += (t.crew / anzahl[f.id]) * Math.max(1, (2 * z.flug) / 10);   // lange Flüge brauchen mehr Crew-Stunden
           e.kab.business += sitze * f.kabine.business; e.kab.first += sitze * f.kabine.first;
           const att = { urlaub: att0.urlaub * freq, geschaeft: att0.geschaeft * freq };
           const hin = { dem: { urlaub: 0, geschaeft: 0 }, sitze, h: z.ab }, zur = { dem: { urlaub: 0, geschaeft: 0 }, sitze, h: z.rueck };
@@ -1814,7 +1810,7 @@
       else a.ruf = Math.max(REGELN.rufNatur, a.ruf - 0.3);
       const verw = verwaltungKosten(a);
       if (verw) { a.geld -= verw; a.heute = (a.heute || 0) - verw; }
-      const lohn = gehaelter(a);
+      const lohn = aid === SPIELER ? gehaelter(a) : REGELN.rivalenLohn[st.gegner] || 0;
       if (lohn) { a.geld -= lohn; a.heute = (a.heute || 0) - lohn; }
       // Rivalen schütten einen Teil des Gewinns an ihre Eigentümer aus. Sonst ziehen sie davon.
       if (aid !== SPIELER && a.heute > 0) a.geld -= a.heute * REGELN.dividende;
@@ -1921,12 +1917,33 @@
     st.uebernahme.abgelehnt = true;
     return true;
   }
-  function tilgen(st, betrag) {
-    const p = st.airlines[SPIELER];
+  function tilgen(st, betrag, aid) {
+    aid = aid || SPIELER;
+    const p = st.airlines[aid];
     betrag = Math.min(betrag ?? p.kredit, p.kredit, Math.max(0, p.geld));
     if (betrag <= 0) return false;
     p.geld -= betrag; p.kredit -= betrag;
-    if (p.kredit <= 0 && st.pleite.stufe >= 2) { st.pleite = { stufe: 0, tage: 0 }; st.uebernahme = null; }
+    if (aid === SPIELER && p.kredit <= 0 && st.pleite.stufe >= 2) { st.pleite = { stufe: 0, tage: 0 }; st.uebernahme = null; }
+    geaendert(st);
+    return true;
+  }
+  // Kredit (Florian, 2026-11-28): Jede Airline darf bei der Bank leihen, dieselben Regeln für alle.
+  // Rahmen: die Hälfte des Firmenwerts, mindestens 1 Mio, abzüglich dessen, was schon geliehen ist.
+  // (Der Firmenwert zieht Schulden schon ab: Geliehenes Geld erhöht den Rahmen also nicht.)
+  // Zinsen jeden Tag, tilgen jederzeit. Wer im Minus steckt oder schon bei der Bank mahnt, bekommt nichts mehr.
+  function kreditRahmen(st, aid) {
+    const a = st.airlines[aid || SPIELER];
+    if (a.konkurs || a.geld < 0 || ((aid || SPIELER) === SPIELER && st.pleite && st.pleite.stufe > 0)) return 0;
+    const rahmen = Math.max(REGELN.kreditMin, firmenwert(st, a.id) * REGELN.kreditAnteil);
+    return Math.max(0, Math.floor((rahmen - a.kredit) / REGELN.kreditSchritt) * REGELN.kreditSchritt);
+  }
+  function kreditAufnehmen(st, betrag, aid) {
+    aid = aid || SPIELER;
+    const a = st.airlines[aid];
+    betrag = Math.ceil((betrag || REGELN.kreditSchritt) / REGELN.kreditSchritt) * REGELN.kreditSchritt;
+    if (betrag <= 0 || betrag > kreditRahmen(st, aid)) return false;
+    a.kredit += betrag; a.geld += betrag;
+    if (aid === SPIELER) melden(st, { art: "kredit", text: "🏦 Die Bank leiht dir " + Math.round(betrag / 1e5) / 10 + " Mio.", betrag });
     geaendert(st);
     return true;
   }
@@ -2243,6 +2260,8 @@
     }
     for (const f of a.flotte) if (a.fluege.some((x) => x.f === f.id)) f.leer = 0;
     if (a.geld < 0) return;
+    // Läuft es, zahlt man den Kredit zurück: Zinsen kosten jeden Tag.
+    if (a.kredit > 0) { const polster = ((STIL[a.stil] || STIL.bot).reserve || 0) * 1.5 + 500000; if (a.geld > polster) tilgen(st, a.geld - polster, aid); }
     // Nicht jeden Tag wird entschieden: Nach einem großen Kauf wird erst einmal geordnet, und manche zögern.
     if (k.ruhe > 0) { k.ruhe--; return; }
     if (K.takt < 1 && zufall(st) > K.takt) return;
@@ -2305,8 +2324,8 @@
     const a = st.airlines[aid];
     const stil = STIL[a.stil] || STIL.bot;
     const K = koennen(st, aid);
-    // Wagnis: Manchmal kauft ein Rivale auf Pump mehr, als er hat. Geht die Rechnung nicht auf, droht die Pleite.
-    const wagnis = opt && opt.wagnis ? Math.round(firmenwert(st, aid) * REGELN.wagnisAnteil) : 0;
+    // Wagnis: Manchmal kauft ein Rivale auf Kredit mehr, als er hat (dieselbe Bank wie für dich). Geht die Rechnung nicht auf, droht die Pleite.
+    const wagnis = opt && opt.wagnis ? kreditRahmen(st, aid) : 0;
     const reserve = opt && opt.start ? 0 : wagnis ? -wagnis : stil.reserve * K.vorsicht;
     if (a.geld < reserve + 100000) return false;
     const kandidaten = kiKandidaten(st, aid, reserve, !!wagnis).filter((c) => !wagnis || (c.kosten > a.geld * 0.8 && c.kosten <= a.geld + wagnis));
@@ -2319,6 +2338,7 @@
       if (!pr) continue;
       const geglaubt = pr.delta + (c.mut || 0) + (c.glaube - 1) * Math.max(Math.abs(pr.delta), c.sch.gewinn, 3000);
       if (geglaubt > 0 && (c.kosten / (geglaubt * c.umlaeufe)) <= stil.amortisation) {
+        if (wagnis && c.kosten > a.geld) kreditAufnehmen(st, c.kosten - a.geld + 200000, aid);
         const res = kiFliegen(st, aid, c.plan, opt);
         // Wer sorgfältig ist, rechnet die Sitze des neuen Flugzeugs durch, bevor es abhebt.
         if (res.ok && !c.plan.fid && K.kabine && (K.kabine >= 1 || zufall(st) < K.kabine)) {
@@ -2529,7 +2549,7 @@
       if (a && a.stil === "ruhig") continue;      // ruhige Rivalen (für Tests) tun nichts
       if (!a || a.konkurs || hatTafel(a, s.stadt) || a.geld < gp * 2 || slotsFreiVon(a, s.stadt).length) continue;
       { const b = benutzteSlots(a); if (a.slots.filter((x) => !x.heim && !b.has(x.id)).length >= 2) continue; }     // erst nutzen, was man hat
-      const K = koennen(st, aid), kf = kopf(a);
+      const K = koennen(st, aid);
       const n = slotNutzen(st, aid, s.stadt, s.h, s.id);
       if (!n) continue;
       // Was die Airline glaubt, dass der Slot wert ist. Begehrte Zeiten und große Flughäfen schätzt sie höher ein:
@@ -2539,13 +2559,8 @@
       if (wert < gp || zufall(st) > K.bietLust) continue;
       // Morgens und abends will jeder fliegen: Um diese Zeiten streiten sich alle (Florian: gute Zeiten klar wertvoller).
       const lust = (a.stil === "platzhirsch" && STADT[s.stadt].k >= 2 ? 1.3 : a.stil === "billig" && STADT[s.stadt].k === 1 ? 1.2 : 1) * (zeitArt(s.h) === "begehrt" ? 1.3 : 1);
-      // Wo du schon sitzt, will dich ein aufmerksamer Rivale nicht noch stärker werden lassen. Mit Ärger im Bauch erst recht.
-      // Läuft eine deiner Linien dort gut, hält er noch mehr dagegen: Er will dir den Markt nicht überlassen.
-      const sp = st.airlines[SPIELER];
-      const duDort = sp.slots.some((x) => x.stadt === s.stadt) ? 1 : 0;
-      const duGut = sp.routen.some((r) => (r.a === s.stadt || r.b === s.stadt) && (r.auslastung || 0) >= 0.7) ? 1 : 0;
-      const trotz = 1 + K.reagiert * (0.15 * duDort + 0.2 * duGut + 0.2 * Math.min(2, kf.groll));
-      gebote[aid] = Math.max(gp, runde10k(Math.min(wert, gp * (1 + zufall(st) * 0.9) * lust * trotz, a.geld * 0.3)));
+      // Gegen dich bieten sie nicht härter als gegeneinander (Florian, 2026-11-28: gleiche Regeln für alle).
+      gebote[aid] = Math.max(gp, runde10k(Math.min(wert, gp * (1 + zufall(st) * 0.9) * lust, a.geld * 0.3)));
     }
     return gebote;
   }
@@ -3292,7 +3307,7 @@
     kostenFuer, kannFliegen, fliegen, abziehen, routeSchliessen, verkaufen, preisStufe, grundsatzSetzen, vorlageSetzen, profil, GRUNDSAETZE, VORLAGEN, ASSISTENTEN, ANALYSTEN: ASSISTENTEN, assistent, einstellen, gehaelter, umbenennen, auftragGeben, preisVorschlagUebernehmen, wochenbericht, wochenVorschlagUebernehmen, missstaende, verwaltungKosten, werbungPreis, werbung, umruestenKosten, umruestenGeht, umruesten,
     drehkreuze, rechnung, berechnen, reisende, probe, schaetzen, vorruecken, position, anziehung,
     BERATER, beraterTag, tipp, tippAusfuehren, tippWeg,
-    gelegenheitAnnehmen, gelegenheitAblehnen, uebernahmeAnnehmen, uebernahmeAblehnen, tilgen,
+    gelegenheitAnnehmen, gelegenheitAblehnen, uebernahmeAnnehmen, uebernahmeAblehnen, tilgen, kreditRahmen, kreditAufnehmen,
     GEGNER, laune, firmenwert, rangliste, platz, kiTag, kiAusbauen, kiFliegen, kiKandidaten, tagesAbschluss, zielStand, zielPruefen, ZIELE,
     bieten, poolAuswerten, slotInGefahr, tageBisSaisonende, slotNutzen, slotWertFuer, slotBesitzer, handelPruefen, handelAnbieten,
     rivalenEinschaetzung, besteRivalenLinie, ratSlot, ratHandel, ratGrundsatz, ratPreis, ratKauf, ratKabine, ratFlug, flugVorschau,
