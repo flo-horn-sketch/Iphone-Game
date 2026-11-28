@@ -1765,11 +1765,13 @@
       const r = a.routen.find((x) => x.id === F.route);
       if (!z || !r) continue;
       const vorn = F.von === r.a;                       // fliegt der Hinflug in Richtung a→b?
+      // Ein Umlauf dauert z.tage Tage: Hinflug, warten, Rückflug (bei Langstrecken auch erst am nächsten Tag).
+      // Früher wurde alles auf 24 Stunden gefaltet; startete der Rückflug zur selben Uhrzeit wie der Hinflug, sah man ihn nie.
       const g1 = spielUhr(st, F.von, z.ab), g2 = spielUhr(st, F.nach, z.rueck);
-      const p1 = uhr24(st.zeit - g1), p2 = uhr24(st.zeit - g2);
-      if (p1 < z.flug) { const p = p1 / z.flug; return { r, anteil: vorn ? p : 1 - p, hin: vorn, amBoden: false, flug: F }; }
-      if (p2 < z.flug) { const p = p2 / z.flug; return { r, anteil: vorn ? 1 - p : p, hin: !vorn, amBoden: false, flug: F }; }
-      if (p1 >= z.flug && p1 < uhr24(g2 - g1)) boden = { r, anteil: vorn ? 1 : 0, hin: vorn, amBoden: true, flug: F };
+      const T = 24 * z.tage, c = ((st.zeit - g1) % T + T) % T, d2 = g2 - g1;
+      if (c < z.flug) { const p = c / z.flug; return { r, anteil: vorn ? p : 1 - p, hin: vorn, amBoden: false, flug: F }; }
+      if (c >= d2 && c < d2 + z.flug) { const p = (c - d2) / z.flug; return { r, anteil: vorn ? 1 - p : p, hin: !vorn, amBoden: false, flug: F }; }
+      if (c < d2) boden = { r, anteil: vorn ? 1 : 0, hin: vorn, amBoden: true, flug: F };
       else if (!boden) boden = { r, anteil: vorn ? 0 : 1, hin: !vorn, amBoden: true, flug: F };
     }
     return boden;
