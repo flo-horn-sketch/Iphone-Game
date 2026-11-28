@@ -222,7 +222,7 @@ button:disabled { opacity: .4; cursor: default; }
 .namen button { border-radius: 18px; padding: 6px 12px; font-weight: 800; background: rgba(255,255,255,.08); border: 2px solid transparent; display: flex; align-items: center; gap: 6px; }
 .namen button.an { border-color: var(--gold); }
 .seite .hauptknopf { width: auto; padding: 10px 26px; font-size: 15px; }
-.heimatwahl { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); z-index: 9; text-align: center; background: var(--tafel); border: 1px solid var(--gold); border-radius: 12px; padding: 7px 14px; font-weight: 800; }
+.heimatwahl { position: absolute; left: 50%; top: calc(8px + var(--st)); transform: translateX(-50%); z-index: 9; text-align: center; background: var(--tafel); border: 1px solid var(--gold); border-radius: 12px; padding: 7px 14px; font-weight: 800; }
 .heimatwahl small { display: block; font-weight: 400; color: var(--blass); }
 
 
@@ -263,7 +263,7 @@ button:disabled { opacity: .4; cursor: default; }
 .menue-punkt .gross-icon { width: 24px; text-align: center; }
 
 /* Store */
-.seite.store { justify-content: flex-start; gap: 8px; padding: 10px 12px; }
+.seite.store { justify-content: flex-start; gap: 8px; padding: calc(10px + var(--st)) calc(12px + var(--sr)) calc(10px + var(--sb)) calc(12px + var(--sl)); }   /* Kamera-Insel und runde Ecken freihalten */
 .store-kopf { display: flex; align-items: center; gap: 12px; width: 100%; }
 .store-kopf h1 { font-size: 20px; flex: 1; letter-spacing: 0; }
 .store-geld { font-weight: 800; color: var(--gold); }
