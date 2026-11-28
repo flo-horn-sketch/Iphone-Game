@@ -2044,9 +2044,21 @@
     const test = plan ? L.flugFinden(st, L.SPIELER, a, b, typ, { e1: F.e1, e2: F.e2, fid: F.fid, neu: !F.fid }) : { ok: false, grund: "zeit" };
     const schau = plan && test.ok ? L.flugVorschau(st, plan) : null;
     const ratF = schau && analyst ? ratCache("flug" + endeKey(F.e1) + endeKey(F.e2) + typ + F.fid + F.stufe + F.kabine, () => L.ratFlug(st, plan, schau.delta)) : null;
+    // Macht der Flug so Verlust? Dann empfiehlt der Analyst nichts davon (keine ✨) und sagt es offen.
+    const spanneTag = ratF ? ratF.gewinn : schau ? grob(schau.delta) : null;
+    const verlust = !!spanneTag && spanneTag[1] <= 0;
+    const rest = test.ok && test.kosten ? p.geld - test.kosten.gesamt : null;
+    const knapp = rest != null && rest < 300000;
+    // Was würde stattdessen helfen? Bei einer neuen Linie die anderen Preisstufen durchrechnen.
+    let besser = null;
+    if (verlust && analyst && plan && !vorhanden) for (const s2 of Object.keys(L.STUFEN)) {
+      if (s2 === F.stufe) continue;
+      const v = L.flugVorschau(st, Object.assign({}, plan, { stufe: s2 }));
+      if (v && v.delta > 0 && (!besser || v.delta > besser.delta)) besser = { stufe: s2, delta: v.delta };
+    }
     // Empfohlene Uhrzeiten (nur mit Analyst): die Zeit, zu der die meisten Leute fliegen wollen.
     const w = (L.STADT[a].w + L.STADT[b].w) / 2;
-    const besteZeit = (liste) => (analyst && liste.length > 1 ? liste.slice().sort((x, y) => L.zeitGuete(y.h, w) - L.zeitGuete(x.h, w))[0] : null);
+    const besteZeit = (liste) => (analyst && !verlust && liste.length > 1 ? liste.slice().sort((x, y) => L.zeitGuete(y.h, w) - L.zeitGuete(x.h, w))[0] : null);
     // Kachelarten: dein Slot (grün), frei (Preis = Startgebot), belegt von einem Rivalen (Farbpunkt, antippen: Angebot machen).
     const kachel = (e, stadt, gewaehlt, aus, grund, tipp, wenn, belegt) => e.art === "fremd"
       ? el("button", { class: "slotkachel klein fremd", disabled: true }, el("b", { text: uhr(e.h) }), el("span", { text: "vergeben" }))
@@ -2089,21 +2101,24 @@
       el("b", { text: "3. Flugzeug" }),
       el("div", { class: "fz-reihe" },
         eigene.map(({ f }) => chip(F.fid === f.id, f.typ, TYP_ICON[f.typ], "Dein " + L.TYPEN[f.typ].kurz, "hat Zeit", false, () => { F.fid = f.id; F.fest = f.id; F.typ = null; flugSeite(a, b); })),
-        neue.map((x) => chip(!F.fid && F.typ === x.typ, x.typ, TYP_ICON[x.typ], L.TYPEN[x.typ].kurz, "kaufen " + geld(L.TYPEN[x.typ].preis), !!rat && rat.typ === x.typ, () => { F.fid = null; F.fest = null; F.typ = x.typ; F.kabine = null; flugSeite(a, b); }))),
+        neue.map((x) => chip(!F.fid && F.typ === x.typ, x.typ, TYP_ICON[x.typ], L.TYPEN[x.typ].kurz, "kaufen " + geld(L.TYPEN[x.typ].preis), !!rat && !verlust && rat.typ === x.typ, () => { F.fid = null; F.fest = null; F.typ = x.typ; F.kabine = null; flugSeite(a, b); }))),
       typ ? el("span", { class: "blass mini", text: flieger ? kabineText(typ, flieger.kabine) : L.TYPEN[typ].sitze + " Sitze · " + L.TYPEN[typ].reichweite.toLocaleString("de-DE") + " km weit · " + (TYP_TEXT[typ] || "") }) : el("span", { class: "flug-zeit rot", text: "Kein Flugzeug schafft diese Zeiten." }),
       typ && zRef.passt ? tagesbalken(F.fid, { ab: zRef.ab, dauer: zRef.dauer, ziel: b }) : null,
-      kabinen.length ? el("div", { class: "segment klein" }, kabinen.map((x) => el("button", { class: F.kabine === x.id ? "an" : "", onclick: () => { F.kabine = x.id; flugSeite(a, b); } }, x.name + (x.rat ? " ✨" : "")))) : null,
+      kabinen.length ? el("div", { class: "segment klein" }, kabinen.map((x) => el("button", { class: F.kabine === x.id ? "an" : "", onclick: () => { F.kabine = x.id; flugSeite(a, b); } }, x.name + (x.rat && !verlust ? " ✨" : "")))) : null,
       kab ? el("span", { class: "blass mini", text: "Kabine: " + kabineText(typ, kab.k) + ". Umbauen geht später, kostet aber." }) : null,
       neuLinie ? preisSegment(F.stufe, km, (s) => { F.stufe = s; flugSeite(a, b); }) : null,
       hin ? el("div", { class: "fuell" },
         el("div", {}, el("span", { text: "Hinflug " + uhr(zRef.ab) }), el("b", { style: { color: hin[1] }, text: hin[0] })),
         el("div", {}, el("span", { text: "Rückflug " + uhr(zRef.rueck) }), el("b", { style: { color: zur[1] }, text: zur[0] }))) : null,
-      analyst ? (ratF ? ratBox(analyst, "Bringt etwa " + kurz(ratF.gewinn[0]) + " bis " + kurz(ratF.gewinn[1]) + " am Tag." + (rat && rat.typ !== typ && !flieger ? " Ich würde den " + L.TYPEN[rat.typ].kurz + " nehmen." : "") + " ✨ zeigt, was ich empfehle.") : null)
+      analyst ? (ratF ? ratBox(analyst, verlust
+        ? "So macht dieser Flug Verlust, ich rate ab. " + (besser ? "Mit Preis „" + L.STUFEN[besser.stufe].kurz + "“ wäre er im Plus." : "Probier lieber ein anderes Ziel.")
+        : "Bringt etwa " + kurz(ratF.gewinn[0]) + " bis " + kurz(ratF.gewinn[1]) + " am Tag." + (rat && rat.typ !== typ && !flieger ? " Ich würde den " + L.TYPEN[rat.typ].kurz + " nehmen." : "") + (knapp ? " Danach ist aber kaum noch Geld übrig." : "") + " ✨ zeigt, was ich empfehle.") : null)
         : null,
       // Unten, direkt über dem Knopf: was es bringt, was es kostet, was übrig bleibt. Ohne Analyst grob geschätzt.
       el("div", { class: "kauf-fuss" },
-      test.ok && schau ? el("span", { class: "kauf-zahl", text: (ratF ? "✨ Bringt etwa " + kurz(ratF.gewinn[0]) + " bis " + kurz(ratF.gewinn[1]).replace("+", "") : "Grob geschätzt " + kurz(grob(schau.delta)[0]) + " bis " + kurz(grob(schau.delta)[1]).replace("+", "")) + " am Tag" }) : null,
-      test.ok && test.kosten.gesamt ? el("span", { class: "blass mini mitte-text", text: [test.kosten.flugzeug ? "Flugzeug " + geld(test.kosten.flugzeug) : null, test.kosten.slots ? (freiGewaehlt ? "Slots ab " : "Slots ") + geld(test.kosten.slots) : null, "danach bleiben dir " + geld(p.geld - test.kosten.gesamt)].filter(Boolean).join(" · ") }) : null,
+      test.ok && schau ? el("span", { class: "kauf-zahl" + (verlust ? " rot" : ""), text: (verlust ? "Verlust: " + (ratF ? "etwa " : "grob ") + kurz(spanneTag[0]) + " bis " + kurz(spanneTag[1])
+        : (ratF ? "✨ Bringt etwa " : "Grob geschätzt ") + kurz(spanneTag[0]) + " bis " + kurz(spanneTag[1]).replace("+", "")) + " am Tag" }) : null,
+      test.ok && test.kosten.gesamt ? el("span", { class: "blass mini mitte-text", text: [test.kosten.flugzeug ? "Flugzeug " + geld(test.kosten.flugzeug) : null, test.kosten.slots ? (freiGewaehlt ? "Slots ab " : "Slots ") + geld(test.kosten.slots) : null, (knapp ? "danach bleiben dir nur " : "danach bleiben dir ") + geld(p.geld - test.kosten.gesamt)].filter(Boolean).join(" · ") }) : null,
       el("button", { class: "hauptknopf gross-knopf", disabled: !test.ok,
         text: !test.ok ? (GRUND[test.grund] || "geht nicht") + (test.grund === "geld" && test.kosten ? " (" + geld(test.kosten.gesamt) + ")" : "") : (freiGewaehlt ? "Bieten und " + (neuLinie ? "eröffnen" : "hinzufügen") : neuLinie ? "Linie eröffnen" : "Flug hinzufügen") + (test.kosten.gesamt ? " · " + (freiGewaehlt ? "ab " : "") + geld(test.kosten.gesamt) : ""),
         onclick: () => {
