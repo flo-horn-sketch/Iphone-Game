@@ -1328,28 +1328,34 @@
   function zeigeFlotte() {
     const p = ich();
     const frei = L.freieFlugzeuge(p);
-    tafel("flotte", "Deine Flotte", (p.flotte.length === 1 ? "1 Flugzeug" : p.flotte.length + " Flugzeuge") + (frei.length ? " · " + frei.length + " ohne Flug" : ""),
-      p.flotte.length ? null : el("div", { class: "hinweis", text: "Noch keine Flugzeuge. Tippe auf „＋ Neuer Flug“: Ziel wählen, das Flugzeug kaufst du dabei mit." }),
-      p.flotte.map((f) => {
-        const t = L.TYPEN[f.typ];
-        const ohne = !p.fluege.some((x) => x.f === f.id);
-        const gr = L.kabineGrenzen(f.typ);
-        return el("div", { class: "flieger-karte" },
-          el("div", { class: "zeile" },
-            el("div", { class: "fz-bild klein" }, flugzeugBild(f.typ, TYP_ICON[f.typ])),
-            el("div", { class: "mitte" }, el("b", { text: t.name }), el("span", { class: "blass mini", text: kabineText(f.typ, f.kabine) })),
-            el("b", { class: "rechts", text: ohne ? "ohne Flug" : Math.round(L.auslastungFlugzeug(st, L.SPIELER, f.id) * 100) + " % voll" })),
-          tagesbalken(f.id),
-          L.inWerkstatt(st, f) ? el("div", { class: "hinweis", text: "In der Werkstatt: Die Kabine wird umgebaut." }) : null,
-          el("div", { class: "knopfreihe" },
-            el("button", { class: "hauptknopf klein", text: "🗓️ Planen", onclick: () => flugzeugPlaner(f.id) }),
-            gr.business > 0 ? el("button", { class: "nebenknopf", text: "💺 Kabine umbauen", onclick: () => kabineSeite(f.id) }) : null,
-            ohne ? sicherKnopf("Verkaufen · " + geld(t.preis * L.REGELN.verkaufAnteil), () => { L.verkaufen(st, L.SPIELER, f.id); nachAktion(); zeigeFlotte(); }) : null));
-      }),
-      el("div", { class: "blass mini", text: "Der Balken zeigt den Tag jedes Flugzeugs. Je voller, desto besser verdient es sein Geld." }),
-      el("button", { class: "hauptknopf", text: "＋ Neuer Flug", onclick: () => editorOeffnen() }),
-      p.routen.length ? el("b", { class: "abschnitt", text: "Deine Linien (antippen: einstellen)" }) : null,
-      p.routen.slice().sort((x, y) => L.STADT[x.a].name.localeCompare(L.STADT[y.a].name) || L.STADT[x.b].name.localeCompare(L.STADT[y.b].name)).map(routeZeile));
+    const flieger = p.flotte.map((f) => {
+      const t = L.TYPEN[f.typ];
+      const ohne = !p.fluege.some((x) => x.f === f.id);
+      const gr = L.kabineGrenzen(f.typ);
+      return el("div", { class: "flieger-karte" },
+        el("div", { class: "zeile" },
+          el("div", { class: "fz-bild" }, flugzeugBild(f.typ, TYP_ICON[f.typ])),
+          el("div", { class: "mitte" }, el("b", { text: t.name }), el("span", { class: "blass mini", text: kabineText(f.typ, f.kabine) })),
+          el("b", { class: "rechts", text: ohne ? "ohne Flug" : Math.round(L.auslastungFlugzeug(st, L.SPIELER, f.id) * 100) + " % voll" })),
+        tagesbalken(f.id),
+        L.inWerkstatt(st, f) ? el("div", { class: "hinweis", text: "In der Werkstatt: Die Kabine wird umgebaut." }) : null,
+        el("div", { class: "knopfreihe" },
+          el("button", { class: "hauptknopf klein", text: "🗓️ Planen", onclick: () => flugzeugPlaner(f.id) }),
+          gr.business > 0 ? el("button", { class: "nebenknopf", text: "💺 Kabine umbauen", onclick: () => kabineSeite(f.id) }) : null,
+          ohne ? sicherKnopf("Verkaufen · " + geld(t.preis * L.REGELN.verkaufAnteil), () => { L.verkaufen(st, L.SPIELER, f.id); nachAktion(); zeigeFlotte(); }) : null));
+    });
+    const linien = p.routen.slice().sort((x, y) => L.STADT[x.a].name.localeCompare(L.STADT[y.a].name) || L.STADT[x.b].name.localeCompare(L.STADT[y.b].name)).map(routeZeile);
+    // Breit: links die Flugzeuge, rechts die Linien. Jede Seite scrollt für sich.
+    const t = tafel("flotte", "Deine Flotte", (p.flotte.length === 1 ? "1 Flugzeug" : p.flotte.length + " Flugzeuge") + (frei.length ? " · " + frei.length + " ohne Flug" : "") + " · " + (p.routen.length === 1 ? "1 Linie" : p.routen.length + " Linien"),
+      el("div", { class: "flotte-spalten" },
+        el("div", { class: "flotte-spalte" },
+          el("div", { class: "flotte-titel" }, el("b", { class: "abschnitt", text: "Flugzeuge" }), el("button", { class: "hauptknopf klein", text: "＋ Neuer Flug", onclick: () => editorOeffnen() })),
+          p.flotte.length ? flieger : el("div", { class: "hinweis", text: "Noch keine Flugzeuge. Tippe auf „＋ Neuer Flug“: Ziel wählen, das Flugzeug kaufst du dabei mit." }),
+          p.flotte.length ? el("div", { class: "blass mini", text: "Der Balken zeigt den Tag jedes Flugzeugs. Je voller, desto besser verdient es sein Geld." }) : null),
+        el("div", { class: "flotte-spalte" },
+          el("div", { class: "flotte-titel" }, el("b", { class: "abschnitt", text: "Linien" }), el("span", { class: "blass mini", text: "antippen: einstellen" })),
+          linien.length ? linien : el("div", { class: "hinweis", text: "Noch keine Linie." }))));
+    if (t) t.classList.add("breit");
     erklaeren("tagesplan");
   }
 

@@ -304,6 +304,17 @@ button:disabled { opacity: .4; cursor: default; }
 .wahl.neu { justify-content: center; border: 1px dashed rgba(242,193,78,.6); }
 .plus-gross { font-size: 18px; font-weight: 800; color: var(--gold); }
 .tafel.im-editor { border-color: rgba(242,193,78,.55); }
+/* Flotte: breite Tafel, links Flugzeuge, rechts Linien */
+.tafel.breit { left: calc(6px + var(--sl)); width: auto; max-width: none; background: #0C1A28; }
+.tafel.breit .rumpf { overflow: hidden; padding-bottom: 8px; }
+.flotte-spalten { flex: 1; min-height: 0; display: flex; gap: 10px; }
+.flotte-spalte { flex: 1; min-width: 0; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 7px; padding-right: 2px; }
+.flotte-spalte > * { flex-shrink: 0; }
+.flotte-spalte:first-child { flex: 1.15; }
+.flotte-titel { display: flex; align-items: center; justify-content: space-between; gap: 8px; position: sticky; top: 0; z-index: 1; background: #0C1A28; padding: 2px 0 4px; }
+.flotte-titel .abschnitt { margin: 0; font-size: 13px; }
+.tafel.breit .flieger-karte .fz-bild { width: 76px; height: 34px; }
+.tafel.breit .flieger-karte b { font-size: 13px; }
 .hauptknopf.klein { width: auto; padding: 5px 12px; font-size: 12px; }
 .gross-knopf { padding: 11px 10px; font-size: 14px; }
 .mitte-text { text-align: center; }
