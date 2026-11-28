@@ -632,7 +632,8 @@ body.anleitung-an > :not(.anleitung) { display: none !important; }
 .slotkachel.aus { opacity: .32; }
 .slotkachel.klein { height: 46px; border-radius: 8px; gap: 1px; }
 .slotkachel.klein b { font-size: 13px; }
-.slotkachel.klein span { font-size: 9.5px; }
+.slotkachel.klein { padding: 0 1px; }
+.slotkachel.klein span { font-size: 9.5px; letter-spacing: -.15px; }
 .slotkachel:disabled.mein { opacity: 1; }
 .rahmen-gold, .rahmen-ruhig { background: transparent !important; border-radius: 3px !important; box-sizing: border-box; }
 .rahmen-gold { border: 2px solid var(--gold); }
@@ -702,6 +703,14 @@ body.anleitung-an > :not(.anleitung) { display: none !important; }
 .slotzeile-mit .nebenknopf.klein { flex: none; padding: 4px 10px; font-size: 12px; }
 .slotlage { display: flex; flex-direction: column; gap: 4px; }
 .slotkachel.belegt { opacity: .5; }
+.zeit-legende { display: grid; grid-template-columns: auto auto; gap: 3px 12px; font-size: 10.5px; line-height: 1.2; color: var(--blass); flex: none; }
+.zeit-legende b { color: var(--text); font-weight: 600; }
+.zl-zeile { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.zl-muster { flex: none; width: 18px; height: 12px; border-radius: 3px; box-sizing: border-box; border: 1px solid #5E8C84; background: rgba(255,255,255,.05); display: inline-flex; align-items: center; justify-content: center; }
+.zl-muster.gold { border: 2px solid var(--gold); }
+.zl-muster.frei { border-style: dashed; }
+.zl-muster.rivale, .zl-muster.grau { border-color: rgba(255,255,255,.12); background: rgba(0,0,0,.25); }
+.zl-muster .punkt { width: 5px; height: 5px; }
 .slotkachel.belegt span { color: var(--blass); }
 .planer-seite .planer-tag { width: 100%; background: var(--tafel); border: 1px solid var(--linie); border-radius: 14px; padding: 8px; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; }
 .planer-seite .frei-reihe { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }

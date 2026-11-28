@@ -1935,6 +1935,19 @@
     const f = Math.round(s * k.first / L.KLASSEN.first.platz), b = Math.round(s * k.business / L.KLASSEN.business.platz), e = Math.round(s * (1 - k.first - k.business));
     return e + " Economy" + (b ? " · " + b + " Business" : "") + (f ? " · " + f + " First" : "");
   }
+  // Was die Kacheln der Flugplanung bedeuten: kleine Muster statt langer Sätze, oben im Kopf.
+  function zeitLegende() {
+    const zeile = (muster, b, text) => el("span", { class: "zl-zeile" }, muster, el("span", {}, el("b", { text: b }), text ? " " + text : ""));
+    return el("div", { class: "zeit-legende" },
+      zeile(el("i", { class: "zl-muster gold" }), "Stoßzeit:", "mehr Gäste, teurer"),
+      zeile(el("i", { class: "zl-muster frei" }), "frei:", "bieten"),
+      zeile(el("i", { class: "zl-muster rivale" }, el("i", { class: "punkt", style: { background: "#E0625A" } })), "Rivale:", "Angebot"),
+      zeile(el("i", { class: "zl-muster grau" }), "vergeben", ""));
+  }
+  // Ein Satz zur gewählten Uhrzeit, wenn sie eine Stoßzeit ist.
+  function stossSatz(h) {
+    return L.zeitArt(h) === "begehrt" ? " " + uhr(h) + " ist Stoßzeit: mehr Geschäftsreisende an Bord." : "";
+  }
   function flugSeite(a, b, vor) {
     const p = ich();
     const alt = feld.querySelector(".flugseite");
@@ -1963,6 +1976,7 @@
     const typen = Object.keys(L.TYPEN).filter((t) => L.typFrei(st, p, t) && L.TYPEN[t].reichweite >= km);
     const kopf = el("div", { class: "store-kopf" },
       el("h1", {}, L.STADT[a].name + " – " + L.STADT[b].name, el("small", { text: (vorhanden ? "Weiterer Flug auf deiner Linie" : "Neue Linie") + " · " + Math.round(km).toLocaleString("de-DE") + " km" })),
+      zeitLegende(),
       el("span", { class: "store-geld", text: "Dein Geld: " + geld(p.geld) }),
       el("button", { class: "zu", text: "✕", "aria-label": "Schließen", onclick: () => zu(false) }));
     const seite = el("div", { class: "seite store flugseite" }, kopf);
@@ -2055,18 +2069,17 @@
     const freiGewaehlt = F.e1.art === "frei" || F.e2.art === "frei";
     const spalte1 = el("div", { class: "flug-spalte" },
       el("b", { text: "1. Hinflug: Wann ab " + L.STADT[a].name + "?" }),
-      p.geschenk > 0 && L.hatTafel(p, a) ? el("span", { class: "blass mini", text: (p.geschenk === 1 ? "🎁 Zu Hause ist noch 1 Slot geschenkt." : "🎁 Zu Hause sind " + p.geschenk + " Slots geschenkt.") + " Gold umrandet: begehrte Zeit." }) : null,
+      p.geschenk > 0 && L.hatTafel(p, a) ? el("span", { class: "blass mini", text: (p.geschenk === 1 ? "🎁 Zu Hause ist noch 1 Slot geschenkt." : "🎁 Zu Hause sind " + p.geschenk + " Slots geschenkt.") }) : null,
       gitter(enden1, a, "e1", (e) => kachel(e, a, endeKey(e) === endeKey(F.e1), false, "", tipp1 === e, () => { F.e1 = e; flugSeite(a, b); }, !hatZeitAb(e.h))),
-      el("span", { class: "flug-zeit", text: "Ab " + L.STADT[a].name + " " + uhr(zRef.ab) + ", an " + L.STADT[b].name + " " + uhr(zRef.an) + " Ortszeit." }));
+      el("span", { class: "flug-zeit", text: "Ab " + L.STADT[a].name + " " + uhr(zRef.ab) + ", an " + L.STADT[b].name + " " + uhr(zRef.an) + " Ortszeit." + stossSatz(F.e1.h) }));
     const spalte2 = el("div", { class: "flug-spalte" },
       el("b", { text: "2. Rückflug: Wann ab " + L.STADT[b].name + "?" }),
       gitter(enden2, b, "e2", (e) => {
         const z = L.zeiten(p, a, b, typ || typen[0], F.e1.h, e.h);
         return kachel(e, b, endeKey(e) === endeKey(F.e2), !z.passt, e.h < z.an + z.wende ? "zu früh" : "zu spät", tipp2 === e, () => { F.e2 = e; flugSeite(a, b); }, !hatZeit(F.e1.h, e.h));
       }),
-      freiGewaehlt ? el("span", { class: "blass mini", text: "Gestrichelt: frei, du bietest ab dem Preis. Mit Farbpunkt: gehört einem Rivalen, antippen für ein Angebot. Grau: andere Airlines." }) : null,
-      el("span", { class: "blass mini", text: "Das Flugzeug braucht nach der Landung " + Math.round(zRef.wende * 60) + " Minuten am Boden." }),
-      zRef.passt ? el("span", { class: "flug-zeit", text: "Ab " + L.STADT[b].name + " " + uhr(zRef.rueck) + (zRef.rueck >= 24 ? " am nächsten Tag" : "") + ", an " + L.STADT[a].name + " " + uhr(zRef.heim) + "." + (zRef.tage > 1 ? " Fliegt jeden zweiten Tag." : "") })
+      el("span", { class: "blass mini", text: "Nach der Landung " + Math.round(zRef.wende * 60) + " Min. am Boden." }),
+      zRef.passt ? el("span", { class: "flug-zeit", text: "Ab " + L.STADT[b].name + " " + uhr(zRef.rueck) + (zRef.rueck >= 24 ? " am nächsten Tag" : "") + ", an " + L.STADT[a].name + " " + uhr(zRef.heim) + "." + (zRef.tage > 1 ? " Fliegt jeden zweiten Tag." : "") + stossSatz(F.e2.h) })
         : el("span", { class: "flug-zeit rot", text: "Diese Zeiten passen nicht zusammen: Wähle einen späteren Rückflug oder einen früheren Hinflug." }));
     const chip = (an, typ, ersatz, name, unter, tipp, wenn) => el("button", { class: "fz-chip" + (an ? " an" : ""), onclick: wenn },
       el("div", { class: "fz-bild" }, flugzeugBild(typ, ersatz)), el("b", { text: name + (tipp ? " ✨" : "") }), el("small", { text: unter }));
@@ -2276,7 +2289,7 @@
   // ---------- Regeln nach und nach (Bildkarten) ----------
   const REGELKARTEN = {
     start: { bild: "air-regel-start", icon: "✈️", titel: "So fängst du an", text: "Tippe einen Vorschlag an. Wähle, wann dein Flugzeug abfliegt und wann es zurückkommt, und eröffne die Linie. Das Flugzeug kaufst du gleich mit. Unten steht immer dein nächstes 🎯 Ziel." },
-    slots: { bild: "air-regel-slots", icon: "🎟️", titel: "Jeder Flug braucht einen Slot", text: "Ein Slot ist ein Abflug pro Tag zu einer festen Uhrzeit. Für den Hinflug brauchst du einen Slot am Start, für den Rückflug einen am Ziel. Morgens und abends fliegen die meisten Leute: Diese Zeiten sind begehrt und teurer." },
+    slots: { bild: "air-regel-slots", icon: "🎟️", titel: "Jeder Flug braucht einen Slot", text: "Ein Slot ist ein Abflug pro Tag zu einer festen Uhrzeit. Für den Hinflug brauchst du einen Slot am Start, für den Rückflug einen am Ziel. Morgens und abends fliegen die meisten Geschäftsleute: Diese Stoßzeiten sind gold umrandet. Sie bringen mehr Gäste, kosten aber mehr, und Rivalen wollen sie auch." },
     farben: { bild: "air-regel-farben", icon: "📈", titel: "Grün, Gelb, Rot", text: "Deine Linien leuchten nach Gewinn pro Tag: grün lohnt sich, gelb gerade so, rot kostet Geld. Tippe eine Linie an, dann siehst du warum." },
     tempo: { bild: "air-regel-tempo", icon: "⏳", titel: "Die Zeit läuft", text: "Ein Tag dauert eine Minute. Oben neben der Uhr machst du schneller oder hältst an. Abends wird abgerechnet." },
     flugzeuge: { bild: "air-regel-flugzeuge", icon: "🛩️", titel: "Flugzeuge kaufst du mit dem Flug", text: "Ein Flugzeug kaufst du immer zusammen mit einem Flug. Hat eins deiner Flugzeuge zu der Zeit frei, fliegt es den neuen Flug einfach mit, und du sparst den Kauf. 🔒 Größere Typen gibt es, wenn deine Airline mehr wert ist." },
