@@ -17,7 +17,7 @@
   const TEMPI = [0, 1, 2, 4];
   // Finger, die gerade auf dem Bildschirm liegen (siehe "Tippen zuverlässig" unten).
   const finger = new Map();
-  let fingerAufgaben = [], fingerTimer = 0, klickZahl = 0, nachgeholt = null;
+  let fingerAufgaben = [], fingerWegSeit = 0, klickZahl = 0, nachgeholt = null, offeneTipps = [];
 
   const feld = document.getElementById("feld");
   const rahmen = document.getElementById("rahmen");
@@ -687,7 +687,7 @@
     hud.store = el("button", { class: "kachel rundknopf knopf-mit", onclick: slotListe, "aria-label": "Freie Slots" }, "🎟️", hud.slotZahl);
     hud.frei = el("span", { class: "abzeichen" });
     // Geplant wird vom Flugzeug aus: Der Hauptknopf heißt "Flotte" (Florian). Ohne Flugzeug geht es direkt zum ersten Flug.
-    hud.linien = el("button", { class: "kachel linienknopf knopf-mit", onclick: () => (ich().flotte.length ? zeigeFlotte() : editorOeffnen()) }, "🛩️ Flotte", hud.frei);
+    hud.linien = el("button", { class: "kachel linienknopf knopf-mit", onclick: () => (ui.tafel === "flotte" ? tafelZu() : ich().flotte.length ? zeigeFlotte() : editorOeffnen()) }, "🛩️ Flotte", hud.frei);   // noch ein Tipp schließt die Flotte (Florian)
     hud.menue = el("button", { class: "kachel rundknopf", onclick: menueZeigen, "aria-label": "Menü" }, "☰");
     // Ton an/aus, immer sichtbar (Töne stehen in airline-ton.js).
     hud.ton = el("button", { class: "kachel rundknopf tonknopf", onclick: tonFenster, "aria-label": "Ton" });
@@ -745,7 +745,6 @@
 
   function hudAktualisieren() {
     if (!st || !hud.geldB) return;
-    fingerAufraeumen();
     const p = ich();
     const tag = L.tagVon(st);
     const rufSig = p.name + p.farbe + Math.round(p.ruf);
@@ -2475,6 +2474,7 @@
   let letzterRahmen = null, letztesSpeichern = 0, letzteHud = 0;
   function schleife(jetzt) {
     requestAnimationFrame(schleife);
+    fingerTakt(jetzt);
     if (!st || st.ende || ui.heimat) { letzterRahmen = jetzt; return; }
     const dt = letzterRahmen == null ? 0 : Math.min(0.25, (jetzt - letzterRahmen) / 1000);
     letzterRahmen = jetzt;
@@ -2753,27 +2753,44 @@
   // 2. Ging ein Tipp trotzdem verloren, holt das Spiel ihn am selben Knopf nach.
   const KNOPF = "button";
   const knopfSig = (k) => k.className + "|" + (k.getAttribute("aria-label") || "") + "|" + (k.textContent || "").trim().slice(0, 80);
+  // Wichtig (iPhone): In den Finger-Handlern selbst keine Zeitschalter (setTimeout) starten. Safari wartet bei einem Tipp
+  // auf kurze Zeitschalter, die währenddessen gestartet werden, und verwirft den Klick, wenn sich derweil etwas
+  // Sichtbares ändert (und auf der laufenden Karte ändert sich immer etwas). Darum läuft alles Spätere im Bildtakt (fingerTakt).
   function wennFingerWeg(f) {
-    if (!finger.size && !fingerTimer) { f(); return; }
+    if (!finger.size && performance.now() - fingerWegSeit > 350) { f(); return; }
     if (!fingerAufgaben.includes(f)) fingerAufgaben.push(f);
   }
-  function fingerAufgabenSpaeter() {
-    clearTimeout(fingerTimer);
-    // Etwas warten: Der Klick kommt auf dem iPhone erst kurz nach dem Loslassen.
-    fingerTimer = setTimeout(() => {
-      fingerTimer = 0;
-      if (finger.size) return;
+  // Läuft in jedem Bild (schleife).
+  function fingerTakt(jetzt) {
+    // Falls ein Loslassen nie ankommt (App im Hintergrund o. Ä.): alte Finger vergessen, damit nichts liegen bleibt.
+    for (const [id, f] of finger) if (jetzt - f.t > 4000) { finger.delete(id); fingerWegSeit = jetzt; }
+    // Zurückgestellte Neubauten: etwas nach dem Loslassen, damit der Klick vorher ankommt.
+    if (fingerAufgaben.length && !finger.size && jetzt - fingerWegSeit > 350) {
       const a = fingerAufgaben; fingerAufgaben = [];
       for (const f of a) f();
-    }, 350);
+    }
+    // Verlorene Tipps nachholen.
+    if (offeneTipps.length) {
+      const reif = offeneTipps.filter((o) => jetzt - o.t > 180);
+      offeneTipps = offeneTipps.filter((o) => jetzt - o.t <= 180);
+      for (const o of reif) tippNachholen(o);
+    }
   }
-  // Falls ein Loslassen nie ankommt (App im Hintergrund o. Ä.): alte Finger vergessen, damit nichts liegen bleibt.
-  function fingerAufraeumen() {
-    const jetzt = performance.now();
-    for (const [id, f] of finger) if (jetzt - f.t > 4000) finger.delete(id);
-    if (!finger.size && fingerAufgaben.length && !fingerTimer) fingerAufgabenSpaeter();
+  function tippNachholen(o) {
+    const f = o.f;
+    if (klickZahl !== f.klicks) return;                           // der Tipp ist angekommen
+    let k = null;
+    if (f.knopf.isConnected && f.ziel && !f.ziel.isConnected) k = f.knopf;     // nur der Inhalt des Knopfs wurde neu gebaut
+    else if (!f.knopf.isConnected) {                              // der ganze Knopf wurde neu gebaut: denselben an derselben Stelle suchen
+      const da = document.elementFromPoint(o.x, o.y);
+      const neu = da && da.closest(KNOPF);
+      if (neu && knopfSig(neu) === f.sig) k = neu;
+    }
+    if (!k || k.disabled) return;
+    nachgeholt = { knopf: k, alt: f.knopf, t: performance.now() };
+    k.click();
   }
-  document.addEventListener("visibilitychange", () => { if (document.hidden) { finger.clear(); fingerAufraeumen(); } });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { finger.clear(); offeneTipps = []; } });
   document.addEventListener("pointerdown", (e) => {
     const ziel = e.target instanceof Element ? e.target : null;
     const knopf = ziel && ziel.closest(KNOPF);
@@ -2790,23 +2807,11 @@
   function fingerHoch(e, abgebrochen) {
     const f = finger.get(e.pointerId);
     finger.delete(e.pointerId);
-    if (!finger.size) fingerAufgabenSpaeter();
+    const jetzt = performance.now();
+    if (!finger.size) fingerWegSeit = jetzt;
     if (abgebrochen || !f || !f.knopf || e.pointerType === "mouse") return;
-    if (Math.hypot(e.clientX - f.x, e.clientY - f.y) > 12 || performance.now() - f.t > 1000) return;
-    const x = e.clientX, y = e.clientY;
-    setTimeout(() => {
-      if (klickZahl !== f.klicks) return;                         // der Tipp ist angekommen
-      let k = null;
-      if (f.knopf.isConnected && f.ziel && !f.ziel.isConnected) k = f.knopf;   // nur der Inhalt des Knopfs wurde neu gebaut
-      else if (!f.knopf.isConnected) {                            // der ganze Knopf wurde neu gebaut: denselben an derselben Stelle suchen
-        const da = document.elementFromPoint(x, y);
-        const neu = da && da.closest(KNOPF);
-        if (neu && knopfSig(neu) === f.sig) k = neu;
-      }
-      if (!k || k.disabled) return;
-      nachgeholt = { knopf: k, alt: f.knopf, t: performance.now() };
-      k.click();
-    }, 180);
+    if (Math.hypot(e.clientX - f.x, e.clientY - f.y) > 12 || jetzt - f.t > 1000) return;
+    offeneTipps.push({ f, x: e.clientX, y: e.clientY, t: jetzt });   // nur merken, geprüft wird im Bildtakt
   }
   document.addEventListener("pointerup", (e) => fingerHoch(e, false), true);
   document.addEventListener("pointercancel", (e) => fingerHoch(e, true), true);
