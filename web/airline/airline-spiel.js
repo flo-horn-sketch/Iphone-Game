@@ -1953,7 +1953,7 @@
     const alt = feld.querySelector(".flugseite");
     if (alt) alt.remove();
     ui.modal = true;
-    if (!ui.flug || ui.flug.a !== a || ui.flug.b !== b) ui.flug = { a, b, e1: null, e2: null, fid: null, typ: null, stufe: "normal", kabine: null };
+    if (!ui.flug || ui.flug.a !== a || ui.flug.b !== b) ui.flug = { a, b, e1: null, e2: null, fid: null, typ: null, stufe: "normal", kabine: null, schritt: 1 };
     const F = ui.flug;
     if (vor) Object.assign(F, vor);
     if (vor && vor.fid) F.fest = vor.fid;
@@ -2080,15 +2080,15 @@
       liste.concat(belegtIn(ort)).sort(nachH).map((e) => (e.art === "rivale" || e.art === "fremd" ? kachel(e, ort, false, false, "", false, () => handeln(e.id, ende)) : mach(e))));
     const freiGewaehlt = F.e1.art === "frei" || F.e2.art === "frei";
     const spalte1 = el("div", { class: "flug-spalte" },
-      el("b", { text: "1. Hinflug: Wann ab " + L.STADT[a].name + "?" }),
+      el("b", { text: "Wann startet der Hinflug ab " + L.STADT[a].name + "?" }),
       p.geschenk > 0 && L.hatTafel(p, a) ? el("span", { class: "blass mini", text: (p.geschenk === 1 ? "🎁 Zu Hause ist noch 1 Slot geschenkt." : "🎁 Zu Hause sind " + p.geschenk + " Slots geschenkt.") }) : null,
-      gitter(enden1, a, "e1", (e) => kachel(e, a, endeKey(e) === endeKey(F.e1), false, "", tipp1 === e, () => { F.e1 = e; flugSeite(a, b); }, !hatZeitAb(e.h))),
+      gitter(enden1, a, "e1", (e) => kachel(e, a, endeKey(e) === endeKey(F.e1), false, "", tipp1 === e, () => { F.e1 = e; F.schritt = 2; flugSeite(a, b); }, !hatZeitAb(e.h))),
       el("span", { class: "flug-zeit", text: "Ab " + L.STADT[a].name + " " + uhr(zRef.ab) + ", an " + L.STADT[b].name + " " + uhr(zRef.an) + " Ortszeit." + stossSatz(F.e1.h) }));
     const spalte2 = el("div", { class: "flug-spalte" },
-      el("b", { text: "2. Rückflug: Wann ab " + L.STADT[b].name + "?" }),
+      el("b", { text: "Wann startet der Rückflug ab " + L.STADT[b].name + "?" }),
       gitter(enden2, b, "e2", (e) => {
         const z = L.zeiten(p, a, b, typ || typen[0], F.e1.h, e.h);
-        return kachel(e, b, endeKey(e) === endeKey(F.e2), !z.passt, e.h < z.an + z.wende ? "zu früh" : "zu spät", tipp2 === e, () => { F.e2 = e; flugSeite(a, b); }, !hatZeit(F.e1.h, e.h));
+        return kachel(e, b, endeKey(e) === endeKey(F.e2), !z.passt, e.h < z.an + z.wende ? "zu früh" : "zu spät", tipp2 === e, () => { F.e2 = e; F.schritt = 3; flugSeite(a, b); }, !hatZeit(F.e1.h, e.h));
       }),
       el("span", { class: "blass mini", text: "Nach der Landung " + Math.round(zRef.wende * 60) + " Min. am Boden." }),
       zRef.passt ? el("span", { class: "flug-zeit", text: "Ab " + L.STADT[b].name + " " + uhr(zRef.rueck) + (zRef.rueck >= 24 ? " am nächsten Tag" : "") + ", an " + L.STADT[a].name + " " + uhr(zRef.heim) + "." + (zRef.tage > 1 ? " Fliegt jeden zweiten Tag." : "") + stossSatz(F.e2.h) })
@@ -2098,7 +2098,7 @@
     const hin = schau && schau.flug ? fuellung(schau.flug.hin.last) : null, zur = schau && schau.flug ? fuellung(schau.flug.zur.last) : null;
     const neuLinie = !vorhanden;
     const spalte3 = el("div", { class: "flug-spalte ergebnis" },
-      el("b", { text: "3. Flugzeug" }),
+      el("b", { text: "Welches Flugzeug?" }),
       el("div", { class: "fz-reihe" },
         eigene.map(({ f }) => chip(F.fid === f.id, f.typ, TYP_ICON[f.typ], "Dein " + L.TYPEN[f.typ].kurz, "hat Zeit", false, () => { F.fid = f.id; F.fest = f.id; F.typ = null; flugSeite(a, b); })),
         neue.map((x) => chip(!F.fid && F.typ === x.typ, x.typ, TYP_ICON[x.typ], L.TYPEN[x.typ].kurz, "kaufen " + geld(L.TYPEN[x.typ].preis), !!rat && !verlust && rat.typ === x.typ, () => { F.fid = null; F.fest = null; F.typ = x.typ; F.kabine = null; flugSeite(a, b); }))),
@@ -2115,7 +2115,8 @@
         : "Bringt etwa " + kurz(ratF.gewinn[0]) + " bis " + kurz(ratF.gewinn[1]) + " am Tag." + (rat && rat.typ !== typ && !flieger ? " Ich würde den " + L.TYPEN[rat.typ].kurz + " nehmen." : "") + (knapp ? " Danach ist aber kaum noch Geld übrig." : "") + " ✨ zeigt, was ich empfehle.") : null)
         : null,
       // Unten, direkt über dem Knopf: was es bringt, was es kostet, was übrig bleibt. Ohne Analyst grob geschätzt.
-      el("div", { class: "kauf-fuss" },
+      null);
+    const fussAlt = el("div", { class: "kauf-fuss" },
       test.ok && schau ? el("span", { class: "kauf-zahl" + (verlust ? " rot" : ""), text: (verlust ? "Verlust: " + (ratF ? "etwa " : "grob ") + kurz(spanneTag[0]) + " bis " + kurz(spanneTag[1])
         : (ratF ? "✨ Bringt etwa " : "Grob geschätzt ") + kurz(spanneTag[0]) + " bis " + kurz(spanneTag[1]).replace("+", "")) + " am Tag" }) : null,
       test.ok && test.kosten.gesamt ? el("span", { class: "blass mini mitte-text", text: [test.kosten.flugzeug ? "Flugzeug " + geld(test.kosten.flugzeug) : null, test.kosten.slots ? (freiGewaehlt ? "Slots ab " : "Slots ") + geld(test.kosten.slots) : null, (knapp ? "danach bleiben dir nur " : "danach bleiben dir ") + geld(p.geld - test.kosten.gesamt)].filter(Boolean).join(" · ") }) : null,
@@ -2145,8 +2146,35 @@
           editorZu();
           zeigeRoute(r.route.id);
           if (!gesehen("erste-linie")) tippZeigen("Deine erste Linie fliegt! Jeden Tag ein Hin- und ein Rückflug. Hier stellst du sie ein. Wiederfinden kannst du alles oben unter 🛩️ Flotte.", hud.linien, "unten", "Okay");
-        } })));
-    seite.append(el("div", { class: "flug-reihe" }, spalte1, spalte2, spalte3));
+        } }));
+    // Schritt für Schritt: 1 Hinflug, 2 Rückflug, 3 Flugzeug und Preis. Jeder Schritt hat den ganzen Bildschirm.
+    const n = F.schritt || 1;
+    const geh = (k) => { F.schritt = k; flugSeite(a, b); };
+    const schritte = [
+      ["Hinflug", F.e1 ? uhr(F.e1.h) + " ab " + L.STADT[a].name : ""],
+      ["Rückflug", zRef.passt && F.e2 ? uhr(F.e2.h) + " ab " + L.STADT[b].name : ""],
+      [neuLinie ? "Flugzeug und Preis" : "Flugzeug", typ ? (flieger ? "Dein " : "") + L.TYPEN[typ].kurz : ""],
+    ];
+    const leiste = el("div", { class: "schritt-leiste" }, schritte.map(([name, wert], i) => el("button", { class: "schritt" + (n === i + 1 ? " an" : n > i + 1 ? " fertig" : ""), onclick: () => geh(i + 1) },
+      el("i", { text: String(i + 1) }), el("span", {}, el("b", { text: name }), wert ? el("small", { text: wert }) : null))));
+    // Unten immer dieselbe Zeile: Gewinn am Tag, Kosten, was bleibt. Rechts der Knopf: weiter oder abschließen.
+    const teile = [...fussAlt.children];
+    const knopf = teile.pop();
+    const weiter = n < 3 ? el("button", { class: "hauptknopf gross-knopf", disabled: n === 2 && !zRef.passt, text: n === 1 ? "Weiter: Rückflug ▶" : "Weiter: Flugzeug ▶", onclick: () => geh(n + 1) }) : knopf;
+    const fussZeile = el("div", { class: "schritt-fuss" }, el("div", { class: "schritt-zahlen" }, teile), n > 1 ? el("button", { class: "nebenknopf", text: "◀ Zurück", onclick: () => geh(n - 1) }) : null, weiter);
+    let inhalt;
+    if (n === 1) inhalt = spalte1;
+    else if (n === 2) inhalt = spalte2;
+    else {
+      // Links das Flugzeug, rechts Preis und Rat.
+      const kinder = [...spalte3.children];
+      const rechtsTeil = kinder.filter((k) => (k.classList.contains("segment") && !k.classList.contains("klein")) || k.classList.contains("fuell") || k.classList.contains("rat"));
+      const links = el("div", { class: "flug-spalte" }, kinder.filter((k) => !rechtsTeil.includes(k)));
+      const rechts = el("div", { class: "flug-spalte" }, neuLinie ? el("b", { text: "Ticketpreis" }) : null, rechtsTeil);
+      inhalt = [links, rechts];
+    }
+    seite.classList.add("schritt-" + n);
+    seite.append(leiste, el("div", { class: "flug-reihe weit" }, inhalt), fussZeile);
     if (freiGewaehlt && einf.gesehen["regel-slots"]) erklaeren("bieten");
     erklaeren("slots");
     // Kommt der Flug vom Slot eines Rivalen auf der Karte: gleich das Angebot öffnen.
