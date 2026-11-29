@@ -382,3 +382,38 @@ test("Spielstand bleibt klein: Rivalen merken sich nur 40 Tage, der Spieler 200"
   const neu = L.laden(JSON.stringify(st));
   assert.ok(neu && neu.version === 4);
 });
+
+test("Kreis auf der Karte hat dieselbe Farbe wie das Linien-Fenster danach", () => {
+  for (const [von, geld] of [["frankfurt", 0], ["rom", 2e7]]) {
+    const st = neu({ seed: 7 });
+    if (geld) st.airlines[P].geld = geld;
+    let n = 0, gleich = 0;
+    for (const c of L.ALLE) {
+      if (c.id === von) continue;
+      const z = L.zielBewertung(st, P, von, c.id, null);
+      if (z.farbe === "grau") continue;
+      const r = L.rat(st, P, von, c.id, null);
+      n++; if (r && L.zielFarbe(r.v.gewinn) === z.farbe) gleich++;
+    }
+    assert.ok(n > 20 && gleich / n > 0.95, `${von}: ${gleich} von ${n} gleich`);
+  }
+  // London ab Frankfurt war früher rot (gerechnet mit der ATR 72), obwohl die Linie mit dem empfohlenen Flugzeug lohnt.
+  const st = neu({ seed: 7 });
+  assert.notEqual(L.zielBewertung(st, P, "frankfurt", "london", null).farbe, "rot");
+  // Zu wenig Geld für jedes passende Flugzeug: grau mit Grund.
+  st.airlines[P].geld = 100000;
+  assert.deepEqual([L.zielBewertung(st, P, "frankfurt", "london", null).farbe, L.zielBewertung(st, P, "frankfurt", "london", null).grund], ["grau", "geld"]);
+});
+
+test("Gründe: höchstens drei, passend zur Farbe, kurze Strecke nennt den Zug", () => {
+  const st = neu({ seed: 7 });
+  const plan = (b, typ) => ({ a: "frankfurt", b, typ, fid: null, pa: "vorfeld", pb: "vorfeld", stufe: "normal" });
+  const kurz = L.gruende(st, P, plan("stuttgart", "libelle"));
+  assert.ok(kurz.length >= 1 && kurz.length <= 3);
+  assert.ok(kurz.some((g) => g.art === "zug" && !g.gut));
+  assert.ok(!kurz[0].gut, "Verlustlinie: zuerst ein schlechter Grund");
+  const r = L.rat(st, P, "frankfurt", "rom", null);
+  const gut = L.gruende(st, P, r.plan, r.v);
+  assert.ok(r.v.gewinn > L.ZIEL_GRENZE && gut[0].gut, "lohnende Linie: zuerst ein guter Grund");
+  for (const g of [...kurz, ...gut]) assert.ok(g.text.length <= 15 && g.warum.length > 20, g.text);
+});

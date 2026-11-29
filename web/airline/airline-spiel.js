@@ -139,6 +139,7 @@
     "🧳": "koffer", "💺": "sitz", "🔁": "umsteiger", "🔄": "neu", "⭐": "stern", "★": "stern", "🏗": "ausbau", "🛡": "sicher", "✨": "beste", "⚠": "warnung",
     "🌍": "welt", "📰": "zeitung", "📊": "statistik", "📤": "teilen", "📲": "homescreen", "🔊": "ton-an", "🔇": "ton-aus", "🎵": "musik", "🚪": "gate", "🅿": "vorfeld",
     "💹": "aktie", "🛰": "drehkreuz", "🔀": "wechsel", "💾": "spielstand",
+    "🚆": "zug", "👥": "andrang", "⛽": "kerosin",
   };
   const ICON_RE = new RegExp("(" + Object.keys(ICONS).join("|") + ")[\\uFE0F\\u200D\\u2708]*", "gu");
   function icon(zeichen) {
@@ -401,27 +402,19 @@
 
   // Beim Anlegen einer Linie: Wie gut wäre jedes Ziel? (grün, gelb, rot, grau = geht nicht)
   let heatCache = null;
+  // Farbe je Ziel: dieselbe Rechnung wie im Linien-Fenster (bestes passendes Flugzeug, Platz und Preis).
   function heatmap() {
     const z = ui.zielWahl;
     if (!z || !z.von) return null;
     const key = z.von + "|" + (z.fid || "") + "|" + st.stand + "|" + L.tagVon(st);
     if (heatCache && heatCache.key === key) return heatCache.werte;
-    const p = ich();
-    const fest = z.fid ? L.flugzeugVon(p, z.fid) : null;
-    const typen = Object.keys(L.TYPEN);
-    const platz = (s) => (L.frei(st, s, "vorfeld", P) > 0 ? "vorfeld" : L.frei(st, s, "gate", P) > 0 ? "gate" : null);
-    const pa = platz(z.von);
-    const werte = {};
+    const werte = {}, info = {};
     for (const c of L.ALLE) {
       if (c.id === z.von) continue;
-      const km = L.entfernung(z.von, c.id);
-      const pb = platz(c.id);
-      let typ = fest ? fest.typ : typen.find((t) => L.kannFliegen(t, km));
-      if (!pa || !pb || !typ || !L.kannFliegen(typ, km) || km < 150) { werte[c.id] = "grau"; continue; }
-      const g = L.schnell(st, P, z.von, c.id, typ, pa, pb);
-      werte[c.id] = g > 6000 ? "gruen" : g > 0 ? "gelb" : "rot";
+      const b = L.zielBewertung(st, P, z.von, c.id, z.fid);
+      werte[c.id] = b.farbe; info[c.id] = b;
     }
-    heatCache = { key, werte };
+    heatCache = { key, werte, info };
     return werte;
   }
   const HEAT = { gruen: "#4ADE80", gelb: "#FACC15", rot: "#F87171", grau: "#5B6B78" };
@@ -919,9 +912,11 @@
     if (id === z.von) return;
     const h = heatmap();
     if (h && h[id] === "grau") {
-      const km = L.entfernung(z.von, id);
+      const b = heatCache.info[id] || {};
       const f = z.fid && L.flugzeugVon(ich(), z.fid);
-      meldung(!L.frei(st, id, "gate", P) && !L.frei(st, id, "vorfeld", P) ? name(id) + " ist voll." : f && !L.kannFliegen(f.typ, km) ? "Zu weit für die " + L.TYPEN[f.typ].kurz + "." : "Zu weit für jedes Flugzeug.");
+      meldung(b.grund === "voll" ? name(id) + " ist voll." : b.grund === "nah" ? "Zu nah: Da fährt man Zug." :
+        b.grund === "geld" ? "Zu teuer: Dafür brauchst du mindestens eine " + L.TYPEN[b.typ].kurz + " (" + geld(L.TYPEN[b.typ].preis) + ")." :
+        f ? "Zu weit für die " + L.TYPEN[f.typ].kurz + "." : "Zu weit für jedes Flugzeug.");
       return;
     }
     const von = z.von, fid = z.fid, pa = z.pa;
@@ -994,6 +989,7 @@
     fenster("linie", strecke2(plan.a, plan.b), (start && start.zuerst ? "Deine erste Linie · " : "Neue Linie · ") + km.toLocaleString("de-DE") + " km · etwa " + Math.round(n.urlaub + n.geschaeft) + " Reisende am Tag", [
       el("div", { class: "li-spalten" },
         el("div", { class: "li-links" },
+          gruendeBox(plan, v),
           el("div", { class: "k", text: "1 Flugzeug" }),
           el("div", { class: "fz-reihe" }, eigene.map((f) => fzKarte(f.typ, f.id)), kaufbar.map((t) => fzKarte(t, null))),
           el("div", { class: "k", text: "2 Preis" }), preisWahl,
@@ -1024,6 +1020,20 @@
           el("small", { class: "blass mini", text: "Dein Geld: " + geld(p.geld) }))),
     ], { klasse: "fenster-linie", zurueck: start && start.zurueck });
     karteZeichnen();
+  }
+  // Warum lohnt sich die Linie? Dieselbe Farbe wie der Kreis auf der Karte und die zwei, drei wichtigsten Gründe.
+  // Ändert man Flugzeug, Preis oder Platz, ändern sich Farbe und Gründe sofort mit (Florian, 2026-11-29).
+  const GRUND_ICON = { reisende: "🧳", konkurrenz: "⚔", zug: "🚆", flughafen: "🪙", voll: "👥", kerosin: "⛽" };
+  function gruendeBox(plan, v) {
+    const liste = L.gruende(st, P, plan, v);
+    if (!liste.length) return null;
+    const farbe = L.zielFarbe(v.gewinn);
+    const titel = { gruen: "Lohnt sich", gelb: "Knapp", rot: "Verlust" }[farbe];
+    return el("div", { class: "gruende" },
+      el("div", { class: "gr-kopf" }, el("i", { class: "gr-punkt", style: { background: HEAT[farbe] } }), el("b", { text: titel })),
+      liste.map((g) => el("button", { class: "gr-zeile " + (g.gut ? "gut" : "schlecht"), onclick: () => meldung(g.warum) },
+        el("span", { class: "gross-icon" }, icon(GRUND_ICON[g.art])), el("span", { class: "gr-text", text: g.text }),
+        el("span", { class: "gr-zeichen", text: g.gut ? "+" : "−" }))));
   }
   // Sitzklassen, unter "Details" (Florian: Standard nur Strecke, Flugzeug, Preis).
   function detailsKabine(plan, neu) {
