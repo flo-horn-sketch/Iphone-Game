@@ -1079,6 +1079,35 @@
     if (aid === SPIELER) { if (!st.heimat) st.heimat = STADT[plan.a].r; kiAergern(st, plan.a, plan.b); }
     return { ok: true, fid: f.id };
   }
+  // Das Flugzeug einer Linie gegen einen anderen Typ tauschen (Florian, 2026-11-29: "kleinere Flieger mit größeren
+  // ersetzen"). Das alte wird zum Verkaufswert angerechnet, Linie, Plätze und Preis bleiben.
+  const tauschPreis = (f, typ) => flugzeugPreis(typ) - verkaufWert(f);
+  function tauschGrund(st, aid, fid, typ) {
+    const a = st.airlines[aid], f = flugzeugVon(a, fid);
+    if (!f || !f.linie || !TYPEN[typ] || f.typ === typ) return "gleich";
+    if (!kannFliegen(typ, entfernung(f.linie.a, f.linie.b))) return "reichweite";
+    const lg = landeGrund(typ, f.linie.a) || landeGrund(typ, f.linie.b);
+    if (lg) return lg;
+    if (a.geld < tauschPreis(f, typ)) return "geld";
+    return null;
+  }
+  const tauschPlan = (a, f, typ) => ({ a: f.linie.a, b: f.linie.b, pa: f.linie.pa, pb: f.linie.pb, stufe: f.linie.stufe, typ, fid: f.id, kabine: kabineStandard(typ, a) });
+  // So flöge die Linie mit dem anderen Typ (wie vorschau), dazu Preis und Grund.
+  function tauschVorschau(st, aid, fid, typ) {
+    const a = st.airlines[aid], f = flugzeugVon(a, fid);
+    const grund = tauschGrund(st, aid, fid, typ);
+    if (!f || !f.linie || grund === "gleich" || grund === "reichweite") return { grund, preis: f ? tauschPreis(f, typ) : 0 };
+    return { ...vorschau(st, aid, tauschPlan(a, f, typ)), grund, preis: tauschPreis(f, typ) };
+  }
+  function flugzeugTauschen(st, aid, fid, typ) {
+    const a = st.airlines[aid], f = flugzeugVon(a, fid);
+    const grund = tauschGrund(st, aid, fid, typ);
+    if (grund) return { ok: false, grund };
+    a.geld -= tauschPreis(f, typ);
+    f.typ = typ; f.kabine = kabineStandard(typ, a); f.gekauft = tagVon(st); f.seit = tagVon(st); f.verlauf = []; f.verlust = 0;
+    geaendert(st);
+    return { ok: true };
+  }
   // Platz an einem Ende wechseln (Gate oder Vorfeld), wenn frei.
   function platzWechseln(st, aid, fid, stadt, art) {
     const a = st.airlines[aid], f = flugzeugVon(a, fid);
@@ -1723,6 +1752,17 @@
         // 3. Halb leer, aber im Plus: Kluge Rivalen schauen, ob das Flugzeug woanders deutlich mehr bringt.
         const neu = kiLinieSuchen(st, aid, { fid: f.id });
         if (neu && neu.delta > Math.max(5000, e.gewinn * 0.5)) linieAnlegen(st, aid, neu.plan);
+      } else if (e.gewinn > 0 && e.auslastung > 0.96 && tag - (f.seit || 0) >= 10 && zufall(st) < 0.15 + g.klug * 0.35) {
+        // 4. Immer voll: Ein größeres Flugzeug auf dieselbe Linie, wenn es sich in absehbarer Zeit bezahlt macht.
+        const groesser = KI_TYPEN.filter((t) => TYPEN[t].sitze > TYPEN[f.typ].sitze && !tauschGrund(st, aid, f.id, t)).slice(0, 2);
+        let best = null;
+        for (const t of groesser) {
+          const preis = tauschPreis(f, t);
+          if (a.geld - preis < kiReserve(a)) continue;
+          const mehr = wirkung(st, aid, tauschPlan(a, f, t)).delta + kiIrrtum(st, t, g.fehler * 0.4);
+          if (mehr > 3000 && preis / mehr < 70 && (!best || preis / mehr < best.tage)) best = { t, tage: preis / mehr };
+        }
+        if (best) flugzeugTauschen(st, aid, f.id, best.t);
       }
     }
     for (const f of freieFlugzeuge(a)) if (!kiNeueLinie(st, aid, { fid: f.id })) flugzeugVerkaufen(st, aid, f.id);
@@ -2232,7 +2272,7 @@
     flughafen, plaetzeGesamt, belegung, frei, platzListe, istVoll, miete,
     zielBewertung, gruende,
     kabineGrenzen, kabineStandard, sitzeVon, umsteigerVon, takt, kannFliegen, kannStrecke, streckenFarbe, streckenTage, landeGrund, mindestKlasse, bodenzeit, vorfeldZeit, linienAm, flugzeugPreis, verkaufWert, flugzeugVon, freieFlugzeuge,
-    rechnung, berechnen, fixkosten, pruefen, vorschau, rat, linieAnlegen, platzWechseln, preisStufe, linieEinstellen, flugzeugVerkaufen, kabineSetzen, grundsatzSetzen, umbenennen,
+    rechnung, berechnen, fixkosten, pruefen, vorschau, rat, linieAnlegen, tauschPreis, tauschGrund, tauschVorschau, flugzeugTauschen, platzWechseln, preisStufe, linieEinstellen, flugzeugVerkaufen, kabineSetzen, grundsatzSetzen, umbenennen,
     einstellen, drehkreuzPreis, drehkreuzMoeglich, drehkreuzKaufen, drehkreuzeVon,
     firmenwert, kurs, anteil, kaufPreis, verkaufErloes, aktienKaufbar, aktienKaufen, aktienVerkaufen, kursTrend, aktie,
     kreditRahmen, kreditAufnehmen, tilgen,
