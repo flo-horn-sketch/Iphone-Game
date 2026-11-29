@@ -1977,7 +1977,7 @@
   function tourErsteLinie() {
     const willkommen = "Willkommen" + (st.manager ? ", " + L.anrede(st.manager) : "") + "! Du leitest jetzt eine kleine Airline.";
     const ok = tourStarten("start", [
-      { text: willkommen + " So geht's: Flugzeug kaufen, an zwei Flughäfen einen Platz mieten, Geld verdienen.",
+      { text: willkommen + " So geht's: Flugzeug kaufen, an zwei Flughäfen einen Platz mieten, bei jeder Landung Geld verdienen.",
         bilder: [["✈️", "Flugzeug kaufen"], ["🅿️", "Platz mieten"], ["🪙", "Geld verdienen"]] },
       { ziel: imFenster(".fz-reihe"), text: "Schritt 1: das Flugzeug. Das kleine, günstige ist schon gewählt. Für den Anfang genau richtig." },
       { ziel: imFenster(".li-links > .segment"), text: "Schritt 2: der Preis. Billiger holt mehr Gäste, teurer bringt mehr pro Gast. „Normal“ passt fast immer." },
@@ -1996,7 +1996,7 @@
       { ziel: () => karte && karte.schilder.querySelector(".preis-schild"), text: "Geschafft! Dein Flugzeug fliegt jetzt hin und her, so oft es geht. Die Zahl auf der Linie ist dein Gewinn am Tag.",
         bilder: [["🪙", "grün: lohnt"], ["⚠️", "rot: Verlust"]] },
       { ziel: () => tafelEl, seite: "links", wenn: () => ui.tafel === "linie", text: "Rechts deine Linie: wie voll das Flugzeug ist, der Preis und die Plätze. Alles lässt sich hier jederzeit ändern." },
-      { ziel: () => hud.geldK, vorher: () => { if (ui.tafel) tafelZu(); }, text: "Dein Geld. Jeden Abend wird abgerechnet, dann fliegen Münzen hierher. Antippen öffnet „Meine Airline“." },
+      { ziel: () => hud.geldK, vorher: () => { if (ui.tafel) tafelZu(); }, text: "Dein Geld. Bei jeder Landung kommt der Ticketpreis sofort dazu, du siehst den Betrag kurz am Flughafen. Antippen öffnet „Meine Airline“." },
       { ziel: () => hud.tempo, text: "Die Uhr. Ein Tag dauert 20 Sekunden. Hier hältst du an oder spulst vor. Solange ein Fenster offen ist, steht sie." },
       { ziel: () => hud.ziel, seite: "oben", text: () => { const z = L.zielStand(st); return "Dein nächstes Ziel" + (z ? ": " + z.text : "") + ". Schaffst du es, gibt es Geld. Antippen zeigt dir den Weg."; } },
       { ziel: () => hud.flotte, text: "Deine Flotte: alle Flugzeuge und Linien auf einen Blick." },
@@ -2039,7 +2039,7 @@
       { bilder: [["🏦", "Kredit"], ["✈️", "Flugzeug verkaufen"], ["💹", "Anteile verkaufen"]] })) return;
     const fremd = Object.entries(st.aktien[P].halter).filter(([w]) => w !== P && w !== "boerse").sort((x, y) => y[1] - x[1])[0];
     if (fremd && fremd[1] >= 30 && hinweis("gefahr", airlineVon(fremd[0]).name + " kauft deine Aktien! Ab " + R.mehrheit + " % gehört ihr deine Airline, dann ist das Spiel aus. Kauf Anteile zurück.", () => hud.warn.firstChild)) return;
-    if (tag >= 2 && st.letzterTag && hinweis("erster-tag", "Der erste Tag ist abgerechnet. Der Gewinn kommt in deine Kasse. Darunter steht, was gestern dazukam.", () => hud.geldK)) return;
+    if (tag >= 2 && st.letzterTag && hinweis("erster-tag", "Der erste Tag ist vorbei. Unter deinem Geld steht, was gestern nach allen Kosten übrig blieb.", () => hud.geldK)) return;
     const frei = L.freieFlugzeuge(p).length;
     if (frei && hinweis("frei", "Ein Flugzeug steht ohne Linie. Die Zahl am Knopf zeigt es. Gib ihm in der Flotte eine neue Linie oder verkauf es.", () => hud.flotte)) return;
     // Rot, voll, Rivale: an der ersten passenden Linie.
