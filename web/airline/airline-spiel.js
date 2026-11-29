@@ -1042,8 +1042,8 @@
     karteZeichnen();
     // Neue Regeln, wenn sie das erste Mal eine Rolle spielen.
     const gross = [plan.a, plan.b].find((s) => L.STADT[s].k >= 2);
-    const zuGross = L.landeGrund ? Object.keys(L.TYPEN).filter((t) => L.kannFliegen(t, km) && (L.landeGrund(t, plan.a) || L.landeGrund(t, plan.b))) : [];
-    if (zuGross.length) hinweis("grossraum", "Große Langstreckenflugzeuge landen nur an großen Flughäfen, die A380 nur an Weltdrehkreuzen. Was hier nicht landen kann, ist grau.", () => fensterEl && (fensterEl.querySelector(".fz-wahl.gesperrt") || fensterEl.querySelector(".fz-reihe")), { imFenster: true });
+    const gesperrt = () => fensterEl && fensterEl.querySelector(".fz-wahl.gesperrt");   // ausgegraute Flugzeuge (zu groß für einen der Flughäfen)
+    if (gesperrt()) hinweis("grossraum", "Große Langstreckenflugzeuge landen nur an großen Flughäfen, die A380 nur an Weltdrehkreuzen. Was hier nicht landen kann, ist grau.", gesperrt, { imFenster: true });
     else if (gross && !(start && start.zuerst)) hinweis("gross-fh", name(gross) + " ist ein großer Flughafen: viele Reisende, aber hohe Miete und Landegebühren. Rechts siehst du, ob es sich lohnt.", imFenster(".pl-reihe"), { imFenster: true });
     else if (L.bodenzeit && L.TYPEN[plan.typ] && (L.TYPEN[plan.typ].boden || 0) >= 1) hinweis("boden", "Große Flugzeuge stehen länger am Boden, bis alle Gäste und Koffer drin sind. Darum schaffen sie weniger Flüge am Tag. Auf langen Strecken fällt das kaum ins Gewicht.", imFenster(".li-rechts .li-zahl"), { imFenster: true });
     else if (plan.typ && L.TYPEN[plan.typ].sitze >= 150 && (plan.pa === "vorfeld" || plan.pb === "vorfeld")) hinweis("gate-gross", "Ein großes Flugzeug füllt sich am Gate besser: Gäste steigen direkt ein, Business-Gäste zahlen mehr. Dafür ist die Miete höher.", imFenster(".pl-reihe"), { imFenster: true, bilder: [["🅿️", "Vorfeld: Bus"], ["🚪", "Gate: direkt"]] });
