@@ -177,6 +177,7 @@ Wichtig: PNG mit **durchsichtigem Hintergrund**, quadratisch 256 × 256. Das Spi
 | `ico-gate.png` | 256 × 256 | Fluggastbrücke von der Seite, die an eine Flugzeugtür andockt |
 | `ico-vorfeld.png` | 256 × 256 | Flugzeug von oben auf einer markierten Parkfläche, daneben ein kleiner Bus |
 | `ico-wechsel.png` | 256 × 256 | Zwei Pfeile, die die Plätze tauschen |
+| `ico-spielstand.png` | 256 × 256 | Spielstände: drei übereinanderliegende Speicherkarten, die oberste golden |
 
 ## Kontrolle
 

@@ -372,3 +372,13 @@ test("Drei Schwierigkeitsgrade: Auf Leicht wachsen die Rivalen langsamer als auf
   assert.ok(schwer > leicht * 1.3, `leicht ${Math.round(leicht / 1e6)} Mio, schwer ${Math.round(schwer / 1e6)} Mio`);
   assert.ok(L.GEGNER.leicht.jagd === 0 && L.GEGNER.schwer.jagd === 1);
 });
+
+test("Spielstand bleibt klein: Rivalen merken sich nur 40 Tage, der Spieler 200", () => {
+  const st = L.neuesSpiel({ seed: 5, gegner: "mittel" });
+  L.linieAnlegen(st, L.SPIELER, L.angebote(st, "europa")[0].plan);
+  for (let d = 0; d < 60; d++) { L.vorruecken(st, 1); while (st.auktion) { while (L.auktionKi(st)); L.auktionEnde(st); } }
+  for (const aid of st.reihenfolge) assert.ok(st.airlines[aid].verlauf.length <= (aid === L.SPIELER ? 200 : 40));
+  assert.ok(st.airlines[L.SPIELER].verlauf.length > 40);
+  const neu = L.laden(JSON.stringify(st));
+  assert.ok(neu && neu.version === 4);
+});

@@ -1920,7 +1920,8 @@
       const ziel = 50 + 10 * sv.komfort + (ende ? REGELN.gateRuf * (gates / ende - 0.3) : 0);
       a.ruf = Math.max(10, Math.min(100, a.ruf + (ziel - a.ruf) * 0.05));
       a.verlauf.push({ tag, gewinn: Math.round(g), einnahmen: Math.round(x.einnahmen), kosten: Math.round(x.kosten + fix), geld: Math.round(a.geld), gaeste: Math.round(x.gaeste), wert: 0 });
-      if (a.verlauf.length > 200) a.verlauf.shift();
+      // Rivalen brauchen nur die letzten Wochen, das hält den Spielstand klein (mehrere Spielstände passen in den Speicher).
+      while (a.verlauf.length > (aid === SPIELER ? 200 : 40)) a.verlauf.shift();
       if (aid === SPIELER) spielerTag = { tag, gewinn: g, einnahmen: x.einnahmen, kosten: x.kosten + fix, gaeste: x.gaeste };
     }
     kurseTag(st);
@@ -1978,6 +1979,7 @@
     // Ältere Stände (mit Slots) lassen sich nicht umrechnen: Dann beginnt ein neues Spiel (Florian, 2026-11-29).
     if (!st || st.version !== 4) return null;
     st.manager = managerPruefen(st.manager);
+    for (const aid of st.reihenfolge || []) { const a = st.airlines[aid]; if (aid !== SPIELER && a && a.verlauf && a.verlauf.length > 40) a.verlauf = a.verlauf.slice(-40); }
     return st;
   }
   const istAlterStand = (json) => { try { const st = typeof json === "string" ? JSON.parse(json) : json; return !!st && st.version !== 4; } catch (e) { return false; } };
