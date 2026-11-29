@@ -1116,12 +1116,32 @@
         el("button", { class: l.stufe === k ? "an" : "", onclick: () => { L.preisStufe(st, P, fid, k); nachAktion(); zeigeLinie(fid); } },
           L.STUFEN[k].kurz, el("small", { text: Math.round(L.ticket(km) * L.profil(p).preis * L.STUFEN[k].preis) + " €" })))),
       el("div", { class: "spaltentitel", text: "Plätze" }), platzZeile(l.a, "pa"), platzZeile(l.b, "pb"),
+      kabineZeilen(f, fid),
       rivalen.length ? el("button", { class: "nebenknopf", onclick: () => vergleichFenster(fid) }, "⚔️ Vergleich mit " + (rivalen.length === 1 ? airlineVon(rivalen[0].aid).name : rivalen.length + " Rivalen")) : null,
       andere.length ? el("div", { class: "chips" }, el("small", { class: "blass", text: "Auch hier: " }), andere.map((x) => el("button", { class: "chip", text: L.TYPEN[x.typ].kurz, onclick: () => zeigeLinie(x.id) }))) : null,
       el("div", { class: "knopfreihe" },
         el("button", { class: "nebenknopf", onclick: () => linieFenster({ a: l.a, b: l.b }) }, "+ Noch ein Flugzeug"),
         sicherKnopf("Linie einstellen", () => { L.linieEinstellen(st, P, fid); nachAktion(); zeigeFlotte(); meldung("Linie eingestellt. Die Plätze sind frei, das Flugzeug wartet in der Flotte."); })),
       el("small", { class: "blass mini", text: "Einstellen gibt die Plätze sofort frei. Geld zurück gibt es dafür nicht." }));
+  }
+
+  // Sitzklassen einer Linie, die schon fliegt (Florian: "Wo stelle ich Eco, Business und First ein?").
+  function kabineZeilen(f, fid) {
+    const g = L.kabineGrenzen(f.typ);
+    if (!g.business && !g.first) return null;
+    const k = f.kabine || { business: 0, first: 0 }, s = L.sitzeVon(ich(), f);
+    const offen = !!ui.kabineOffen;
+    const stufen = (max) => [0, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5].filter((x) => x <= max + 1e-9);
+    const setze = (b, fi) => { L.kabineSetzen(st, P, fid, b, fi); nachAktion(); zeigeLinie(fid); };
+    const zeile = (titel, wert, max, tun) => el("div", { class: "kl-zeile" }, el("span", { text: titel }),
+      el("div", { class: "segment" }, stufen(max).map((x) => el("button", { class: Math.abs(wert - x) < 1e-6 ? "an" : "", text: Math.round(x * 100) + " %", onclick: () => tun(x) }))));
+    return el("div", { class: "details" + (offen ? " offen" : "") },
+      el("button", { class: "details-kopf", onclick: () => { ui.kabineOffen = !offen; zeigeLinie(fid); } },
+        (offen ? "▼" : "▶") + " Sitzklassen: " + Math.round(s.eco) + " Economy" + (s.business ? " · " + Math.round(s.business) + " Business" : "") + (s.first ? " · " + Math.round(s.first) + " First" : "")),
+      offen ? el("div", { class: "details-rumpf" },
+        el("small", { class: "blass", text: "Business braucht doppelt so viel Platz wie Economy, First dreimal so viel. Die meisten Gäste fliegen Economy." }),
+        zeile("Business", k.business, g.business, (x) => setze(x, k.first)),
+        g.first ? zeile("First", k.first, g.first, (x) => setze(k.business, x)) : null) : null);
   }
 
   // Zwei gleiche Linien direkt nebeneinander (du und der stärkste Rivale).
