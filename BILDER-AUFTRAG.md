@@ -178,6 +178,9 @@ Wichtig: PNG mit **durchsichtigem Hintergrund**, quadratisch 256 × 256. Das Spi
 | `ico-vorfeld.png` | 256 × 256 | Flugzeug von oben auf einer markierten Parkfläche, daneben ein kleiner Bus |
 | `ico-wechsel.png` | 256 × 256 | Zwei Pfeile, die die Plätze tauschen |
 | `ico-spielstand.png` | 256 × 256 | Spielstände: drei übereinanderliegende Speicherkarten, die oberste golden |
+| `ico-zug.png` | 256 × 256 | Moderner Schnellzug von vorne-schräg (Grund "Zu kurz: viele fahren Zug") |
+| `ico-andrang.png` | 256 × 256 | Dichte Menschenmenge mit Koffern, von der Seite (Grund "Viel Andrang") |
+| `ico-kerosin.png` | 256 × 256 | Zapfsäule mit Tropfen, goldgelb (Grund "Viel Kerosin") |
 
 ## Kontrolle
 
