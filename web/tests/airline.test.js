@@ -13,6 +13,18 @@ function mitLinie(opt) {
   assert.ok(r.ok);
   return { st, fid: r.fid, plan: o.plan };
 }
+// Drei eigene Linien an einem Flughafen anlegen (so viele braucht ein Drehkreuz).
+function dreiLinien(st, ort) {
+  let n = 0;
+  for (const c of L.ALLE) {
+    if (n === 3) break;
+    const plan = { a: c.id, b: ort, typ: "libelle", pa: "vorfeld", pb: L.frei(st, ort, "vorfeld", P) ? "vorfeld" : "gate", stufe: "normal" };
+    if (c.id === ort || L.pruefen(st, P, plan)) continue;
+    assert.ok(L.linieAnlegen(st, P, plan).ok);
+    n++;
+  }
+  assert.equal(n, 3);
+}
 const tage = (st, n) => { for (let d = 0; d < n && !st.ende; d++) { L.vorruecken(st, 1); if (st.auktion) L.auktionAuto(st); } };
 
 test("Start: wenig Geld, kein Flugzeug, 25 Rivalen, jede Airline ist eine Aktiengesellschaft", () => {
@@ -46,8 +58,10 @@ test("Jeder Kontinent bietet drei kleine Startlinien, die man sich leisten kann"
     const ang = L.angebote(st, k);
     assert.equal(ang.length, 3, k);
     for (const o of ang) {
-      assert.equal(L.STADT[o.plan.a].k, 1);
-      assert.ok(L.STADT[o.plan.b].k <= 2);
+      assert.ok(L.STADT[o.plan.a].k <= 2 && L.STADT[o.plan.b].k <= 2);
+      assert.ok(["libelle", "dash8"].includes(o.plan.typ));
+      // Das Angebot zeigt, was die Linie wirklich bringt: ordentlich, aber nicht die beste.
+      assert.ok(L.streckenTage(o.gewinn, o.plan.typ) >= L.REGELN.startTage[0] - 1, k + " zu gut");
       assert.equal(L.pruefen(st, P, o.plan), null);
       assert.ok(o.gewinn > 0, k + " " + o.plan.a + "-" + o.plan.b);
     }
@@ -114,6 +128,10 @@ test("Drehkreuz: nur an großen Flughäfen, eins pro Flughafen, feste Plätze, w
   st.airlines[P].geld = 80e6;
   assert.equal(L.drehkreuzMoeglich(st, P, "bilbao"), "klein");
   const ort = L.ALLE.find((c) => c.k === 2 && !L.flughafen(st, c.id).drehkreuz).id;
+  // Erst mit drei eigenen Linien am Flughafen (Florian, 2026-11-29).
+  assert.equal(L.drehkreuzMoeglich(st, P, ort), "linien");
+  dreiLinien(st, ort);
+  assert.equal(L.drehkreuzMoeglich(st, P, ort), null);
   const vor = L.frei(st, ort, "gate", P), miete = L.miete(st, ort, "gate", P), preis = L.drehkreuzPreis(st, P, ort);
   assert.ok(L.drehkreuzKaufen(st, P, ort).ok);
   assert.equal(L.frei(st, ort, "gate", P), vor + L.REGELN.drehkreuzPlaetze.gate);
@@ -284,6 +302,14 @@ test("Am Anfang ist das Vorfeld besser: Mit kleinem Flugzeug lohnt sich das Gate
   const o = L.angebote(st, "europa")[0].plan;
   const klein = (pa, pb) => L.vorschau(st, P, { ...o, pa, pb }).gewinn;
   assert.ok(klein("vorfeld", "vorfeld") > klein("gate", "gate"), "ATR: Vorfeld schlägt Gate");
+  // Das gilt für fast alle Startangebote, auch mit dem Preis "Teurer". Ausnahme: Wo schon ein Rivale fliegt, holt das
+  // Gate ihm Gäste weg.
+  let alle = 0, vorfeld = 0;
+  for (const k of Object.keys(L.KONTINENTE)) for (const x of L.angebote(st, k)) {
+    const g = (pa, pb) => L.vorschau(st, P, { ...x.plan, pa, pb }).gewinn;
+    alle++; if (g("vorfeld", "vorfeld") > g("gate", "gate")) vorfeld++;
+  }
+  assert.ok(vorfeld >= alle - 2, vorfeld + " von " + alle);
   const gross = (pa, pb) => L.vorschau(st, P, { a: "london", b: "singapur", typ: "b777", pa, pb, stufe: "abschoepfen" }).gewinn;
   assert.ok(gross("gate", "gate") > gross("vorfeld", "vorfeld"), "777: Gate schlägt Vorfeld");
 });
@@ -383,6 +409,128 @@ test("Spielstand bleibt klein: Rivalen merken sich nur 40 Tage, der Spieler 200"
   assert.ok(neu && neu.version === 4);
 });
 
+test("Börse: Kaufen und Verkaufen in kleinen Schritten bringt kein Geld", () => {
+  const st = neu();
+  const p = st.airlines[P];
+  p.geld = 5e8;
+  const ziel = st.reihenfolge.find((aid) => aid !== P && st.airlines[aid].flotte.length >= 2);
+  const vor = p.geld;
+  for (let i = 0; i < 40; i++) assert.ok(L.aktienKaufen(st, P, ziel, 0.25).ok);
+  for (let i = 0; i < 40; i++) assert.ok(L.aktienVerkaufen(st, P, ziel, 0.25).ok);
+  const klein = p.geld - vor;
+  assert.ok(klein < 0, "Schleife bringt " + klein);
+  // Und in einem Stück kostet es dasselbe.
+  const st2 = neu();
+  st2.airlines[P].geld = 5e8;
+  L.aktienKaufen(st2, P, ziel, 10); L.aktienVerkaufen(st2, P, ziel, 10);
+  assert.ok(Math.abs((st2.airlines[P].geld - 5e8) - klein) < 5);
+});
+
+test("Rivalen gehen pleite, auch wenn der Spieler gut dasteht", () => {
+  const st = neu();
+  st.airlines[P].geld = 5e7;
+  const r = st.airlines.r5;
+  r.geld = -5e7; r.kredit = 0;
+  tage(st, 12);
+  assert.ok(!st.airlines.r5 || st.airlines.r5.weg, "r5 lebt noch");
+});
+
+test("Der Rat für ein Flugzeug wird mit mehr Geld nicht schlechter", () => {
+  let vor = -Infinity;
+  for (const geld of [2.2e6, 4e6, 9e6, 3e7]) {
+    const st = neu();
+    st.airlines[P].geld = geld;
+    const r = L.rat(st, P, "frankfurt", "madrid");
+    assert.ok(r, "kein Rat bei " + geld);
+    assert.ok(r.v.gewinn >= vor - 1, geld + ": " + r.v.gewinn + " < " + vor);
+    vor = r.v.gewinn;
+  }
+});
+
+test("Sitze: Enge Bestuhlung geht nie über die Höchstzahl des Flugzeugs", () => {
+  const st = neu();
+  const a = st.airlines[P];
+  L.grundsatzSetzen(st, P, "sitz", "eng");
+  for (const typ of Object.keys(L.TYPEN)) {
+    const k = L.kabineStandard(typ, a);
+    assert.ok(L.sitzeVon(a, { typ, kabine: { first: 0, business: 0 } }).gesamt <= L.TYPEN[typ].max, typ);
+    assert.ok(L.sitzeVon(a, { typ, kabine: k }).gesamt <= L.TYPEN[typ].max, typ);
+  }
+});
+
+test("Große Flugzeuge: Großraum nur an großen Flughäfen, A380 nur an Weltdrehkreuzen", () => {
+  const st = neu();
+  st.airlines[P].geld = 1e9;
+  const k1 = L.ALLE.find((c) => c.k === 1).id, k2 = L.ALLE.find((c) => c.k === 2).id, k3 = L.ALLE.filter((c) => c.k === 3).map((c) => c.id);
+  const plan = (typ, a, b) => ({ a, b, typ, pa: "gate", pb: "gate", stufe: "normal" });
+  assert.equal(L.pruefen(st, P, plan("albatros", k1, k3[0])), "gross");
+  assert.notEqual(L.pruefen(st, P, plan("albatros", k2, k3[0])), "gross");
+  assert.equal(L.pruefen(st, P, plan("a380", k2, k3[0])), "welt");
+  assert.ok(!["gross", "welt"].includes(L.pruefen(st, P, plan("a380", k3[0], k3[1]))));
+  assert.equal(L.landeGrund("a320", k1), null);
+  // Auch die Rivalen halten sich daran.
+  for (let d = 0; d < 120; d++) { L.vorruecken(st, 1); if (st.auktion) L.auktionAuto(st); }
+  for (const aid of st.reihenfolge) for (const f of st.airlines[aid].flotte) if (f.linie) assert.ok(L.kannStrecke(f.typ, f.linie.a, f.linie.b), aid + " " + f.typ + " " + f.linie.a + "-" + f.linie.b);
+});
+
+test("Bodenzeit: Große Flugzeuge stehen länger, und zwischen 2.500 und 4.000 km gibt es keinen Sprung", () => {
+  const st = neu();
+  const a = st.airlines[P];
+  assert.ok(L.bodenzeit(a, "libelle") < L.bodenzeit(a, "a320"));
+  assert.ok(L.bodenzeit(a, "a320") < L.bodenzeit(a, "albatros"));
+  assert.ok(L.bodenzeit(a, "albatros") < L.bodenzeit(a, "a380"));
+  assert.ok(L.takt(a, "a320", 800).rt > L.takt(a, "albatros", 800).rt);
+  for (let km = 2400; km < 4100; km += 50) {
+    const x = L.takt(a, "kranich", km).rt, y = L.takt(a, "kranich", km + 50).rt;
+    assert.ok(y <= x * 1.02, km + " km: " + x + " -> " + y);
+  }
+});
+
+test("Kontinent-Ziel: Der Heimatkontinent steht nach der ersten Linie fest", () => {
+  const { st } = mitLinie();
+  assert.equal(L.kontinentVonSpieler(st), "europa");
+  st.airlines[P].geld = 1e9;
+  let n = 0;
+  for (const c of L.ALLE.filter((x) => x.r === "asien" && x.k === 1)) for (const d of L.ALLE.filter((x) => x.r === "asien" && x.k === 1)) {
+    const plan = { a: c.id, b: d.id, typ: "libelle", pa: "vorfeld", pb: "vorfeld", stufe: "normal" };
+    if (n < 4 && c.id < d.id && !L.pruefen(st, P, plan)) { L.linieAnlegen(st, P, plan); n++; }
+  }
+  assert.ok(n >= 3);
+  assert.equal(L.kontinentVonSpieler(st), "europa");
+});
+
+test("Geld kommt bei jeder Landung, und der Tag bringt in Summe genau den Tagesgewinn", () => {
+  const { st } = mitLinie();
+  const p = st.airlines[P];
+  const start = p.geld;
+  const r = L.vorruecken(st, 0.5);
+  assert.ok(r.landungen.length > 0, "keine Landung am halben Tag");
+  assert.ok(p.geld > start, "Geld steigt schon vor dem Tagesende");
+  assert.ok(Math.abs(p.geld - start - r.landungen.reduce((x, l) => x + l.betrag, 0)) < 1);
+  const ab = L.vorruecken(st, 0.5);
+  assert.equal(ab.length, 1);
+  const belohnung = ab[0].ziel ? ab[0].ziel.belohnung : 0;
+  assert.ok(Math.abs(p.geld - start - belohnung - ab[0].spieler.gewinn) < 1, "Tag in Summe: " + (p.geld - start) + " statt " + ab[0].spieler.gewinn);
+  // Für Rivalen genauso.
+  const riv = st.reihenfolge.find((aid) => aid !== P && st.airlines[aid].flotte.some((f) => f.linie));
+  const g0 = st.airlines[riv].geld;
+  L.vorruecken(st, 0.5);
+  assert.ok(st.airlines[riv].geld > g0);
+});
+
+test("Farben der Strecken: Am Start ist in Europa nur ein Teil grün", () => {
+  const st = neu();
+  const n = { gruen: 0, gelb: 0, rot: 0 };
+  let m = 0;
+  for (const c of L.ALLE.filter((x) => x.r === "europa")) {
+    const r = L.rat(st, P, "stuttgart", c.id);
+    if (!r) continue;
+    n[L.streckenFarbe(r.v.gewinn, r.plan.typ)]++; m++;
+  }
+  assert.ok(n.gruen / m < 0.5 && n.gruen > 0, JSON.stringify(n));
+  assert.ok(n.gelb / m > 0.2 && n.rot > 0, JSON.stringify(n));
+});
+
 test("Kreis auf der Karte hat dieselbe Farbe wie das Linien-Fenster danach", () => {
   for (const [von, geld] of [["frankfurt", 0], ["rom", 2e7]]) {
     const st = neu({ seed: 7 });
@@ -393,7 +541,7 @@ test("Kreis auf der Karte hat dieselbe Farbe wie das Linien-Fenster danach", () 
       const z = L.zielBewertung(st, P, von, c.id, null);
       if (z.farbe === "grau") continue;
       const r = L.rat(st, P, von, c.id, null);
-      n++; if (r && L.zielFarbe(r.v.gewinn) === z.farbe) gleich++;
+      n++; if (r && L.streckenFarbe(r.v.gewinn, r.plan.typ) === z.farbe) gleich++;
     }
     assert.ok(n > 20 && gleich / n > 0.95, `${von}: ${gleich} von ${n} gleich`);
   }
@@ -412,8 +560,8 @@ test("Gründe: höchstens drei, passend zur Farbe, kurze Strecke nennt den Zug",
   assert.ok(kurz.length >= 1 && kurz.length <= 3);
   assert.ok(kurz.some((g) => g.art === "zug" && !g.gut));
   assert.ok(!kurz[0].gut, "Verlustlinie: zuerst ein schlechter Grund");
-  const r = L.rat(st, P, "frankfurt", "rom", null);
+  const r = L.ALLE.map((c) => c.id !== "frankfurt" && L.rat(st, P, "frankfurt", c.id, null)).find((x) => x && L.streckenFarbe(x.v.gewinn, x.plan.typ) === "gruen");
   const gut = L.gruende(st, P, r.plan, r.v);
-  assert.ok(r.v.gewinn > L.ZIEL_GRENZE && gut[0].gut, "lohnende Linie: zuerst ein guter Grund");
+  assert.ok(gut[0].gut, "lohnende Linie: zuerst ein guter Grund");
   for (const g of [...kurz, ...gut]) assert.ok(g.text.length <= 15 && g.warum.length > 20, g.text);
 });
