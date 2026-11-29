@@ -1019,7 +1019,7 @@
           el("div", { class: "k", text: "2 Preis" }), preisWahl,
           el("div", { class: "k", text: "3 Platz an beiden Enden" }),
           el("div", { class: "pl-reihe" }, platzWahl("pa"), platzWahl("pb")),
-          el("div", { class: "blass mini", text: "Vorfeld: billig, reicht für kleine Flugzeuge. Gate: teurer, lohnt mit großen Flugzeugen." }),
+          el("div", { class: "blass mini", text: L.vorfeldZeit(plan.typ) ? "Vorfeld: billig, aber die " + L.TYPEN[plan.typ].kurz + " steht dort je Halt " + Math.round(L.vorfeldZeit(plan.typ) * 60) + " Min länger (Bus). Gate: teurer, mehr Flüge, lohnt auf vollen Linien." : "Vorfeld: billig, die " + L.TYPEN[plan.typ].kurz + " verliert dort keine Zeit. Gate: teurer, lohnt erst mit größeren Flugzeugen." }),
           detailsKabine(plan, neu)),
         el("div", { class: "li-rechts" },
           el("div", { class: "k", text: "So fliegt die Linie" }),
