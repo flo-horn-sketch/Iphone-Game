@@ -30,7 +30,7 @@
     qualitaet: 0.05, mitteBonus: 0.45,
     technik: 6500,                   // Wartung, Abschreibung, Bodendienst: pro Flugstunde mal Flugzeuggröße
     verwaltung: 500, verwaltungAb: 10, // Verwaltung pro Tag: verwaltung × Flugzeuge × (Flugzeuge − verwaltungAb). Große Flotten kosten spürbar.
-    drehkreuzPreis: { 1: 0, 2: 2000000, 3: 6000000 }, drehkreuzTeurer: 2, drehkreuzLinien: 3,
+    drehkreuzPreis: { 1: 0, 2: 2000000, 3: 6000000 }, drehkreuzErstes: 2000000, drehkreuzTeurer: 2, drehkreuzLinien: 3,
     drehkreuzPlaetze: { gate: 2, vorfeld: 2 }, drehkreuzRabatt: 0.4, drehkreuzGaeste: 0.15,
     startGeld: 1400000, startTage: [40, 70], gruenTage: 38, gelbTage: 80, rufStart: 50,
     verkaufAnteil: 0.6, gewinnWert: 25, mindestWert: 200000,
@@ -1083,6 +1083,9 @@
   function drehkreuzPreis(st, aid, stadt) {
     const k = STADT[stadt].k;
     const schon = Object.values(st.flughaefen).filter((f) => f.drehkreuz === aid).length;
+    // Das erste Drehkreuz kostet immer 2 Mio, egal wie groß der Flughafen ist (Florian, 2026-11-29). Jedes weitere kostet
+    // nach Größe des Flughafens und jedes Mal doppelt so viel.
+    if (!schon) return REGELN.drehkreuzErstes;
     return REGELN.drehkreuzPreis[k] * Math.pow(REGELN.drehkreuzTeurer, schon);
   }
   const linienAm = (st, aid, stadt) => st.airlines[aid].flotte.filter((f) => f.linie && (f.linie.a === stadt || f.linie.b === stadt)).length;
@@ -2036,8 +2039,8 @@
       const x = rg.airlines[aid] || { einnahmen: 0, kosten: 0, gewinn: 0, gaeste: 0 };
       const fix = fixkosten(st, a);
       const g = x.gewinn - fix;
-      // Die Einnahmen kamen schon bei jeder Landung (siehe landungen). Hier gehen die Kosten ab, und der Rest wird
-      // ausgeglichen, sodass der Tag in Summe genau den Tagesgewinn bringt.
+      // Einnahmen und Kosten wurden schon laufend gebucht (siehe landungen): je Flug bei der Landung, feste Kosten
+      // gleichmäßig über den Tag. Hier wird nur der kleine Rest ausgeglichen, sodass der Tag genau den Tagesgewinn bringt.
       a.geld += g - (a.vorab || 0);
       a.vorab = 0;
       a.woche += g;
@@ -2076,21 +2079,26 @@
     return { tag, spieler: spielerTag, bericht, ziel };
   }
   // Zeit läuft (in Tagen). Liefert die Tagesabschlüsse, die dabei passiert sind.
-  // Geld gibt es sofort, wenn ein Flugzeug landet, nicht erst am Tagesende (Florian, 2026-11-29). Gilt für alle Airlines.
-  // Jede Landung bringt die Einnahmen eines Flugs. Liefert die Landungen des Spielers (für die Anzeige).
+  // Geld gibt es sofort, wenn ein Flugzeug landet, nicht erst am Tagesende, und auch die Kosten gehen sofort ab
+  // (Florian, 2026-11-29). Gilt für alle Airlines. Liefert die Landungen des Spielers (für die Anzeige).
   function landungen(st, von, bis, out) {
     const rg = rechnung(st);
     for (const aid of st.reihenfolge) {
       const a = st.airlines[aid];
       if (a.weg) continue;
+      // Feste Kosten laufen gleichmäßig über den Tag mit: Mieten für Gates und Vorfeld, Gehälter, Verwaltung, Zinsen.
+      let fest = fixkosten(st, a);
+      for (const f of a.flotte) { const e = f.linie && rg.linien[f.id]; if (e) fest += e.kosten.miete; }
+      if (fest) { const teil = fest * (bis - von); a.geld -= teil; a.vorab = (a.vorab || 0) - teil; }
       for (const f of a.flotte) {
         const e = f.linie && rg.linien[f.id];
-        if (!e || !(e.einnahmen > 0)) continue;
+        if (!e) continue;
         const tk = e.takt, h = hash(f.id), u0 = von * tk.rt + h, u1 = bis * tk.rt + h;
         const p1 = tk.flug / tk.umlauf, p2 = (2 * tk.flug + bodenzeit(a, f.typ)) / tk.umlauf;
         const n1 = Math.floor(u1 - p1) - Math.floor(u0 - p1), n2 = Math.floor(u1 - p2) - Math.floor(u0 - p2);
         if (n1 + n2 <= 0) continue;
-        const jeFlug = e.einnahmen / tk.fluege, betrag = (n1 + n2) * jeFlug;
+        // Je Flug: Einnahmen minus Sprit, Crew, Gebühren, Technik und Service. Das ist der echte Gewinn des Flugs.
+        const jeFlug = (e.gewinn + e.kosten.miete) / tk.fluege, betrag = (n1 + n2) * jeFlug;
         a.geld += betrag;
         a.vorab = (a.vorab || 0) + betrag;
         if (aid === SPIELER && out) {

@@ -886,7 +886,7 @@
         karte2("🔁", "Umsteiger", "+" + Math.round(R.drehkreuzGaeste * 100) + " %", "mehr Gäste auf allen deinen Linien ab " + c.name),
         karte2("🛡️", "Platz sicher", R.drehkreuzPlaetze.gate + " + " + R.drehkreuzPlaetze.vorfeld, "Gates und Vorfeld nur für dich, auch wenn " + c.name + " voll ist"),
         karte2("💶", "Weniger Kosten", "−" + Math.round(R.drehkreuzRabatt * 100) + " %", "Miete und Landegebühren in " + c.name)),
-      el("div", { class: "blass mini", text: "Einmal zahlen, keine laufenden Kosten. Jedes weitere Drehkreuz kostet doppelt so viel." }),
+      el("div", { class: "blass mini", text: "Einmal zahlen, keine laufenden Kosten. Dein erstes Drehkreuz kostet überall " + geld(R.drehkreuzErstes) + ", jedes weitere mehr." }),
       el("div", { class: "knopfreihe" },
         el("div", { class: "dk-geld" }, el("small", { class: "blass", text: "Dein Geld" }), el("b", { class: "zahl", text: geld(p.geld) })),
         el("button", { class: "hauptknopf", disabled: p.geld < preis, onclick: () => {
@@ -1602,7 +1602,7 @@
         const alt = feld.querySelector(".abschluss");
         if (alt) alt.remove();
         const box = el("div", { class: "abschluss" },
-          el("div", {}, el("div", { class: "blass mini", text: "Tag " + lt.tag + " abgerechnet" }), el("div", { class: "gross zahl", style: { color: farbeGewinn(lt.gewinn) }, text: geld(lt.gewinn, true) })));
+          el("div", {}, el("div", { class: "blass mini", text: "Tag " + lt.tag + " · Gewinn" }), el("div", { class: "gross zahl", style: { color: farbeGewinn(lt.gewinn) }, text: geld(lt.gewinn, true) })));
         feld.append(box);
         setTimeout(() => box.remove(), 4200);
       }
@@ -1623,7 +1623,7 @@
       if (feld.querySelectorAll(".landegeld").length >= 8) break;
       const [x, y] = bildschirm(l.stadt);
       if (!(x > 0 && y > 40 && x < feld.clientWidth && y < feld.clientHeight)) continue;
-      const m = el("div", { class: "landegeld zahl", text: geld(l.betrag, true), style: { left: x + "px", top: y + "px" } });
+      const m = el("div", { class: "landegeld zahl" + (l.betrag < 0 ? " minus" : ""), text: geld(l.betrag, true), style: { left: x + "px", top: y + "px" } });
       feld.append(m);
       setTimeout(() => m.remove(), 1300);
     }

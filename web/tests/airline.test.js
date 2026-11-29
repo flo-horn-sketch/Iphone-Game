@@ -139,6 +139,11 @@ test("Drehkreuz: nur an großen Flughäfen, eins pro Flughafen, feste Plätze, w
   assert.equal(L.drehkreuzMoeglich(st, "r1", ort), "vergeben");
   const zweiter = L.ALLE.find((c) => c.k === 2 && !L.flughafen(st, c.id).drehkreuz).id;
   assert.equal(L.drehkreuzPreis(st, P, zweiter), preis * L.REGELN.drehkreuzTeurer);
+  // Das erste Drehkreuz kostet überall 2 Mio, auch an einem Weltdrehkreuz. Das zweite kostet dort deutlich mehr.
+  const st2 = neu();
+  for (const c of L.ALLE.filter((x) => x.k >= 2)) assert.equal(L.drehkreuzPreis(st2, P, c.id), 2000000, c.id);
+  assert.equal(preis, 2000000);
+  assert.ok(L.drehkreuzPreis(st, P, L.ALLE.find((c) => c.k === 3 && !L.flughafen(st, c.id).drehkreuz).id) > 6000000);
 });
 
 test("Aktien: Menge frei wählbar, große Käufe sind teurer, ab 51 % gehört die Airline dem Käufer", () => {
@@ -506,9 +511,20 @@ test("Geld kommt bei jeder Landung, und der Tag bringt in Summe genau den Tagesg
   const r = L.vorruecken(st, 0.5);
   assert.ok(r.landungen.length > 0, "keine Landung am halben Tag");
   assert.ok(p.geld > start, "Geld steigt schon vor dem Tagesende");
-  assert.ok(Math.abs(p.geld - start - r.landungen.reduce((x, l) => x + l.betrag, 0)) < 1);
-  const ab = L.vorruecken(st, 0.5);
+  // Kosten gehen sofort mit ab: je Flug bei der Landung (jede Landung bringt weniger als die Einnahmen eines Flugs),
+  // feste Kosten (Miete, Gehälter, Zinsen) gleichmäßig über den Tag.
+  const f = p.flotte[0], e = L.rechnung(st).linien[f.id];
+  for (const l of r.landungen) assert.ok(l.betrag < e.einnahmen / e.takt.fluege - 1 && Math.abs(l.betrag - (e.gewinn + e.kosten.miete) / e.takt.fluege) < 1);
+  const fest = (L.fixkosten(st, p) + e.kosten.miete) * 0.5;
+  assert.ok(fest > 0);
+  assert.ok(Math.abs(p.geld - start - r.landungen.reduce((x, l) => x + l.betrag, 0) + fest) < 1);
+  // Am Tagesende bleibt nur ein kleiner Rest auszugleichen, kein großer Abzug mehr.
+  L.vorruecken(st, 0.4999);
+  const kurzVor = p.geld;
+  const ab = L.vorruecken(st, 0.0001);
   assert.equal(ab.length, 1);
+  const rest = p.geld - kurzVor - (ab[0].ziel ? ab[0].ziel.belohnung : 0);
+  assert.ok(Math.abs(rest) < 0.35 * e.einnahmen / e.takt.fluege + 1, "Rest am Tagesende: " + Math.round(rest));
   const belohnung = ab[0].ziel ? ab[0].ziel.belohnung : 0;
   assert.ok(Math.abs(p.geld - start - belohnung - ab[0].spieler.gewinn) < 1, "Tag in Summe: " + (p.geld - start) + " statt " + ab[0].spieler.gewinn);
   // Für Rivalen genauso.
