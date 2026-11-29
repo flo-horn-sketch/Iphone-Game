@@ -690,3 +690,38 @@ test("Flugzeug tauschen: Das alte wird angerechnet, Linie und Plätze bleiben", 
   // Kleiner tauschen bringt Geld zurück.
   assert.ok(L.tauschPreis(f, "libelle") < 0);
 });
+
+test("Angebot an Aktionäre: Ist die Börse leer, geben andere mit Aufschlag ab, dem Spieler nimmt niemand etwas", () => {
+  const st = neu();
+  const p = st.airlines[P];
+  const [z, r] = st.reihenfolge.filter((x) => x !== P);
+  // Die Airline z gehört zu 40 % sich selbst, zu 40 % dem Rivalen r, 20 % liegen an der Börse.
+  st.aktien[z].halter = { [z]: 40, [r]: 40, boerse: 20 };
+  st.airlines[r].anteile = { [z]: 40 };
+  p.geld = 1e9;
+  assert.equal(L.aktienKaufbar(st, P, z), 100);
+  const k = L.kurs(st, z);
+  // Erst die Börse, dann der günstigste Aktionär. Die Airline selbst verlangt 50 %, wer viel hält 60 %.
+  const kk = L.kaufKosten(st, P, z, 30);
+  assert.equal(kk.vonBoerse, 20);
+  assert.deepEqual(kk.teile.map((t) => [t.wer, t.pct, t.aufschlag]), [[z, 10, L.REGELN.angebotEigen]]);
+  assert.ok(Math.abs(kk.kosten - (L.kaufPreis(st, z, 20) + k * 10 * 1.5)) < 1);
+  assert.equal(L.aktienQuellen(st, P, z).find((q) => q.wer === r).aufschlag, L.REGELN.angebotGross);
+  // Der Kauf zahlt die Aktionäre aus.
+  const geldZ = st.airlines[z].geld;
+  const kauf = L.aktienKaufen(st, P, z, 30);
+  assert.ok(kauf.ok);
+  assert.equal(L.anteil(st, P, z), 30);
+  assert.equal(L.anteil(st, z, z), 30);
+  assert.ok(Math.abs(st.airlines[z].geld - geldZ - k * 10 * 1.5) < 1);
+  // Mit 51 % gehört die Airline dem Spieler, auch wenn die Börse leer war.
+  assert.ok(L.aktienKaufen(st, P, z, 21).ok);
+  assert.ok(st.airlines[z].weg);
+  // Anteile des Spielers gibt niemand für ihn ab, und an seiner Airline kaufen Rivalen nur über die Börse.
+  const z2 = st.reihenfolge.find((x) => x !== P && !st.airlines[x].weg && x !== r);
+  st.aktien[z2].halter = { [z2]: 50, [P]: 50 };
+  assert.equal(L.aktienKaufbar(st, r, z2), 50);
+  assert.ok(!L.aktienQuellen(st, r, z2).some((q) => q.wer === P));
+  st.aktien[P].halter = { [P]: 60, [z2]: 30, boerse: 10 };
+  assert.equal(L.aktienKaufbar(st, r, P), 10);
+});

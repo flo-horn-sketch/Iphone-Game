@@ -42,7 +42,7 @@
     verkaufAnteil: 0.6, gewinnWert: 25, mindestWert: 200000,
     kreditZins: 0.002, kreditAnteil: 0.3, kreditMin: 300000, kreditSchritt: 100000,
     mahnTage: 2, letzteChanceTage: 3, rivalenPleiteTage: 6,
-    kursDruck: 0.012, boersenGebuehr: 0.005, rueckkaufAufschlag: 0.3, mehrheit: 51, dividende: 0.25, kursTage: 60,
+    kursDruck: 0.012, boersenGebuehr: 0.005, rueckkaufAufschlag: 0.3, angebotEigen: 0.5, angebotGross: 0.6, angebotGrossAb: 25, mehrheit: 51, dividende: 0.25, kursTage: 60,
     spanne: { 0: 0.45, 1: 0.25, 2: 0.14, 3: 0.06 },   // so ungenau ist die Schätzung ohne und mit Analyst (Sterne)
     auktionStart: { 1: 200000, 2: 600000, 3: 1500000 }, auktionSchritt: { 1: 50000, 2: 100000, 3: 250000 },
     auktionWert: { 1: 500000, 2: 1500000, 3: 4000000 },
@@ -1247,40 +1247,51 @@
       if (a.anteile[ziel] <= 0.001) delete a.anteile[ziel];
     }
   }
-  // Kaufen: zuerst von der Börse. Eigene Anteile zurück: auch von Rivalen, aber nur mit Aufschlag.
-  function aktienKaufbar(st, kaeufer, ziel) {
+  // Kaufen: zuerst von der Börse. Ist sie leer, macht man den anderen Aktionären ein Angebot (Florian, 2026-11-29):
+  // Sie geben ab, aber nur mit Aufschlag auf den Kurs. Wer viel hält, will die Airline selbst und verlangt mehr, die
+  // Airline gibt eigene Anteile nur ungern her. Dem Spieler nimmt niemand Anteile ab, die er nicht selbst verkauft.
+  function abgabeAufschlag(st, wer, ziel, kaeufer) {
+    if (kaeufer === ziel) return REGELN.rueckkaufAufschlag;
+    if (wer === ziel) return REGELN.angebotEigen;
+    return anteil(st, wer, ziel) >= REGELN.angebotGrossAb ? REGELN.angebotGross : REGELN.rueckkaufAufschlag;
+  }
+  // Wer außer der Börse abgibt: [{ wer, pct, aufschlag }], die Günstigsten zuerst.
+  function aktienQuellen(st, kaeufer, ziel) {
     const h = st.aktien[ziel].halter;
-    let n = h.boerse || 0;
-    if (kaeufer === ziel) for (const [w, p] of Object.entries(h)) if (w !== "boerse" && w !== ziel) n += p;
-    return r2(n);
+    // An der Airline des Spielers kaufen Rivalen nur über die Börse: Sonst könnten sie sich seine Anteile gegenseitig zuschieben.
+    if (ziel === SPIELER && kaeufer !== SPIELER) return [];
+    return Object.entries(h).filter(([w]) => w !== "boerse" && w !== kaeufer && w !== SPIELER && st.airlines[w] && !st.airlines[w].weg)
+      .map(([w, p]) => ({ wer: w, pct: p, aufschlag: abgabeAufschlag(st, w, ziel, kaeufer) })).sort((x, y) => x.aufschlag - y.aufschlag || y.pct - x.pct);
+  }
+  function aktienKaufbar(st, kaeufer, ziel) {
+    return r2((st.aktien[ziel].halter.boerse || 0) + aktienQuellen(st, kaeufer, ziel).reduce((x, q) => x + q.pct, 0));
+  }
+  // Was kosten pct Prozent, und von wem kommen sie? { kosten, vonBoerse, teile: [{ wer, pct, aufschlag, preis }] }
+  function kaufKosten(st, kaeufer, ziel, pct) {
+    const vonBoerse = Math.max(0, Math.min(pct, st.aktien[ziel].halter.boerse || 0));
+    let kosten = kaufPreis(st, ziel, vonBoerse), rest = r2(pct - vonBoerse);
+    const teile = [];
+    for (const q of aktienQuellen(st, kaeufer, ziel)) {
+      if (rest <= 0) break;
+      const n = Math.min(rest, q.pct), preis = kurs(st, ziel) * n * (1 + q.aufschlag);
+      teile.push({ wer: q.wer, pct: n, aufschlag: q.aufschlag, preis });
+      kosten += preis; rest = r2(rest - n);
+    }
+    return { kosten, vonBoerse, teile, pct: r2(pct - Math.max(0, rest)) };
   }
   function aktienKaufen(st, kaeufer, ziel, pct) {
     pct = r2(Math.min(pct, aktienKaufbar(st, kaeufer, ziel)));
     if (pct <= 0 || st.airlines[ziel].weg) return { ok: false, grund: "keine" };
-    const h = st.aktien[ziel].halter;
-    const vonBoerse = Math.min(pct, h.boerse || 0);
-    let kosten = kaufPreis(st, ziel, vonBoerse);
-    const vonRivalen = [];
-    let rest = r2(pct - vonBoerse);
-    if (rest > 0) {
-      for (const [w, p] of Object.entries(h).filter(([w]) => w !== "boerse" && w !== ziel).sort((x, y) => y[1] - x[1])) {
-        const n = Math.min(rest, p);
-        kosten += kurs(st, ziel) * n * (1 + REGELN.rueckkaufAufschlag);
-        vonRivalen.push([w, n]);
-        rest = r2(rest - n);
-        if (rest <= 0) break;
-      }
-    }
-    const k = st.airlines[kaeufer];
-    if (k.geld < kosten) return { ok: false, grund: "geld", kosten };
-    k.geld -= kosten;
-    if (vonBoerse > 0) halterSetzen(st, ziel, "boerse", -vonBoerse);
-    for (const [w, n] of vonRivalen) { halterSetzen(st, ziel, w, -n); st.airlines[w].geld += kurs(st, ziel) * n * (1 + REGELN.rueckkaufAufschlag); }
-    halterSetzen(st, ziel, kaeufer, pct);
-    st.aktien[ziel].kurs *= kursNach(vonBoerse);
+    const k = st.airlines[kaeufer], r = kaufKosten(st, kaeufer, ziel, pct);
+    if (k.geld < r.kosten) return { ok: false, grund: "geld", kosten: r.kosten };
+    k.geld -= r.kosten;
+    if (r.vonBoerse > 0) halterSetzen(st, ziel, "boerse", -r.vonBoerse);
+    for (const t of r.teile) { halterSetzen(st, ziel, t.wer, -t.pct); st.airlines[t.wer].geld += t.preis; }
+    halterSetzen(st, ziel, kaeufer, r.pct);
+    st.aktien[ziel].kurs *= kursNach(r.vonBoerse);
     geaendert(st);
     uebernahmePruefen(st, ziel);
-    return { ok: true, kosten, pct };
+    return { ok: true, kosten: r.kosten, pct: r.pct, teile: r.teile };
   }
   function aktienVerkaufen(st, verkaeufer, ziel, pct) {
     pct = r2(Math.min(pct, anteil(st, verkaeufer, ziel)));
@@ -1690,10 +1701,9 @@
   function kiUebernahmeRechnen(st, aid, ziel) {
     const z = st.airlines[ziel];
     const habe = anteil(st, aid, ziel), fehlt = Math.max(0, REGELN.mehrheit - habe);
-    const boerse = st.aktien[ziel].halter.boerse || 0;
-    if (boerse < fehlt) return null;
-    // In Stücken gekauft steigt der Kurs mit: grob das Anderthalbfache des heutigen Preises.
-    const kosten = kurs(st, ziel) * fehlt * (1 + fehlt * REGELN.kursDruck * 0.9);
+    if (aktienKaufbar(st, aid, ziel) < fehlt) return null;
+    // Von der Börse in Stücken gekauft steigt der Kurs mit, den Rest geben andere Aktionäre nur mit Aufschlag ab.
+    const kosten = kaufKosten(st, aid, ziel, fehlt).kosten * 1.05;
     const kasse = Math.max(0, z.geld - z.kredit) * REGELN.mehrheit / 100;
     const flotte = z.flotte.reduce((x, f) => x + verkaufWert(f), 0);
     const gewinn = Math.max(0, wochenSchnitt(z));
@@ -1876,7 +1886,7 @@
     const grenze = 45 - andere;
     if (fremde.length && fremde[0][1] >= 10 && (h[aid] || 0) < grenze && (h.boerse || 0) > 0 && zufall(st) < C.abwehr * g.abwehr) {
       let pct = Math.min(h.boerse, grenze - (h[aid] || 0), 2 + Math.round(zufall(st) * 3));
-      while (pct > 0.5 && kaufPreis(st, aid, pct) > a.geld - kiReserve(a) * 0.3) pct = r2(pct / 2);
+      while (pct > 0.5 && kaufKosten(st, aid, aid, pct).kosten > a.geld - kiReserve(a) * 0.3) pct = r2(pct / 2);
       if (pct > 0.5 && aktienKaufen(st, aid, aid, pct).ok) {
         ki.abwehr = tag;
         if (fremde[0][0] === SPIELER) melden(st, { art: "abwehr", aid, text: `${a.name} kauft eigene Anteile zurück, weil du schon ${Math.round(fremde[0][1])} % hältst.` });
@@ -1923,9 +1933,8 @@
         if (!ki.plan) ki.plan = { art: "tilgen", seit: tag };
         if (a.kredit <= 0 && ki.plan.art === "tilgen") ki.plan = null;
       } else if (wahl.art === "aktien") {
-        const boerse = st.aktien[wahl.ziel].halter.boerse || 0;
-        let pct = Math.min(boerse, wahl.fehlt, wahl.ziel === SPIELER ? 1 + Math.round(zufall(st) * 2) : 2 + Math.round(zufall(st) * 4));
-        while (pct > 0.5 && kaufPreis(st, wahl.ziel, pct) > a.geld - kiReserve(a) * 0.5) pct = r2(pct / 2);
+        let pct = Math.min(aktienKaufbar(st, aid, wahl.ziel), wahl.fehlt, wahl.ziel === SPIELER ? 1 + Math.round(zufall(st) * 2) : 2 + Math.round(zufall(st) * 4));
+        while (pct > 0.5 && kaufKosten(st, aid, wahl.ziel, pct).kosten > a.geld - kiReserve(a) * 0.5) pct = r2(pct / 2);
         if (pct > 0.5 && aktienKaufen(st, aid, wahl.ziel, pct).ok) {
           if (!st.airlines[wahl.ziel].weg) ki.plan = { art: "uebernahme", ziel: wahl.ziel, seit: ki.plan && ki.plan.art === "uebernahme" && ki.plan.ziel === wahl.ziel ? ki.plan.seit : tag };
           else { ki.plan = null; ki.uebernahme = tag; }
@@ -1936,7 +1945,7 @@
     // Ein Übernahmeplan, der nicht mehr aufgeht, wird fallen gelassen.
     if (ki.plan && ki.plan.art === "uebernahme") {
       const z = st.airlines[ki.plan.ziel];
-      if (!z || z.weg || (ki.plan.ziel !== SPIELER && anteil(st, aid, ki.plan.ziel) + (st.aktien[ki.plan.ziel].halter.boerse || 0) < REGELN.mehrheit)) ki.plan = null;
+      if (!z || z.weg || (ki.plan.ziel !== SPIELER && anteil(st, aid, ki.plan.ziel) + aktienKaufbar(st, aid, ki.plan.ziel) < REGELN.mehrheit)) ki.plan = null;
     }
   }
   function kiTag(st, tag) {
@@ -2274,7 +2283,7 @@
     kabineGrenzen, kabineStandard, sitzeVon, umsteigerVon, takt, kannFliegen, kannStrecke, streckenFarbe, streckenTage, landeGrund, mindestKlasse, bodenzeit, vorfeldZeit, linienAm, flugzeugPreis, verkaufWert, flugzeugVon, freieFlugzeuge,
     rechnung, berechnen, fixkosten, pruefen, vorschau, rat, linieAnlegen, tauschPreis, tauschGrund, tauschVorschau, flugzeugTauschen, platzWechseln, preisStufe, linieEinstellen, flugzeugVerkaufen, kabineSetzen, grundsatzSetzen, umbenennen,
     einstellen, drehkreuzPreis, drehkreuzMoeglich, drehkreuzKaufen, drehkreuzeVon,
-    firmenwert, kurs, anteil, kaufPreis, verkaufErloes, aktienKaufbar, aktienKaufen, aktienVerkaufen, kursTrend, aktie,
+    firmenwert, kurs, anteil, kaufPreis, verkaufErloes, kaufKosten, aktienQuellen, aktienKaufbar, aktienKaufen, aktienVerkaufen, kursTrend, aktie,
     kreditRahmen, kreditAufnehmen, tilgen,
     angebote, schnell, wirkung, kiNeueLinie, kiTag, kiPlanText, charakter, CHARAKTER, verwaltung,
     auktionBieten, auktionKi, auktionEnde, auktionAuto,

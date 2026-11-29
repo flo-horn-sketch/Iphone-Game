@@ -1380,13 +1380,14 @@
     const auffrischen = () => {
       const m = ui.boerse.menge;
       const km = Math.min(m, kaufbar), vm = Math.min(m, mein);
-      const kosten = km > 0 ? L.kaufPreis(st, ziel, km) : 0;
-      // Eigene Anteile von Rivalen zurück: nur mit Aufschlag.
-      const vonBoerse = Math.min(km, A.halter.boerse || 0);
-      const kostenEcht = eigen && km > vonBoerse ? L.kaufPreis(st, ziel, vonBoerse) + L.kurs(st, ziel) * (km - vonBoerse) * (1 + L.REGELN.rueckkaufAufschlag) : kosten;
+      // Reicht die Börse nicht, geht der Rest als Angebot an die anderen Aktionäre: Sie geben nur mit Aufschlag ab.
+      const kk = km > 0 ? L.kaufKosten(st, P, ziel, km) : { kosten: 0, teile: [] };
+      const kostenEcht = kk.kosten;
+      const angebot = kk.teile.map((t) => pz(t.pct) + " von " + (t.wer === ziel && !eigen ? "der Airline selbst" : airlineVon(t.wer).name) + " (+" + Math.round(t.aufschlag * 100) + " %)").join(", ");
       preisEl.textContent = geld(L.kurs(st, ziel));
-      textSetzen(danachEl, eigen ? "Danach hättest du " + pz(Math.min(100, mein + km)) + " (kaufen) oder " + pz(Math.max(0, mein - vm)) + " (verkaufen)." : "Danach hättest du " + pz(mein + km) + ". Große Käufe machen jeden Anteil etwas teurer.");
-      textSetzen(kaufK, km <= 0 ? "Nichts zu kaufen" : p.geld < kostenEcht ? "Zu wenig Geld · " + geld(kostenEcht) : (eigen ? pz(km) + " zurückkaufen · " : pz(km) + " kaufen · ") + geld(kostenEcht));
+      textSetzen(danachEl, (eigen ? "Danach hättest du " + pz(Math.min(100, mein + km)) + " (kaufen) oder " + pz(Math.max(0, mein - vm)) + " (verkaufen)." : "Danach hättest du " + pz(mein + km) + ".")
+        + (angebot ? " Angebot an Aktionäre, mit Aufschlag: " + angebot + "." : eigen ? "" : " Große Käufe machen jeden Anteil etwas teurer."));
+      textSetzen(kaufK, km <= 0 ? "Nichts zu kaufen" : p.geld < kostenEcht ? "Zu wenig Geld · " + geld(kostenEcht) : (eigen ? pz(km) + " zurückkaufen · " : pz(km) + (angebot ? " mit Angebot kaufen · " : " kaufen · ")) + geld(kostenEcht));
       kaufK.disabled = km <= 0 || p.geld < kostenEcht;
       textSetzen(verkK, vm <= 0 ? "Nichts zu verkaufen" : "Verkaufen · +" + geld(L.verkaufErloes(st, ziel, vm)));
       verkK.disabled = vm <= 0;
