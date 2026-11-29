@@ -886,7 +886,7 @@
         karte2("🔁", "Umsteiger", "+" + Math.round(R.drehkreuzGaeste * 100) + " %", "mehr Gäste auf allen deinen Linien ab " + c.name),
         karte2("🛡️", "Platz sicher", R.drehkreuzPlaetze.gate + " + " + R.drehkreuzPlaetze.vorfeld, "Gates und Vorfeld nur für dich, auch wenn " + c.name + " voll ist"),
         karte2("💶", "Weniger Kosten", "−" + Math.round(R.drehkreuzRabatt * 100) + " %", "Miete und Landegebühren in " + c.name)),
-      el("div", { class: "blass mini", text: "Einmal zahlen, keine laufenden Kosten. Jedes weitere Drehkreuz kostet doppelt so viel." }),
+      el("div", { class: "blass mini", text: "Einmal zahlen, keine laufenden Kosten. Dein erstes Drehkreuz kostet überall " + geld(R.drehkreuzErstes) + ", jedes weitere mehr." }),
       el("div", { class: "knopfreihe" },
         el("div", { class: "dk-geld" }, el("small", { class: "blass", text: "Dein Geld" }), el("b", { class: "zahl", text: geld(p.geld) })),
         el("button", { class: "hauptknopf", disabled: p.geld < preis, onclick: () => {

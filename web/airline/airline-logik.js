@@ -30,7 +30,7 @@
     qualitaet: 0.05, mitteBonus: 0.45,
     technik: 6500,                   // Wartung, Abschreibung, Bodendienst: pro Flugstunde mal Flugzeuggröße
     verwaltung: 500, verwaltungAb: 10, // Verwaltung pro Tag: verwaltung × Flugzeuge × (Flugzeuge − verwaltungAb). Große Flotten kosten spürbar.
-    drehkreuzPreis: { 1: 0, 2: 2000000, 3: 6000000 }, drehkreuzTeurer: 2, drehkreuzLinien: 3,
+    drehkreuzPreis: { 1: 0, 2: 2000000, 3: 6000000 }, drehkreuzErstes: 2000000, drehkreuzTeurer: 2, drehkreuzLinien: 3,
     drehkreuzPlaetze: { gate: 2, vorfeld: 2 }, drehkreuzRabatt: 0.4, drehkreuzGaeste: 0.15,
     startGeld: 1400000, startTage: [40, 70], gruenTage: 38, gelbTage: 80, rufStart: 50,
     verkaufAnteil: 0.6, gewinnWert: 25, mindestWert: 200000,
@@ -1083,6 +1083,9 @@
   function drehkreuzPreis(st, aid, stadt) {
     const k = STADT[stadt].k;
     const schon = Object.values(st.flughaefen).filter((f) => f.drehkreuz === aid).length;
+    // Das erste Drehkreuz kostet immer 2 Mio, egal wie groß der Flughafen ist (Florian, 2026-11-29). Jedes weitere kostet
+    // nach Größe des Flughafens und jedes Mal doppelt so viel.
+    if (!schon) return REGELN.drehkreuzErstes;
     return REGELN.drehkreuzPreis[k] * Math.pow(REGELN.drehkreuzTeurer, schon);
   }
   const linienAm = (st, aid, stadt) => st.airlines[aid].flotte.filter((f) => f.linie && (f.linie.a === stadt || f.linie.b === stadt)).length;

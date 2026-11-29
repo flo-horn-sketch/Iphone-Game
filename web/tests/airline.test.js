@@ -139,6 +139,11 @@ test("Drehkreuz: nur an großen Flughäfen, eins pro Flughafen, feste Plätze, w
   assert.equal(L.drehkreuzMoeglich(st, "r1", ort), "vergeben");
   const zweiter = L.ALLE.find((c) => c.k === 2 && !L.flughafen(st, c.id).drehkreuz).id;
   assert.equal(L.drehkreuzPreis(st, P, zweiter), preis * L.REGELN.drehkreuzTeurer);
+  // Das erste Drehkreuz kostet überall 2 Mio, auch an einem Weltdrehkreuz. Das zweite kostet dort deutlich mehr.
+  const st2 = neu();
+  for (const c of L.ALLE.filter((x) => x.k >= 2)) assert.equal(L.drehkreuzPreis(st2, P, c.id), 2000000, c.id);
+  assert.equal(preis, 2000000);
+  assert.ok(L.drehkreuzPreis(st, P, L.ALLE.find((c) => c.k === 3 && !L.flughafen(st, c.id).drehkreuz).id) > 6000000);
 });
 
 test("Aktien: Menge frei wählbar, große Käufe sind teurer, ab 51 % gehört die Airline dem Käufer", () => {
