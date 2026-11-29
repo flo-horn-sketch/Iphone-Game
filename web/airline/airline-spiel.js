@@ -1602,7 +1602,7 @@
         const alt = feld.querySelector(".abschluss");
         if (alt) alt.remove();
         const box = el("div", { class: "abschluss" },
-          el("div", {}, el("div", { class: "blass mini", text: "Tag " + lt.tag + " abgerechnet" }), el("div", { class: "gross zahl", style: { color: farbeGewinn(lt.gewinn) }, text: geld(lt.gewinn, true) })));
+          el("div", {}, el("div", { class: "blass mini", text: "Tag " + lt.tag + " · Gewinn" }), el("div", { class: "gross zahl", style: { color: farbeGewinn(lt.gewinn) }, text: geld(lt.gewinn, true) })));
         feld.append(box);
         setTimeout(() => box.remove(), 4200);
       }
@@ -1623,7 +1623,7 @@
       if (feld.querySelectorAll(".landegeld").length >= 8) break;
       const [x, y] = bildschirm(l.stadt);
       if (!(x > 0 && y > 40 && x < feld.clientWidth && y < feld.clientHeight)) continue;
-      const m = el("div", { class: "landegeld zahl", text: geld(l.betrag, true), style: { left: x + "px", top: y + "px" } });
+      const m = el("div", { class: "landegeld zahl" + (l.betrag < 0 ? " minus" : ""), text: geld(l.betrag, true), style: { left: x + "px", top: y + "px" } });
       feld.append(m);
       setTimeout(() => m.remove(), 1300);
     }

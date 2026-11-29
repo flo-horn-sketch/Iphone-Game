@@ -2036,8 +2036,8 @@
       const x = rg.airlines[aid] || { einnahmen: 0, kosten: 0, gewinn: 0, gaeste: 0 };
       const fix = fixkosten(st, a);
       const g = x.gewinn - fix;
-      // Die Einnahmen kamen schon bei jeder Landung (siehe landungen). Hier gehen die Kosten ab, und der Rest wird
-      // ausgeglichen, sodass der Tag in Summe genau den Tagesgewinn bringt.
+      // Einnahmen und Kosten wurden schon laufend gebucht (siehe landungen): je Flug bei der Landung, feste Kosten
+      // gleichmäßig über den Tag. Hier wird nur der kleine Rest ausgeglichen, sodass der Tag genau den Tagesgewinn bringt.
       a.geld += g - (a.vorab || 0);
       a.vorab = 0;
       a.woche += g;
@@ -2076,21 +2076,26 @@
     return { tag, spieler: spielerTag, bericht, ziel };
   }
   // Zeit läuft (in Tagen). Liefert die Tagesabschlüsse, die dabei passiert sind.
-  // Geld gibt es sofort, wenn ein Flugzeug landet, nicht erst am Tagesende (Florian, 2026-11-29). Gilt für alle Airlines.
-  // Jede Landung bringt die Einnahmen eines Flugs. Liefert die Landungen des Spielers (für die Anzeige).
+  // Geld gibt es sofort, wenn ein Flugzeug landet, nicht erst am Tagesende, und auch die Kosten gehen sofort ab
+  // (Florian, 2026-11-29). Gilt für alle Airlines. Liefert die Landungen des Spielers (für die Anzeige).
   function landungen(st, von, bis, out) {
     const rg = rechnung(st);
     for (const aid of st.reihenfolge) {
       const a = st.airlines[aid];
       if (a.weg) continue;
+      // Feste Kosten laufen gleichmäßig über den Tag mit: Mieten für Gates und Vorfeld, Gehälter, Verwaltung, Zinsen.
+      let fest = fixkosten(st, a);
+      for (const f of a.flotte) { const e = f.linie && rg.linien[f.id]; if (e) fest += e.kosten.miete; }
+      if (fest) { const teil = fest * (bis - von); a.geld -= teil; a.vorab = (a.vorab || 0) - teil; }
       for (const f of a.flotte) {
         const e = f.linie && rg.linien[f.id];
-        if (!e || !(e.einnahmen > 0)) continue;
+        if (!e) continue;
         const tk = e.takt, h = hash(f.id), u0 = von * tk.rt + h, u1 = bis * tk.rt + h;
         const p1 = tk.flug / tk.umlauf, p2 = (2 * tk.flug + bodenzeit(a, f.typ)) / tk.umlauf;
         const n1 = Math.floor(u1 - p1) - Math.floor(u0 - p1), n2 = Math.floor(u1 - p2) - Math.floor(u0 - p2);
         if (n1 + n2 <= 0) continue;
-        const jeFlug = e.einnahmen / tk.fluege, betrag = (n1 + n2) * jeFlug;
+        // Je Flug: Einnahmen minus Sprit, Crew, Gebühren, Technik und Service. Das ist der echte Gewinn des Flugs.
+        const jeFlug = (e.gewinn + e.kosten.miete) / tk.fluege, betrag = (n1 + n2) * jeFlug;
         a.geld += betrag;
         a.vorab = (a.vorab || 0) + betrag;
         if (aid === SPIELER && out) {
