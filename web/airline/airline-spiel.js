@@ -806,15 +806,17 @@
         const cx = x0 + ww * i + ww / 2;
         const a = x.aid && st.airlines[x.aid];
         const fest = fh.drehkreuz && i >= plaetze.length - (L.REGELN.drehkreuzPlaetze[art] || 0);
+        // Feste Plätze eines Drehkreuzes tragen die Farbe seiner Airline. Gold heißt nur: deins.
+        const festFarbe = fest ? (fh.drehkreuz === P ? "#F2C14E" : airlineVon(fh.drehkreuz).farbe) : null;
         const g = sv("g");
         if (art === "gate") g.append(sv("rect", { x: cx - 2, y: 22, width: 4, height: 9, fill: "#2B4760" }));   // Fluggastbrücke
         g.append(sv("rect", { x: cx - ww / 2 + 2, y, width: ww - 4, height: 30, rx: 4,
           fill: a ? (x.aid === P ? "rgba(242,193,78,.16)" : "rgba(255,255,255,.04)") : "transparent",
-          stroke: x.aid === P ? "#F2C14E" : fest ? "#F2C14E" : a ? "rgba(160,200,230,.35)" : "rgba(160,200,230,.45)",
+          stroke: x.aid === P ? "#F2C14E" : fest ? festFarbe : a ? "rgba(160,200,230,.35)" : "rgba(160,200,230,.45)",
           "stroke-dasharray": a ? null : "3 2", "stroke-width": x.aid === P ? 1.6 : 1 }));
         if (a && !x.reserviert) g.append(flieger(cx, y + 15, a.farbe, Math.min(1.9, ww / 14), art === "gate" ? -90 : -90));
         if (x.reserviert) g.append(sv("text", { x: cx, y: y + 19, "text-anchor": "middle", "font-size": 8, fill: "#F2C14E", text: x.aid === "__auktion" ? "neu" : "res." }));
-        if (!a && !x.reserviert) g.append(sv("text", { x: cx, y: y + 19, "text-anchor": "middle", "font-size": 8, fill: "#5B7A90", text: "frei" }));
+        if (!a && !x.reserviert) g.append(sv("text", { x: cx, y: y + 19, "text-anchor": "middle", "font-size": 8, fill: fest && fh.drehkreuz !== P ? festFarbe : "#5B7A90", text: fest && fh.drehkreuz !== P ? "res." : "frei" }));
         svg.append(g);
       });
     };

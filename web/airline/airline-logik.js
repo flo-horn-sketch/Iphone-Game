@@ -589,8 +589,12 @@
       const n = plaetzeGesamt(st, stadt, art) + fest;
       const liste = b[art].map((x) => ({ aid: x.aid, fid: x.fid }));
       for (const r of f.reserviert) if (r.art === art) liste.push({ aid: r.aid, reserviert: true });
-      while (liste.length < n) liste.push({ aid: null });
-      out[art] = liste.slice(0, Math.max(n, liste.length));
+      // Die festen Plätze des Drehkreuzes liegen ganz rechts. Die ersten Flugzeuge des Besitzers stehen dort.
+      const eigen = [];
+      for (let i = 0; i < liste.length && eigen.length < fest; i++) if (liste[i].aid === f.drehkreuz && !liste[i].reserviert) eigen.push(liste.splice(i--, 1)[0]);
+      while (liste.length + fest < n) liste.push({ aid: null });
+      while (eigen.length < fest) eigen.unshift({ aid: null });
+      out[art] = liste.concat(eigen);
     }
     return out;
   }
