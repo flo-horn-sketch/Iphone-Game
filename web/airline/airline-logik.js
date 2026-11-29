@@ -17,23 +17,24 @@
     rollen: 0.5,                     // Rollen, Steigen, Landen: so viele Stunden kommen zu jedem Flug dazu
     maxUmlaeufe: 6,                  // höchstens so oft hin und zurück am Tag
     nachfrage: 40, nachfrageExp: 0.8,   // Fluggäste pro Richtung und Tag = nachfrage × (Größe A × Größe B)^exp
-    grundpreis: 85, proKm: 0.11, langAb: 1500, proKmLang: 0.045,
+    grundpreis: 85, proKm: 0.11, langAb: 1500, proKmLang: 0.07,
     reisende: 160,                   // Reisende pro Tag an einem Flughafen = reisende × Größe^1,7
-    zoegern: 0.6,                    // je kleiner, desto mehr Gäste steigen bei wenig Angebot trotzdem ein
+    zoegern: 0.6, preisGefuehl: 1,                           // je kleiner, desto mehr Gäste steigen bei wenig Angebot trotzdem ein
     plaetze: { 1: { gate: 2, vorfeld: 4 }, 2: { gate: 4, vorfeld: 6 }, 3: { gate: 6, vorfeld: 8 } },
     ausbau: { gate: 1, vorfeld: 2 }, ausbauMax: 2, ausbauTage: 7,
-    miete: { gate: { 1: 1500, 2: 5000, 3: 12000 }, vorfeld: { 1: 400, 2: 1500, 3: 3500 } },   // pro Tag
-    gateEco: 0.05, gateVorne: 0.12,  // am Gate zahlt jeder Gast etwas mehr, in Business und First deutlich mehr (je Ende)
+    miete: { gate: { 1: 4000, 2: 9000, 3: 18000 }, vorfeld: { 1: 500, 2: 1500, 3: 3500 } },   // pro Tag
+    gateEco: 0.02, gateVorne: 0.12,  // am Gate zahlt jeder Gast etwas mehr, in Business und First deutlich mehr (je Ende)
     gateAnziehung: 1.08,             // auf geteilten Linien gewinnt das Gate gegen das Vorfeld (je Ende)
     gateRuf: 15,                     // wer viel am Gate steht, hat einen besseren Ruf
-    gebuehr: { 1: 600, 2: 1800, 3: 4000 },   // pro Landung, mal Flugzeuggröße
+    gebuehr: { 1: 1200, 2: 3600, 3: 8000 },  // pro Landung, mal Flugzeuggröße
     qualitaet: 0.05, mitteBonus: 0.45,
-    technik: 3000,                   // Wartung, Abschreibung, Bodendienst: pro Flugstunde mal Flugzeuggröße
-    drehkreuzPreis: { 1: 0, 2: 5000000, 3: 12000000 }, drehkreuzTeurer: 2,
+    technik: 6500,                   // Wartung, Abschreibung, Bodendienst: pro Flugstunde mal Flugzeuggröße
+    verwaltung: 500, verwaltungAb: 10, // Verwaltung pro Tag: verwaltung × Flugzeuge × (Flugzeuge − verwaltungAb). Große Flotten kosten spürbar.
+    drehkreuzPreis: { 1: 0, 2: 2000000, 3: 6000000 }, drehkreuzTeurer: 2,
     drehkreuzPlaetze: { gate: 2, vorfeld: 2 }, drehkreuzRabatt: 0.4, drehkreuzGaeste: 0.15,
-    startGeld: 1500000, rufStart: 50,
-    verkaufAnteil: 0.6, gewinnWert: 30, mindestWert: 200000,
-    kreditZins: 0.002, kreditAnteil: 0.5, kreditMin: 1000000, kreditSchritt: 500000,
+    startGeld: 1300000, rufStart: 50,
+    verkaufAnteil: 0.6, gewinnWert: 25, mindestWert: 200000,
+    kreditZins: 0.002, kreditAnteil: 0.3, kreditMin: 300000, kreditSchritt: 100000,
     mahnTage: 2, letzteChanceTage: 3, rivalenPleiteTage: 6,
     kursDruck: 0.012, rueckkaufAufschlag: 0.3, mehrheit: 51, dividende: 0.25, kursTage: 60,
     spanne: { 0: 0.45, 1: 0.25, 2: 0.14, 3: 0.06 },   // so ungenau ist die Schätzung ohne und mit Analyst (Sterne)
@@ -93,7 +94,7 @@
     const pr = {
       komfort: K,
       sitze: o.sitz.sitze,
-      preis: Math.max(0.7, Math.min(1.3, 1 + 0.08 * K)),
+      preis: Math.max(0.7, Math.min(1.3, 1 + (K < 0 ? 0.08 : 0.05) * K)),
       kosten: 2 + essenKosten,
       extra: (o.platzwahl.extra || 0) + (o.koffer.extra || 0),
       wende: o.boarding.wende,
@@ -122,8 +123,8 @@
   // First gibt es fast nur auf Langstrecken zwischen großen Städten (siehe klassenNachfrage).
   const KLASSEN = {
     eco: { name: "Economy", farbe: "#7FC4E8", platz: 1, preis: 1, service: 1, anteil: 0.67 },
-    business: { name: "Business", farbe: "#F2C14E", platz: 2, preis: 3.2, service: 3, anteil: 0.25 },
-    first: { name: "First", farbe: "#C9A0F0", platz: 3, preis: 6, service: 6, anteil: 0.03 },
+    business: { name: "Business", farbe: "#F2C14E", platz: 2, preis: 2.6, service: 3, anteil: 0.25 },
+    first: { name: "First", farbe: "#C9A0F0", platz: 3, preis: 4.4, service: 6, anteil: 0.03 },
   };
   const KLASSEN_START = { billig: { business: 0, first: 0 }, standard: { business: 0.2, first: 0 }, premium: { business: 0.3, first: 0 } };
   const KLASSEN_MAX = { business: 0.5, first: 0.2 };
@@ -146,25 +147,25 @@
   const STUFEN = {
     angreifen: { name: "Angreifen", kurz: "Billiger", icon: "⬇", preis: 0.82, urlaub: 1.4, geschaeft: 1.12 },
     normal: { name: "Normal", kurz: "Normal", icon: "●", preis: 1.0, urlaub: 1.0, geschaeft: 1.0 },
-    abschoepfen: { name: "Abschöpfen", kurz: "Teurer", icon: "⬆", preis: 1.25, urlaub: 0.55, geschaeft: 0.82, geschaeftTreu: 0.98 },
+    abschoepfen: { name: "Abschöpfen", kurz: "Teurer", icon: "⬆", preis: 1.25, urlaub: 0.55, geschaeft: 0.82, geschaeftTreu: 0.9 },
   };
 
   // Erfundene Flugzeugtypen.
   // Echte Flugzeugtypen mit gerundeten echten Eckdaten (Sitze, Reichweite, Reisegeschwindigkeit).
   // Preise und Kosten sind fürs Spiel vereinfacht. Die internen Namen (libelle …) bleiben, damit Spielstände passen.
   const TYPEN = {
-    libelle: { name: "ATR 72", kurz: "ATR 72", gruppe: "propeller", sitze: 70, kmh: 510, reichweite: 1500, preis: 600000, verbrauch: 2.0, groesse: 0.5, crew: 2800, stufe: 1 },
-    dash8: { name: "Dash 8-400", kurz: "Dash 8", gruppe: "propeller", sitze: 78, kmh: 660, reichweite: 2000, preis: 750000, verbrauch: 2.4, groesse: 0.55, crew: 3000, stufe: 1 },
-    crj900: { name: "Bombardier CRJ900", kurz: "CRJ900", gruppe: "regional", sitze: 90, kmh: 830, reichweite: 2900, preis: 900000, verbrauch: 2.8, groesse: 0.7, crew: 3800, stufe: 1 },
-    falke: { name: "Embraer E195", kurz: "E195", gruppe: "regional", sitze: 132, kmh: 830, reichweite: 4800, preis: 1400000, verbrauch: 3.6, groesse: 1.0, crew: 5500, stufe: 1 },
-    a220: { name: "Airbus A220-300", kurz: "A220", gruppe: "regional", sitze: 140, kmh: 830, reichweite: 6300, preis: 1700000, verbrauch: 3.5, groesse: 1.05, crew: 5800, stufe: 2 },
-    b737: { name: "Boeing 737 MAX 8", kurz: "737 MAX", gruppe: "mittel", sitze: 178, kmh: 840, reichweite: 6500, preis: 2100000, verbrauch: 4.6, groesse: 1.25, crew: 7000, stufe: 2 },
-    a320: { name: "Airbus A320neo", kurz: "A320", gruppe: "mittel", sitze: 180, kmh: 840, reichweite: 6300, preis: 2150000, verbrauch: 4.5, groesse: 1.25, crew: 7000, stufe: 2 },
-    kranich: { name: "Airbus A321neo", kurz: "A321", gruppe: "mittel", sitze: 200, kmh: 840, reichweite: 7400, preis: 2400000, verbrauch: 5.0, groesse: 1.35, crew: 7500, stufe: 2 },
-    albatros: { name: "Boeing 787-9", kurz: "787", gruppe: "lang", sitze: 290, kmh: 900, reichweite: 14000, preis: 5500000, verbrauch: 7.6, groesse: 2.0, crew: 12000, stufe: 3 },
-    a350: { name: "Airbus A350-900", kurz: "A350", gruppe: "lang", sitze: 315, kmh: 910, reichweite: 15000, preis: 6200000, verbrauch: 8.0, groesse: 2.1, crew: 13000, stufe: 3 },
-    b777: { name: "Boeing 777-300ER", kurz: "777", gruppe: "lang", sitze: 396, kmh: 900, reichweite: 13600, preis: 7500000, verbrauch: 10.6, groesse: 2.6, crew: 15500, stufe: 3 },
-    a380: { name: "Airbus A380", kurz: "A380", gruppe: "lang", sitze: 575, kmh: 900, reichweite: 15000, preis: 12000000, verbrauch: 16.5, groesse: 3.6, crew: 22000, stufe: 4 },
+    libelle: { name: "ATR 72", kurz: "ATR 72", gruppe: "propeller", sitze: 70, kmh: 510, reichweite: 1500, preis: 900000, verbrauch: 2.0, groesse: 0.5, crew: 2800, stufe: 1 },
+    dash8: { name: "Dash 8-400", kurz: "Dash 8", gruppe: "propeller", sitze: 78, kmh: 660, reichweite: 2000, preis: 1100000, verbrauch: 2.4, groesse: 0.55, crew: 3000, stufe: 1 },
+    crj900: { name: "Bombardier CRJ900", kurz: "CRJ900", gruppe: "regional", sitze: 90, kmh: 830, reichweite: 2900, preis: 1350000, verbrauch: 2.8, groesse: 0.7, crew: 3800, stufe: 1 },
+    falke: { name: "Embraer E195", kurz: "E195", gruppe: "regional", sitze: 132, kmh: 830, reichweite: 4800, preis: 2100000, verbrauch: 3.6, groesse: 1.0, crew: 5500, stufe: 1 },
+    a220: { name: "Airbus A220-300", kurz: "A220", gruppe: "regional", sitze: 140, kmh: 830, reichweite: 6300, preis: 2500000, verbrauch: 3.5, groesse: 1.05, crew: 5800, stufe: 2 },
+    b737: { name: "Boeing 737 MAX 8", kurz: "737 MAX", gruppe: "mittel", sitze: 178, kmh: 840, reichweite: 6500, preis: 3100000, verbrauch: 4.6, groesse: 1.25, crew: 7000, stufe: 2 },
+    a320: { name: "Airbus A320neo", kurz: "A320", gruppe: "mittel", sitze: 180, kmh: 840, reichweite: 6300, preis: 3200000, verbrauch: 4.5, groesse: 1.25, crew: 7000, stufe: 2 },
+    kranich: { name: "Airbus A321neo", kurz: "A321", gruppe: "mittel", sitze: 200, kmh: 840, reichweite: 7400, preis: 3600000, verbrauch: 5.0, groesse: 1.35, crew: 7500, stufe: 2 },
+    albatros: { name: "Boeing 787-9", kurz: "787", gruppe: "lang", sitze: 290, kmh: 900, reichweite: 14000, preis: 6200000, verbrauch: 7.6, groesse: 2.0, crew: 12000, stufe: 3 },
+    a350: { name: "Airbus A350-900", kurz: "A350", gruppe: "lang", sitze: 315, kmh: 910, reichweite: 15000, preis: 7000000, verbrauch: 8.0, groesse: 2.1, crew: 13000, stufe: 3 },
+    b777: { name: "Boeing 777-300ER", kurz: "777", gruppe: "lang", sitze: 396, kmh: 900, reichweite: 13600, preis: 8500000, verbrauch: 10.6, groesse: 2.6, crew: 15500, stufe: 3 },
+    a380: { name: "Airbus A380", kurz: "A380", gruppe: "lang", sitze: 575, kmh: 900, reichweite: 15000, preis: 13500000, verbrauch: 16.5, groesse: 3.6, crew: 22000, stufe: 4 },
   };
   const GRUPPEN = { propeller: "Propeller", regional: "Regionaljets", mittel: "Mittelstrecke", lang: "Langstrecke" };
 
@@ -431,41 +432,54 @@
   // Rund 25 Rivalen, nur Name und Farbe (Florian, 2026-11-29). Etwa fünf je Kontinent, Ozeanien weniger.
   // groesse: wie groß sie am Anfang sind (1 klein bis 5 Platzhirsch).
   const RIVALEN = [
-    { id: "r1", name: "Kontinentia", farbe: "#B48CF2", r: "europa", groesse: 5 },
-    { id: "r2", name: "Rheinflug", farbe: "#E0607E", r: "europa", groesse: 4 },
-    { id: "r3", name: "Polarwind", farbe: "#5AB0FF", r: "europa", groesse: 3 },
-    { id: "r4", name: "Sonnair", farbe: "#E9A23B", r: "europa", groesse: 2 },
-    { id: "r5", name: "Alpina", farbe: "#8FD694", r: "europa", groesse: 1 },
-    { id: "r6", name: "Prärieair", farbe: "#6C8CF5", r: "nordamerika", groesse: 5 },
-    { id: "r7", name: "Küstenflug", farbe: "#F08A5D", r: "nordamerika", groesse: 3 },
-    { id: "r8", name: "Seenland Air", farbe: "#4FC3C9", r: "nordamerika", groesse: 2 },
-    { id: "r9", name: "Goldstaat", farbe: "#E8C547", r: "nordamerika", groesse: 3 },
-    { id: "r10", name: "Nordlicht", farbe: "#9AD1F5", r: "nordamerika", groesse: 1 },
-    { id: "r11", name: "Andenair", farbe: "#7FD3C4", r: "suedamerika", groesse: 3 },
-    { id: "r12", name: "Condora", farbe: "#D97A3A", r: "suedamerika", groesse: 2 },
-    { id: "r13", name: "Amazonia", farbe: "#5BBF6A", r: "suedamerika", groesse: 1 },
-    { id: "r14", name: "Savannair", farbe: "#C9785B", r: "afrika", groesse: 2 },
-    { id: "r15", name: "Sahelflug", farbe: "#E3B05B", r: "afrika", groesse: 2 },
-    { id: "r16", name: "Kapwind", farbe: "#6FA8DC", r: "afrika", groesse: 1 },
-    { id: "r17", name: "Wüstenfalke", farbe: "#D4A373", r: "asien", groesse: 4, start: "dubai" },
-    { id: "r18", name: "Oasis Air", farbe: "#A3C4BC", r: "asien", groesse: 2, start: "doha" },
-    { id: "r19", name: "Pazifica", farbe: "#F0D35A", r: "asien", groesse: 5 },
-    { id: "r20", name: "Lotusair", farbe: "#F49AC2", r: "asien", groesse: 3 },
-    { id: "r21", name: "Monsun", farbe: "#7EA8BE", r: "asien", groesse: 2 },
-    { id: "r22", name: "Kirschblüte", farbe: "#FFB3C6", r: "asien", groesse: 3, start: "tokio" },
-    { id: "r23", name: "Seidenstraße", farbe: "#C7A27C", r: "asien", groesse: 1 },
-    { id: "r24", name: "Südkreuz", farbe: "#64B6AC", r: "ozeanien", groesse: 3 },
-    { id: "r25", name: "Koralle", farbe: "#FF8C7A", r: "ozeanien", groesse: 1 },
+    { id: "r1", name: "Kontinentia", art: "vorsichtig", farbe: "#B48CF2", r: "europa", groesse: 5 },
+    { id: "r2", name: "Rheinflug", art: "jaeger", farbe: "#E0607E", r: "europa", groesse: 4 },
+    { id: "r3", name: "Polarwind", art: "edel", farbe: "#5AB0FF", r: "europa", groesse: 3 },
+    { id: "r4", name: "Sonnair", art: "billig", farbe: "#E9A23B", r: "europa", groesse: 2 },
+    { id: "r5", name: "Alpina", art: "ehrgeizig", farbe: "#8FD694", r: "europa", groesse: 1 },
+    { id: "r6", name: "Prärieair", art: "jaeger", farbe: "#6C8CF5", r: "nordamerika", groesse: 5 },
+    { id: "r7", name: "Küstenflug", art: "edel", farbe: "#F08A5D", r: "nordamerika", groesse: 3 },
+    { id: "r8", name: "Seenland Air", art: "vorsichtig", farbe: "#4FC3C9", r: "nordamerika", groesse: 2 },
+    { id: "r9", name: "Goldstaat", art: "ehrgeizig", farbe: "#E8C547", r: "nordamerika", groesse: 3 },
+    { id: "r10", name: "Nordlicht", art: "billig", farbe: "#9AD1F5", r: "nordamerika", groesse: 1 },
+    { id: "r11", name: "Andenair", art: "ehrgeizig", farbe: "#7FD3C4", r: "suedamerika", groesse: 3 },
+    { id: "r12", name: "Condora", art: "billig", farbe: "#D97A3A", r: "suedamerika", groesse: 2 },
+    { id: "r13", name: "Amazonia", art: "vorsichtig", farbe: "#5BBF6A", r: "suedamerika", groesse: 1 },
+    { id: "r14", name: "Savannair", art: "ehrgeizig", farbe: "#C9785B", r: "afrika", groesse: 2 },
+    { id: "r15", name: "Sahelflug", art: "billig", farbe: "#E3B05B", r: "afrika", groesse: 2 },
+    { id: "r16", name: "Kapwind", art: "vorsichtig", farbe: "#6FA8DC", r: "afrika", groesse: 1 },
+    { id: "r17", name: "Wüstenfalke", art: "edel", farbe: "#D4A373", r: "asien", groesse: 4, start: "dubai" },
+    { id: "r18", name: "Oasis Air", art: "jaeger", farbe: "#A3C4BC", r: "asien", groesse: 2, start: "doha" },
+    { id: "r19", name: "Pazifica", art: "jaeger", farbe: "#F0D35A", r: "asien", groesse: 5 },
+    { id: "r20", name: "Lotusair", art: "ehrgeizig", farbe: "#F49AC2", r: "asien", groesse: 3 },
+    { id: "r21", name: "Monsun", art: "billig", farbe: "#7EA8BE", r: "asien", groesse: 2 },
+    { id: "r22", name: "Kirschblüte", art: "edel", farbe: "#FFB3C6", r: "asien", groesse: 3, start: "tokio" },
+    { id: "r23", name: "Seidenstraße", art: "vorsichtig", farbe: "#C7A27C", r: "asien", groesse: 1 },
+    { id: "r24", name: "Südkreuz", art: "ehrgeizig", farbe: "#64B6AC", r: "ozeanien", groesse: 3 },
+    { id: "r25", name: "Koralle", art: "billig", farbe: "#FF8C7A", r: "ozeanien", groesse: 1 },
   ];
 
   // Wie leicht der Start auf einem Kontinent ist (Florian: Europa und Nordamerika leichter, Australien schwerer).
   const START_STUFE = { europa: "leicht", nordamerika: "leicht", asien: "mittel", suedamerika: "mittel", afrika: "schwer", ozeanien: "schwer" };
 
-  // Stärke der Rivalen.
+  // Fünf Charaktere. Jeder Rivale hat einen festen, damit man ihn mit der Zeit kennenlernt.
+  // mut: wie viel er wagt · reserve: wie viel Geld er zurückhält · tempo: wie oft er hinschaut · geduld: Verlusttage, bis er
+  // handelt · aktien: Lust auf Übernahmen · streit: wie gern er dem Spieler antwortet · abwehr: wie er seine Anteile schützt.
+  const CHARAKTER = {
+    vorsichtig: { name: "Vorsichtig", text: "Wächst langsam und hält viel Geld zurück.", mut: 0.4, reserve: 2.2, tempo: 0.8, geduld: 4, aktien: 0.02, streit: 0.3, abwehr: 1, gate: 0.3, neigung: { linie: 1, zweit: 1.1, drehkreuz: 0.9, aktien: 0.4, tilgen: 1 } },
+    ehrgeizig: { name: "Ehrgeizig", text: "Will schnell groß werden und nimmt dafür Kredite.", mut: 1, reserve: 0.6, tempo: 1.25, geduld: 8, aktien: 0.08, streit: 0.7, abwehr: 0.6, gate: 0.4, neigung: { linie: 1.15, zweit: 1, drehkreuz: 1.3, aktien: 0.8, tilgen: 0.6 } },
+    billig: { name: "Billigflieger", text: "Fliegt billig und kämpft über den Preis.", mut: 0.7, reserve: 1, tempo: 1, geduld: 6, aktien: 0.02, streit: 1, abwehr: 0.5, gate: 0.05, service: "billig", stufe: "angreifen", neigung: { linie: 1.1, zweit: 1, drehkreuz: 0.8, aktien: 0.4, tilgen: 1 } },
+    edel: { name: "Edel", text: "Setzt auf Gates, große Flughäfen und teure Tickets.", mut: 0.6, reserve: 1.4, tempo: 0.9, geduld: 6, aktien: 0.05, streit: 0.5, abwehr: 0.9, gate: 0.9, service: "premium", stufe: "abschoepfen", gross: true, neigung: { linie: 1, zweit: 1.15, drehkreuz: 1.3, aktien: 0.6, tilgen: 1 } },
+    jaeger: { name: "Aufkäufer", text: "Kauft Anteile an anderen Airlines und übernimmt sie.", mut: 0.8, reserve: 1, tempo: 0.9, geduld: 6, aktien: 0.2, streit: 0.5, abwehr: 0.8, gate: 0.4, neigung: { linie: 0.95, zweit: 0.95, drehkreuz: 1, aktien: 1.6, tilgen: 0.8 } },
+  };
+
+  // Drei Schwierigkeitsgrade. Alle Rivalen haben auf jeder Stufe dasselbe Startgeld und dieselben Regeln.
+  // klug: wie genau sie rechnen · fehler: wie sehr sie sich verschätzen · takt: alle wie viele Tage sie hinschauen ·
+  // reaktion: ob sie dem Spieler antworten · jagd: ob sie Anteile des Spielers kaufen · abwehr: ob sie sich gegen Übernahmen wehren.
   const GEGNER = {
-    leicht: { name: "Leicht", text: "Rivalen machen Fehler und wachsen langsam.", klug: 0.35, takt: 4, geld: 0.7, aktien: 0.3 },
-    mittel: { name: "Mittel", text: "Rivalen spielen ordentlich.", klug: 0.65, takt: 3, geld: 1, aktien: 0.6 },
-    schwer: { name: "Schwer", text: "Rivalen rechnen genau und greifen zu.", klug: 0.9, takt: 2, geld: 1.3, aktien: 1 },
+    leicht: { name: "Leicht", text: "Rivalen lassen sich Zeit, verschätzen sich oft und lassen dich in Ruhe.", klug: 0.3, fehler: 1.1, takt: 7, reaktion: 0.15, jagd: 0, abwehr: 0.3, wachstum: 0.3 },
+    mittel: { name: "Mittel", text: "Rivalen spielen ordentlich, antworten dir und wehren sich.", klug: 0.65, fehler: 0.55, takt: 4.5, reaktion: 0.6, jagd: 0.5, abwehr: 0.7, wachstum: 0.36 },
+    schwer: { name: "Schwer", text: "Rivalen rechnen genau, greifen dich an und kaufen deine Anteile.", klug: 0.88, fehler: 0.2, takt: 3.5, reaktion: 1, jagd: 1, abwehr: 1, wachstum: 0.5 },
   };
 
   // ---------- Grundlagen ----------
@@ -623,6 +637,12 @@
     for (const s of [l.a, l.b]) if (flughafen(st, s).drehkreuz === a.id) f *= 1 + REGELN.drehkreuzGaeste;
     return f;
   }
+  // Wie stark Preis und Stil die Gäste dieser Gruppe anziehen (1 = normal).
+  function zugkraft(a, l, gast) {
+    const sv = profil(a), sf = STUFEN[l.stufe || "normal"];
+    const preis = gast === "geschaeft" ? (sv.treu && sf.geschaeftTreu ? sf.geschaeftTreu : sf.geschaeft) : sf.urlaub;
+    return sv.gast[gast] * preis;
+  }
   function rechnung(st) {
     const c = cache.get(st) || {};
     const tag = tagVon(st);
@@ -631,29 +651,92 @@
     cache.set(st, Object.assign(c, { stand: st.stand, tag, r }));
     return r;
   }
+  // Das Angebot eines Flugzeugs auf seiner Linie: Plätze, Anziehung, feste Kosten.
+  function angebotVon(st, aid, f) {
+    const a = st.airlines[aid], l = f.linie;
+    const km = entfernung(l.a, l.b);
+    const t = TYPEN[f.typ], sv = profil(a), tk = takt(a, f.typ, km);
+    const s = sitzeVon(a, f);
+    const e = {
+      fid: f.id, aid, a: l.a, b: l.b, km, typ: f.typ, takt: tk, fluege: tk.fluege, sitze: s,
+      kap: s.gesamt * tk.rt,       // Plätze pro Richtung und Tag
+      att: { urlaub: anziehung(st, a, l, "urlaub"), geschaeft: anziehung(st, a, l, "geschaeft") },
+      zug: { urlaub: zugkraft(a, l, "urlaub"), geschaeft: zugkraft(a, l, "geschaeft") },
+      pax: { urlaub: 0, geschaeft: 0 },
+    };
+    // Am eigenen Drehkreuz sind auch die Landegebühren billiger.
+    const geb = (s2) => REGELN.gebuehr[STADT[s2].k] * (flughafen(st, s2).drehkreuz === aid ? 1 - REGELN.drehkreuzRabatt : 1);
+    e.kosten = {
+      kerosin: tk.fluege * km * t.verbrauch * sv.betrieb * st.kerosin,
+      gebuehr: tk.rt * (geb(l.a) + geb(l.b)) * t.groesse,
+      crew: t.crew * Math.max(1, (tk.fluege * tk.flug) / 12),
+      technik: tk.fluege * tk.flug * t.groesse * REGELN.technik,
+      miete: miete(st, l.a, l.pa, aid) + miete(st, l.b, l.pb, aid),
+    };
+    return e;
+  }
+  // Eine Strecke: Gäste wählen nach Anziehung. Mehr Angebot holt mehr Leute in die Luft, aber nicht unbegrenzt.
+  function verteilen(st, liste, tag) {
+    const n = grundNachfrage(st, liste[0].a, liste[0].b, tag);
+    for (const gast of GAESTE) {
+      let rest = liste.slice();
+      // Häufigkeit zählt: ein Flug am Tag zieht weniger als zehn.
+      const gewicht = (e) => e.att[gast] * Math.min(1.25, 0.55 + 0.12 * e.fluege);
+      // Wie viele überhaupt fliegen: Mehr und besseres Angebot holt mehr Leute in die Luft (S0). Dazu kommt der Preis:
+      // Teure Tickets schrecken ab, billige locken an (Zug). So ist "teurer" nur gut, wenn das Flugzeug sowieso voll wird.
+      const ohne = (e) => gewicht(e) / e.zug[gast];
+      const S0 = liste.reduce((x, e) => x + ohne(e), 0);
+      const zug = liste.reduce((x, e) => x + ohne(e) * e.zug[gast], 0) / S0;
+      let markt = n[gast] * S0 / (S0 + REGELN.zoegern) * Math.pow(zug, REGELN.preisGefuehl);
+      for (let runde = 0; runde < 3 && markt > 0.5 && rest.length; runde++) {
+        const s2 = rest.reduce((x, e) => x + gewicht(e), 0);
+        let uebrig = 0;
+        const neu = [];
+        for (const e of rest) {
+          const will = markt * gewicht(e) / s2;
+          const frei = e.kap - e.pax.urlaub - e.pax.geschaeft;
+          const nimmt = Math.min(will, frei);
+          e.pax[gast] += nimmt;
+          if (will > nimmt + 0.01) uebrig += (will - nimmt) * 0.7; else neu.push(e);
+        }
+        rest = neu; markt = uebrig;
+      }
+    }
+    for (const e of liste) e.roh = { urlaub: e.pax.urlaub, geschaeft: e.pax.geschaeft };
+  }
+  // Klassen, Geld, Ergebnis eines Flugzeugs. fk: Anteil der Gäste, die die Städte hergeben (1 = alle).
+  function abrechnen(st, e, l, fk, tag) {
+    const sv = profil(st.airlines[e.aid]);
+    e.pax = { urlaub: e.roh.urlaub * fk, geschaeft: e.roh.geschaeft * fk };
+    const D = klassenNachfrage({ lokal: e.pax, km: e.km, a: e.a, b: e.b }, sv);
+    const S = { first: e.sitze.first * e.takt.rt, business: e.sitze.business * e.takt.rt, eco: e.sitze.eco * e.takt.rt };
+    const first = Math.min(D.first, S.first);
+    D.business += (D.first - first) * 0.6;
+    const business = Math.min(D.business, S.business);
+    D.eco += (D.business - business) * 0.5;
+    const eco = Math.min(D.eco, S.eco);
+    e.klassen = { first, business, eco };
+    e.gaeste = 2 * (first + business + eco);        // beide Richtungen
+    e.auslastung = e.kap > 0 ? (first + business + eco) / e.kap : 0;
+    const gates = (l.pa === "gate" ? 1 : 0) + (l.pb === "gate" ? 1 : 0);
+    const basis = ticket(e.km) * sv.preis * STUFEN[l.stufe || "normal"].preis;
+    e.preis = basis;
+    e.einnahmen = 2 * (eco * basis * KLASSEN.eco.preis * (1 + REGELN.gateEco * gates)
+      + business * basis * KLASSEN.business.preis * (1 + REGELN.gateVorne * gates)
+      + first * basis * KLASSEN.first.preis * (1 + REGELN.gateVorne * gates)) + e.gaeste * sv.extra;
+    e.kosten.essen = e.gaeste * sv.kosten + 2 * (business * KLASSEN.business.service + first * KLASSEN.first.service) * sv.essenKosten * 0.5;
+    e.kostenSumme = e.kosten.kerosin + e.kosten.gebuehr + e.kosten.crew + e.kosten.technik + e.kosten.miete + e.kosten.essen;
+    e.gewinn = e.einnahmen - e.kostenSumme;
+    const n = grundNachfrage(st, e.a, e.b, tag);
+    e.nachfrage = n.urlaub + n.geschaeft;
+  }
   // Ein Durchlauf für alle Airlines. "dazu" ist ein gedachtes Flugzeug für Vorschauen: { aid, f }.
   function berechnen(st, tag, dazu) {
     const linien = {}, angebote = {};
     const eintragen = (aid, f) => {
-      const a = st.airlines[aid], l = f.linie;
-      const km = entfernung(l.a, l.b);
-      const t = TYPEN[f.typ], sv = profil(a), tk = takt(a, f.typ, km);
-      const s = sitzeVon(a, f);
-      const e = {
-        fid: f.id, aid, a: l.a, b: l.b, km, typ: f.typ, takt: tk, fluege: tk.fluege, sitze: s,
-        kap: s.gesamt * tk.rt,       // Plätze pro Richtung und Tag
-        att: { urlaub: anziehung(st, a, l, "urlaub"), geschaeft: anziehung(st, a, l, "geschaeft") },
-        pax: { urlaub: 0, geschaeft: 0 },
-      };
-      e.kosten = {
-        kerosin: tk.fluege * km * t.verbrauch * sv.betrieb * st.kerosin,
-        gebuehr: tk.rt * (REGELN.gebuehr[STADT[l.a].k] + REGELN.gebuehr[STADT[l.b].k]) * t.groesse,
-        crew: t.crew * Math.max(1, (tk.fluege * tk.flug) / 12),
-        technik: tk.fluege * tk.flug * t.groesse * REGELN.technik,
-        miete: miete(st, l.a, l.pa, aid) + miete(st, l.b, l.pb, aid),
-      };
+      const e = angebotVon(st, aid, f);
       linien[f.id] = e;
-      (angebote[paar(l.a, l.b)] = angebote[paar(l.a, l.b)] || []).push(e);
+      (angebote[paar(e.a, e.b)] = angebote[paar(e.a, e.b)] || []).push(e);
     };
     for (const aid of st.reihenfolge) {
       const a = st.airlines[aid];
@@ -661,79 +744,85 @@
       for (const f of a.flotte) if (f.linie) eintragen(aid, f);
     }
     if (dazu) eintragen(dazu.aid, dazu.f);
-    // Jede Strecke: Gäste wählen nach Anziehung. Mehr Angebot holt mehr Leute in die Luft, aber nicht unbegrenzt.
-    for (const liste of Object.values(angebote)) {
-      const n = grundNachfrage(st, liste[0].a, liste[0].b, tag);
-      for (const gast of GAESTE) {
-        let rest = liste.slice();
-        // Häufigkeit zählt: ein Flug am Tag zieht weniger als zehn.
-        const gewicht = (e) => e.att[gast] * Math.min(1.25, 0.55 + 0.12 * e.fluege);
-        const S = liste.reduce((x, e) => x + gewicht(e), 0);
-        let markt = n[gast] * S / (S + REGELN.zoegern);
-        for (let runde = 0; runde < 3 && markt > 0.5 && rest.length; runde++) {
-          const s2 = rest.reduce((x, e) => x + gewicht(e), 0);
-          let uebrig = 0;
-          const neu = [];
-          for (const e of rest) {
-            const will = markt * gewicht(e) / s2;
-            const frei = e.kap - e.pax.urlaub - e.pax.geschaeft;
-            const nimmt = Math.min(will, frei);
-            e.pax[gast] += nimmt;
-            if (will > nimmt + 0.01) uebrig += (will - nimmt) * 0.7; else neu.push(e);
-          }
-          rest = neu; markt = uebrig;
-        }
-      }
-    }
+    for (const liste of Object.values(angebote)) verteilen(st, liste, tag);
     // Jede Stadt hat nur so viele Reisende. Sind es mehr Plätze als Leute, teilen sich alle den Kuchen.
     const bedient = {};
     for (const e of Object.values(linien)) {
-      const n = e.pax.urlaub + e.pax.geschaeft;
+      const n = e.roh.urlaub + e.roh.geschaeft;
       bedient[e.a] = (bedient[e.a] || 0) + n;
       bedient[e.b] = (bedient[e.b] || 0) + n;
     }
     const faktor = {};
     for (const c of Object.keys(bedient)) faktor[c] = Math.min(1, reisende(c) / bedient[c]);
-    // Klassen, Geld, Ergebnis je Flugzeug.
     const airlines = {};
     for (const e of Object.values(linien)) {
-      const a = st.airlines[e.aid], sv = profil(a), l = e.aid === (dazu && dazu.aid) && e.fid === dazu.f.id ? dazu.f.linie : flugzeugVon(a, e.fid).linie;
-      const fk = Math.min(faktor[e.a], faktor[e.b]);
-      e.pax.urlaub *= fk; e.pax.geschaeft *= fk;
-      const D = klassenNachfrage({ lokal: e.pax, km: e.km, a: e.a, b: e.b }, sv);
-      const S = { first: e.sitze.first * e.takt.rt, business: e.sitze.business * e.takt.rt, eco: e.sitze.eco * e.takt.rt };
-      const first = Math.min(D.first, S.first);
-      D.business += (D.first - first) * 0.6;
-      const business = Math.min(D.business, S.business);
-      D.eco += (D.business - business) * 0.5;
-      const eco = Math.min(D.eco, S.eco);
-      e.klassen = { first, business, eco };
-      e.gaeste = 2 * (first + business + eco);        // beide Richtungen
-      e.auslastung = e.kap > 0 ? (first + business + eco) / e.kap : 0;
-      const gates = (l.pa === "gate" ? 1 : 0) + (l.pb === "gate" ? 1 : 0);
-      const basis = ticket(e.km) * sv.preis * STUFEN[l.stufe || "normal"].preis;
-      e.preis = basis;
-      e.einnahmen = 2 * (eco * basis * KLASSEN.eco.preis * (1 + REGELN.gateEco * gates)
-        + business * basis * KLASSEN.business.preis * (1 + REGELN.gateVorne * gates)
-        + first * basis * KLASSEN.first.preis * (1 + REGELN.gateVorne * gates)) + e.gaeste * sv.extra;
-      e.kosten.essen = e.gaeste * sv.kosten + 2 * (business * KLASSEN.business.service + first * KLASSEN.first.service) * sv.essenKosten * 0.5;
-      e.kostenSumme = Object.values(e.kosten).reduce((x, y) => x + y, 0);
-      e.gewinn = e.einnahmen - e.kostenSumme;
-      e.nachfrage = (() => { const n = grundNachfrage(st, e.a, e.b, tag); return n.urlaub + n.geschaeft; })();
+      const a = st.airlines[e.aid], l = e.aid === (dazu && dazu.aid) && e.fid === dazu.f.id ? dazu.f.linie : flugzeugVon(a, e.fid).linie;
+      abrechnen(st, e, l, Math.min(faktor[e.a], faktor[e.b]), tag);
       const x = airlines[e.aid] || (airlines[e.aid] = { einnahmen: 0, kosten: 0, gewinn: 0, gaeste: 0 });
       x.einnahmen += e.einnahmen; x.kosten += e.kostenSumme; x.gewinn += e.gewinn; x.gaeste += e.gaeste;
     }
-    return { tag, linien, airlines, angebote };
+    return { tag, linien, airlines, angebote, bedient, faktor };
   }
+  // Was ändert ein Plan am Tagesgewinn der ganzen Airline? Rechnet nur die betroffenen Strecken neu (schnell genug, um
+  // viele Möglichkeiten gegeneinander abzuwägen) und zählt mit, was die eigenen anderen Linien dadurch verlieren.
+  // plan wie bei linieAnlegen; mit fid zieht ein vorhandenes Flugzeug um oder ändert Preis und Platz.
+  function wirkung(st, aid, plan) {
+    const rg = rechnung(st), a = st.airlines[aid], tag = tagVon(st);
+    const alt = plan.fid ? flugzeugVon(a, plan.fid) : null;
+    const f = { id: plan.fid || "__neu", typ: plan.typ, kabine: plan.kabine || (alt ? alt.kabine : kabineStandard(plan.typ, a)), linie: { a: plan.a, b: plan.b, pa: plan.pa, pb: plan.pb, stufe: plan.stufe || "normal" } };
+    const neu = angebotVon(st, aid, f);
+    const kopie = (e) => ({ ...e, pax: { urlaub: 0, geschaeft: 0 }, kosten: { ...e.kosten } });
+    const prNeu = paar(plan.a, plan.b), prAlt = alt && alt.linie ? paar(alt.linie.a, alt.linie.b) : null;
+    const paare = [{ pr: prNeu, liste: (rg.angebote[prNeu] || []).filter((e) => !(alt && e.aid === aid && e.fid === alt.id)).map(kopie).concat([neu]) }];
+    if (prAlt && prAlt !== prNeu) paare.push({ pr: prAlt, liste: (rg.angebote[prAlt] || []).filter((e) => !(e.aid === aid && e.fid === alt.id)).map(kopie) });
+    const dB = {};
+    let vorher = 0;
+    for (const p of paare) {
+      for (const e of rg.angebote[p.pr] || []) {
+        const n = e.roh.urlaub + e.roh.geschaeft;
+        dB[e.a] = (dB[e.a] || 0) - n; dB[e.b] = (dB[e.b] || 0) - n;
+        if (e.aid === aid) vorher += e.gewinn;
+      }
+      if (p.liste.length) verteilen(st, p.liste, tag);
+      for (const e of p.liste) {
+        const n = e.roh.urlaub + e.roh.geschaeft;
+        dB[e.a] = (dB[e.a] || 0) + n; dB[e.b] = (dB[e.b] || 0) + n;
+      }
+    }
+    const fk = (c) => { const b = (rg.bedient[c] || 0) + (dB[c] || 0); return b > 0 ? Math.min(1, reisende(c) / b) : 1; };
+    let nachher = 0;
+    for (const p of paare) for (const e of p.liste) {
+      if (e.aid !== aid) continue;
+      abrechnen(st, e, e === neu ? f.linie : flugzeugVon(a, e.fid).linie, Math.min(fk(e.a), fk(e.b)), tag);
+      nachher += e.gewinn;
+    }
+    // Wird eine Stadt enger, verlieren auch die eigenen anderen Linien dort Gäste.
+    let rest = 0;
+    const betroffen = new Set(paare.map((p) => p.pr));
+    for (const c of Object.keys(dB)) {
+      const altFk = rg.faktor[c] === undefined ? 1 : rg.faktor[c], neuFk = fk(c);
+      if (Math.abs(neuFk - altFk) < 0.002) continue;
+      for (const g of a.flotte) {
+        const e = g.linie && rg.linien[g.id];
+        if (!e || betroffen.has(paar(e.a, e.b)) || (e.a !== c && e.b !== c)) continue;
+        rest += e.einnahmen * (neuFk / altFk - 1) * 0.8;
+      }
+    }
+    return { delta: nachher - vorher + rest, e: neu };
+  }
+
   const GAESTE = ["urlaub", "geschaeft"];
   const flugzeugVon = (a, fid) => a.flotte.find((f) => f.id === fid) || null;
   const freieFlugzeuge = (a) => a.flotte.filter((f) => !f.linie);
 
+  // Verwaltung: Je größer die Flotte, desto mehr Büro braucht es. Bremst Riesenflotten, für alle Airlines gleich.
+  const verwaltung = (n) => REGELN.verwaltung * n * Math.max(0, n - REGELN.verwaltungAb);
   // Fixkosten einer Airline am Tag (ohne Flugzeuge): Assistenten und Zinsen.
   function fixkosten(st, a) {
     let k = 0;
     for (const [rolle, sterne] of Object.entries(a.assistenten || {})) if (sterne) k += ASSISTENTEN[rolle].gehalt[sterne];
     k += a.kredit * REGELN.kreditZins;
+    k += verwaltung(a.flotte.length);
     return k;
   }
 
@@ -772,6 +861,7 @@
       fluege: e.fluege, gaeste: e.gaeste, auslastung: e.auslastung, gewinn: e.gewinn, einnahmen: e.einnahmen, kosten: e.kostenSumme,
       spanne: [e.gewinn - d, e.gewinn + d], preis: e.preis, km: e.km, takt: e.takt, fehler: pruefen(st, aid, plan),
       kaufpreis: plan.fid ? 0 : flugzeugPreis(plan.typ), klassen: e.klassen, sitze: e.sitze,
+      buero: plan.fid ? 0 : verwaltung(a.flotte.length + 1) - verwaltung(a.flotte.length),     // so viel mehr Verwaltung kostet ein weiteres Flugzeug am Tag
     };
   }
   // Rat des Analysten: bester Platz an jedem Ende, bestes Flugzeug, beste Preisstufe.
@@ -821,6 +911,7 @@
       if (i >= 0) fh.reserviert.splice(i, 1);
     }
     geaendert(st);
+    if (aid === SPIELER) kiAergern(st, plan.a, plan.b);
     return { ok: true, fid: f.id };
   }
   // Platz an einem Ende wechseln (Gate oder Vorfeld), wenn frei.
@@ -839,6 +930,7 @@
     if (!f || !f.linie || !STUFEN[stufe]) return false;
     f.linie.stufe = stufe;
     geaendert(st);
+    if (aid === SPIELER && stufe === "angreifen") kiAergern(st, f.linie.a, f.linie.b);
     return true;
   }
   // Linie einstellen: Plätze sind sofort frei, kein Geld zurück (Florian, 2026-11-29). Das Flugzeug steht dann frei.
@@ -1017,14 +1109,13 @@
     for (const s of drehkreuzeVon(st, ziel)) st.flughaefen[s].drehkreuz = drehkreuzeVon(st, kaeufer).includes(s) ? kaeufer : kaeufer;
     for (const fh of Object.values(st.flughaefen)) for (const r of fh.reserviert) if (r.aid === ziel) r.aid = kaeufer;
     // Die anderen Anteilseigner bekommen ihren Anteil aus der Kasse der übernommenen Airline (soweit sie reicht).
-    let kasse = Math.max(0, z.geld - z.kredit);
+    // Die Kasse wird geteilt: Jeder Anteilseigner bekommt seinen Teil, der Käufer also nur seinen (Flugzeuge und Linien ganz).
+    const kasse = Math.max(0, z.geld - z.kredit);
     for (const [wer, p] of Object.entries(st.aktien[ziel].halter)) {
-      if (wer === "boerse" || wer === ziel || wer === kaeufer || !st.airlines[wer]) continue;
-      const betrag = Math.min(kasse, kurs(st, ziel) * p);
-      st.airlines[wer].geld += betrag; kasse -= betrag;
-      if (st.airlines[wer].anteile) delete st.airlines[wer].anteile[ziel];
+      if (wer === "boerse" || wer === ziel || !st.airlines[wer]) continue;
+      st.airlines[wer].geld += kasse * p / 100;
+      if (wer !== kaeufer && st.airlines[wer].anteile) delete st.airlines[wer].anteile[ziel];
     }
-    k.geld += kasse;
     k.kredit += Math.max(0, z.kredit - Math.max(0, z.geld));
     if (k.anteile) delete k.anteile[ziel];
     // Anteile, die die übernommene Airline an anderen hielt, gehen mit.
@@ -1051,7 +1142,8 @@
     const D = wochenGewinn * REGELN.dividende;
     let raus = 0;
     for (const [wer, p] of Object.entries(st.aktien[aid].halter)) {
-      if (wer === aid) continue;
+      // Deine eigenen Anteile bleiben in deiner Airline. Bei Rivalen nehmen die Gründer ihre Dividende mit.
+      if (wer === aid && aid === SPIELER) continue;
       const betrag = D * p / 100;
       raus += betrag;
       if (wer !== "boerse" && st.airlines[wer] && !st.airlines[wer].weg) { st.airlines[wer].geld += betrag; st.airlines[wer].dividenden = (st.airlines[wer].dividenden || 0) + betrag; }
@@ -1059,6 +1151,17 @@
     a.geld -= raus;
     a.letzteDividende = raus;
     return raus;
+  }
+  // Rivalen mit übervoller Kasse schütten aus. Was an die Gründer geht, ist weg, der Rest geht an die Anteilseigner.
+  function sonderDividende(st, aid, betrag) {
+    const a = st.airlines[aid];
+    for (const [wer, p] of Object.entries(st.aktien[aid].halter)) {
+      if (wer === "boerse" || wer === aid || !st.airlines[wer] || st.airlines[wer].weg) continue;
+      st.airlines[wer].geld += betrag * p / 100;
+      st.airlines[wer].dividenden = (st.airlines[wer].dividenden || 0) + betrag * p / 100;
+    }
+    a.geld -= betrag;
+    a.sonder = Math.round(betrag);
   }
   function kurseTag(st) {
     for (const aid of st.reihenfolge) {
@@ -1135,20 +1238,24 @@
     return st;
   }
   // Rivalen starten unterschiedlich groß, damit es von Anfang an Große und Kleine gibt.
-  const RIVALEN_GELD = { 1: 2500000, 2: 5000000, 3: 10000000, 4: 20000000, 5: 40000000 };
-  const RIVALEN_FLOTTE = { 1: 2, 2: 4, 3: 6, 4: 9, 5: 13 };
+  const RIVALEN_GELD = { 1: 1500000, 2: 3000000, 3: 5000000, 4: 8000000, 5: 12000000 };
+  const START_TYP = { 1: 1400000, 2: 2200000, 3: 3300000, 4: 3700000, 5: 7500000 };     // teuerstes Flugzeug der Startflotte
+  const RIVALEN_FLOTTE = { 1: 1, 2: 3, 3: 5, 4: 7, 5: 10 };
   function rivalenAufstellen(st) {
     const g = GEGNER[st.gegner];
     const vergeben = new Set();
     for (const R of RIVALEN) {
       const basis = R.start || ALLE.filter((c) => c.r === R.r && !vergeben.has(c.id)).sort((x, y) => y.k - x.k || y.g - x.g)[0].id;
       vergeben.add(basis);
-      const a = neueAirline(R.id, { name: R.name, farbe: R.farbe, r: R.r, geld: RIVALEN_GELD[R.groesse] * g.geld, service: zufall(st) < 0.25 ? "billig" : zufall(st) < 0.15 ? "premium" : "standard" });
+      const a = neueAirline(R.id, { name: R.name, farbe: R.farbe, r: R.r, geld: RIVALEN_GELD[R.groesse], service: CHARAKTER[R.art].service || "standard" });
+      a.art = R.art;
+      a.ki = { zug: 1 + Math.floor(zufall(st) * g.takt), plan: null, aerger: [], laune: "normal" };
       a.basis = basis;
       a.groesse = R.groesse;
       st.airlines[R.id] = a;
       st.reihenfolge.push(R.id);
-      const eigen = 55 + Math.round(zufall(st) * 30);
+      // Die Gründer halten nur eine Minderheit, der Rest liegt an der Börse: So ist jede Airline zu haben, wenn man genug Geld hat.
+      const eigen = 28 + Math.round(zufall(st) * 14);
       st.aktien[R.id] = { halter: { [R.id]: eigen, boerse: 100 - eigen }, kurs: 0, verlauf: [] };
     }
     // Startflotten: abwechselnd, damit die Großen nicht alles zuerst belegen.
@@ -1157,8 +1264,9 @@
         if (runde >= RIVALEN_FLOTTE[R.groesse]) continue;
         const a = st.airlines[R.id];
         const vorher = a.geld;
-        a.geld += 15000000;                       // die Startflotte ist schon bezahlt
-        kiNeueLinie(st, R.id, { start: true });
+        a.geld += 20000000;                       // die Startflotte ist schon bezahlt
+        // Kleine Airlines fliegen kleine Flugzeuge: Die Startflotte passt zur Größe.
+        kiNeueLinie(st, R.id, { start: true, budget: START_TYP[R.groesse] });
         a.geld = vorher;
       }
     }
@@ -1206,129 +1314,420 @@
   }
 
   // ---------- Rivalen ----------
-  // Schnelle Schätzung ohne ganze Tagesrechnung (für die Rivalen, die viele Strecken ansehen).
+  // Die Rivalen sollen wie Menschen spielen und abwägen (Florian, 2026-11-29). Jeder hat einen Charakter, schaut nur alle
+  // paar Tage hin und macht dann wenige Dinge. Vor jeder Entscheidung vergleicht er, was sie am Tag bringt und was sie kostet:
+  // neue Linie, zweites Flugzeug, Drehkreuz, Anteile, Schulden tilgen. Er nimmt, was sich am schnellsten bezahlt macht,
+  // spart auf Größeres, verschätzt sich je nach Können, ärgert sich über den Spieler und wehrt sich gegen Übernahmen.
+  // Alle spielen nach denselben Regeln und mit demselben Startgeld. Die Stufe ändert nur Können, Tempo und Angriffslust.
+  const charakter = (a) => CHARAKTER[a.art] || CHARAKTER[(RIVALEN.find((r) => r.id === a.id) || {}).art] || CHARAKTER.vorsichtig;
+  const kiVon = (a) => a.ki || (a.ki = { zug: 0, plan: null, aerger: [], laune: "normal" });
+  const kiReserve = (a) => charakter(a).reserve * (600000 + 100000 * a.flotte.length);
+  const wochenSchnitt = (a) => { const v = a.verlauf.slice(-7); return v.length ? v.reduce((x, y) => x + y.gewinn, 0) / v.length : 0; };
+
+  // Schnelle Schätzung ohne ganze Tagesrechnung: ein erster Blick, welche Strecken sich lohnen könnten.
   function schnell(st, aid, a, b, typ, pa, pb) {
     const air = st.airlines[aid], sv = profil(air), t = TYPEN[typ];
     const km = entfernung(a, b), tk = takt(air, typ, km);
     const n = grundNachfrage(st, a, b, tagVon(st));
-    const D = n.urlaub + n.geschaeft;
+    const D = n.urlaub * sv.gast.urlaub + n.geschaeft * sv.gast.geschaeft;
     const rg = rechnung(st);
     const fremde = (rg.angebote[paar(a, b)] || []).filter((e) => e.aid !== aid);
     const fremdKap = fremde.reduce((x, e) => x + e.kap, 0);
-    const anteilMarkt = 1 / (1 + fremde.length) * 0.68;
     const kap = Math.round(t.sitze * sv.sitze) * tk.rt;
-    const pax = Math.max(0, Math.min(kap, D * anteilMarkt, Math.max(D * 0.15, D - fremdKap * 0.8)));
-    const erloes = 2 * pax * ticket(km) * sv.preis * (1 + (n.geschaeft / D) * 0.4);
+    const pax = Math.max(0, Math.min(kap, D * 0.68 / (1 + fremde.length), Math.max(D * 0.12, D * 0.68 - fremdKap * 0.8)))
+      * Math.min(1, (rg.faktor[a] ?? 1) + 0.1, (rg.faktor[b] ?? 1) + 0.1);
+    const erloes = 2 * pax * (ticket(km) * sv.preis * (1 + (n.geschaeft / (n.urlaub + n.geschaeft)) * 0.25) + sv.extra);
     const kosten = tk.fluege * km * t.verbrauch * sv.betrieb + tk.rt * (REGELN.gebuehr[STADT[a].k] + REGELN.gebuehr[STADT[b].k]) * t.groesse
       + t.crew * Math.max(1, tk.fluege * tk.flug / 12) + tk.fluege * tk.flug * t.groesse * REGELN.technik + miete(st, a, pa, aid) + miete(st, b, pb, aid) + 2 * pax * sv.kosten;
     return erloes - kosten;
   }
-  const KI_TYPEN = ["libelle", "crj900", "falke", "a320", "kranich", "albatros", "a350", "b777", "a380"];
-  // Ein Rivale sucht sich eine neue Linie: von seinen Flughäfen zu passenden Zielen, mit freien Plätzen.
-  function kiNeueLinie(st, aid, opt) {
+  const KI_TYPEN = ["libelle", "dash8", "crj900", "falke", "a220", "a320", "kranich", "albatros", "a350", "b777", "a380"];
+  // So genau schaut ein Rivale hin: Wer wenig kann, sieht die Zahlen nur ungefähr.
+  const kiIrrtum = (st, typ, staerke) => (zufall(st) - 0.5) * 2 * staerke * 40000 * TYPEN[typ].groesse;
+  // Für eine Strecke und ein Flugzeug: Gate oder Vorfeld an jedem Ende, welche Preisstufe? Alle Möglichkeiten werden
+  // durchgerechnet, die beste gewinnt. Wer wenig kann, probiert nur den eigenen Stil aus.
+  function kiBesteEinstellung(st, aid, grund, genau) {
+    const a = st.airlines[aid], C = charakter(a);
+    const alt = grund.fid ? flugzeugVon(a, grund.fid) : null;
+    const sitztSchon = (s, art) => alt && alt.linie && ((alt.linie.a === s && alt.linie.pa === art) || (alt.linie.b === s && alt.linie.pb === art));
+    const arten = (s) => ARTEN.filter((art) => sitztSchon(s, art) || frei(st, s, art, aid) > 0);
+    let pas = arten(grund.a), pbs = arten(grund.b);
+    if (!pas.length || !pbs.length) return null;
+    let stufen = Object.keys(STUFEN);
+    if (!genau) {
+      // Der eigene Stil: Billigflieger stehen auf dem Vorfeld und gehen mit dem Preis runter, edle Airlines andersherum.
+      const lieber = (liste) => (liste.length < 2 ? liste : [zufall(st) < C.gate ? "gate" : "vorfeld"]);
+      pas = lieber(pas); pbs = lieber(pbs);
+      stufen = [...new Set(["normal", C.stufe || "normal"])];
+    }
+    let best = null;
+    for (const pa of pas) for (const pb of pbs) for (const stufe of stufen) {
+      const plan = { ...grund, pa, pb, stufe };
+      const w = wirkung(st, aid, plan);
+      if (!best || w.delta > best.delta) best = { plan, delta: w.delta, e: w.e };
+    }
+    return best;
+  }
+  // Ein Rivale sucht eine neue Linie (oder eine für ein vorhandenes Flugzeug: opt.fid). Er sieht sich ein paar Strecken
+  // an, rechnet die besten genauer durch und liefert die mit dem größten Nutzen: { plan, delta (pro Tag), preis }.
+  function kiLinieSuchen(st, aid, opt) {
     opt = opt || {};
-    const a = st.airlines[aid], g = GEGNER[st.gegner];
+    const a = st.airlines[aid], g = GEGNER[st.gegner], C = charakter(a);
     const eigeneOrte = [...new Set(a.flotte.filter((f) => f.linie).flatMap((f) => [f.linie.a, f.linie.b]))];
-    const starts = [...new Set([a.basis, ...eigeneOrte])].filter((s) => frei(st, s, "vorfeld", aid) + frei(st, s, "gate", aid) > 0);
-    if (!starts.length) return false;
+    const starts = [...new Set([a.basis, ...drehkreuzeVon(st, aid), ...eigeneOrte])].filter((s) => frei(st, s, "vorfeld", aid) + frei(st, s, "gate", aid) > 0);
+    if (!starts.length) return null;
     const heim = ALLE.filter((c) => c.r === a.r);
+    const fehler = opt.start ? g.fehler * 0.5 : g.fehler;
+    const n = a.flotte.length;
+    const mehrBuero = opt.fid ? 0 : verwaltung(n + 1) - verwaltung(n);
+    const budget = opt.budget ?? a.geld - 100000;
+    const fest = opt.fid ? flugzeugVon(a, opt.fid).typ : null;
     const kandidaten = [];
-    for (let i = 0; i < 18; i++) {
-      const von = starts[Math.floor(zufall(st) * starts.length)];
-      const pool = zufall(st) < 0.75 ? heim : ALLE;
+    const blicke = Math.round(4 + g.klug * 10);
+    for (let i = 0; i < blicke; i++) {
+      // Vom Drehkreuz und von der Basis aus denkt man zuerst.
+      const von = zufall(st) < 0.35 ? starts[0] : starts[Math.floor(zufall(st) * starts.length)];
+      let pool = zufall(st) < 0.75 ? heim : ALLE;
+      if (C.gross && zufall(st) < 0.6) pool = pool.filter((c) => c.k >= 2);
       const nach = pool[Math.floor(zufall(st) * pool.length)].id;
-      if (nach === von || entfernung(von, nach) < 250) continue;
-      if (a.flotte.some((f) => f.linie && paar(f.linie.a, f.linie.b) === paar(von, nach))) continue;
-      const platz = (s) => {
-        const gf = frei(st, s, "gate", aid), vf = frei(st, s, "vorfeld", aid);
-        if (!gf && !vf) return null;
-        if (gf && (!vf || (STADT[s].k >= 2 && zufall(st) < g.klug * 0.6))) return "gate";
-        return vf ? "vorfeld" : "gate";
-      };
+      if (nach === von) continue;
+      const km = entfernung(von, nach);
+      if (km < 250) continue;
+      if (a.flotte.some((f) => f.linie && f.id !== opt.fid && paar(f.linie.a, f.linie.b) === paar(von, nach))) continue;
+      const platz = (s) => (frei(st, s, "vorfeld", aid) ? "vorfeld" : frei(st, s, "gate", aid) ? "gate" : null);
       const pa = platz(von), pb = platz(nach);
       if (!pa || !pb) continue;
-      const km = entfernung(von, nach);
-      for (const typ of KI_TYPEN) {
-        if (!kannFliegen(typ, km) || (!opt.fid && TYPEN[typ].preis > a.geld - 200000)) continue;
-        if (opt.fid && flugzeugVon(a, opt.fid).typ !== typ) continue;
-        const w = schnell(st, aid, von, nach, typ, pa, pb);
-        kandidaten.push({ plan: { a: von, b: nach, typ, pa, pb, stufe: "normal", fid: opt.fid }, w: w - (opt.fid ? 0 : TYPEN[typ].preis / 150) });
+      for (const typ of fest ? [fest] : KI_TYPEN) {
+        if (!kannFliegen(typ, km) || (!fest && TYPEN[typ].preis > budget)) continue;
+        const w = schnell(st, aid, von, nach, typ, pa, pb) + kiIrrtum(st, typ, fehler);
+        // Erster Blick: Was bringt es im Verhältnis zum Preis?
+        kandidaten.push({ a: von, b: nach, typ, w, rang: fest ? w : (w - mehrBuero) / TYPEN[typ].preis });
       }
     }
-    if (!kandidaten.length) return false;
-    kandidaten.sort((x, y) => y.w - x.w);
-    // Kluge Rivalen nehmen die beste Strecke, andere irgendeine aus den guten.
-    const idx = zufall(st) < g.klug ? 0 : Math.floor(zufall(st) * Math.min(5, kandidaten.length));
-    const k = kandidaten[idx];
-    if (k.w <= (opt.start ? -2000 : 1000)) return false;
-    if (zufall(st) < 0.3 && STADT[k.plan.a].k >= 2) k.plan.stufe = zufall(st) < 0.5 ? "angreifen" : "abschoepfen";
-    return linieAnlegen(st, aid, k.plan).ok;
+    if (!kandidaten.length) return null;
+    kandidaten.sort((x, y) => y.rang - x.rang);
+    // Die besten genauer durchrechnen. Wer mehr kann, prüft mehr Strecken und alle Einstellungen.
+    const tiefe = 1 + Math.round(g.klug * 2);
+    let best = null;
+    const gesehen = new Set();
+    for (const k of kandidaten) {
+      const key = k.a + k.b + k.typ;
+      if (gesehen.has(key)) continue;
+      gesehen.add(key);
+      if (gesehen.size > tiefe) break;
+      const r = kiBesteEinstellung(st, aid, { a: k.a, b: k.b, typ: k.typ, fid: opt.fid }, zufall(st) < g.klug);
+      if (!r || pruefen(st, aid, r.plan) === "voll") continue;
+      const delta = r.delta + kiIrrtum(st, k.typ, fehler * 0.5) - mehrBuero;
+      const preis = opt.fid ? 0 : TYPEN[k.typ].preis;
+      const rendite = opt.fid ? delta : delta / preis;
+      if (!best || rendite > best.rendite) best = { plan: r.plan, delta, preis, rendite };
+    }
+    return best;
+  }
+  // Für die Startflotte und für Flugzeuge ohne Linie: suchen und gleich anlegen.
+  function kiNeueLinie(st, aid, opt) {
+    opt = opt || {};
+    const r = kiLinieSuchen(st, aid, opt);
+    if (!r || r.delta <= (opt.start ? -2000 : 2000)) return false;
+    return linieAnlegen(st, aid, r.plan).ok;
+  }
+  // Der Spieler hat etwas getan, das Rivalen ärgert: eine Linie auf ihrer Strecke oder ein Preiskampf dort.
+  function kiAergern(st, a, b) {
+    const pr = paar(a, b), tag = tagVon(st);
+    for (const aid of st.reihenfolge) {
+      if (aid === SPIELER) continue;
+      const r = st.airlines[aid];
+      if (r.weg || !r.flotte.some((f) => f.linie && paar(f.linie.a, f.linie.b) === pr)) continue;
+      const ki = kiVon(r);
+      if (!ki.aerger.some((x) => x.paar === pr)) ki.aerger.push({ paar: pr, tag });
+      if (ki.aerger.length > 6) ki.aerger.shift();
+    }
+  }
+  // Die Bank ruft an: Das kann nicht warten, bis der Rivale wieder hinschaut.
+  function kiGeldnot(st, aid) {
+    const a = st.airlines[aid];
+    if (kreditAufnehmen(st, aid, -a.geld + 300000) && a.geld >= 0) return;
+    // Erst fremde Anteile zu Geld machen, dann das schwächste Flugzeug, zuletzt eigene Anteile.
+    const fremd = Object.entries(a.anteile || {}).filter(([x]) => st.airlines[x] && !st.airlines[x].weg).sort((x, y) => y[1] - x[1])[0];
+    if (fremd) { aktienVerkaufen(st, aid, fremd[0], Math.min(fremd[1], 10)); return; }
+    const rg = rechnung(st);
+    const g = (f) => (f.linie && rg.linien[f.id] ? rg.linien[f.id].gewinn : -1e9);
+    const schwach = a.flotte.slice().sort((x, y) => g(x) - g(y))[0];
+    if (schwach && a.flotte.length > 1 && g(schwach) < 3000) { flugzeugVerkaufen(st, aid, schwach.id); return; }
+    if (anteil(st, aid, aid) > 15) { aktienVerkaufen(st, aid, aid, 5); return; }
+    if (schwach && a.flotte.length > 1) flugzeugVerkaufen(st, aid, schwach.id);
+  }
+  // Was bringt ein Drehkreuz in dieser Stadt am Tag? Weniger Miete und Gebühren, mehr Gäste, sichere Plätze.
+  function kiDrehkreuzNutzen(st, aid, stadt) {
+    const a = st.airlines[aid], rg = rechnung(st);
+    let nutzen = 0, gewinne = [];
+    for (const f of a.flotte) {
+      const e = f.linie && rg.linien[f.id];
+      if (!e || (e.a !== stadt && e.b !== stadt)) continue;
+      const art = e.a === stadt ? f.linie.pa : f.linie.pb;
+      nutzen += REGELN.drehkreuzRabatt * (REGELN.miete[art][STADT[stadt].k] + e.takt.rt * REGELN.gebuehr[STADT[stadt].k] * TYPEN[f.typ].groesse);
+      if (e.auslastung < 0.95) nutzen += e.einnahmen * REGELN.drehkreuzGaeste * 0.6;
+      gewinne.push(e.gewinn);
+    }
+    // Ist der Flughafen voll, sind die vier festen Plätze Gold wert: Dort passen noch zwei Linien hin.
+    if (gewinne.length && frei(st, stadt, "gate", aid) + frei(st, stadt, "vorfeld", aid) === 0) {
+      gewinne.sort((x, y) => x - y);
+      nutzen += Math.max(0, gewinne[gewinne.length >> 1]) * 1.5;
+    }
+    return nutzen;
+  }
+  // Was bringt die Mehrheit an einer anderen Airline? Ihr Tagesgewinn, dazu ein Teil ihrer Kasse.
+  function kiUebernahmeRechnen(st, aid, ziel) {
+    const z = st.airlines[ziel];
+    const habe = anteil(st, aid, ziel), fehlt = Math.max(0, REGELN.mehrheit - habe);
+    const boerse = st.aktien[ziel].halter.boerse || 0;
+    if (boerse < fehlt) return null;
+    // In Stücken gekauft steigt der Kurs mit: grob das Anderthalbfache des heutigen Preises.
+    const kosten = kurs(st, ziel) * fehlt * (1 + fehlt * REGELN.kursDruck * 0.9);
+    const kasse = Math.max(0, z.geld - z.kredit) * REGELN.mehrheit / 100;
+    const flotte = z.flotte.reduce((x, f) => x + verkaufWert(f), 0);
+    const gewinn = Math.max(0, wochenSchnitt(z));
+    // Ein Schnäppchen ist es auch, wenn Kasse und Flugzeuge allein schon mehr wert sind als der Kaufpreis.
+    const nutzen = gewinn + Math.max(0, kasse + flotte - kosten) / 60;
+    return { kosten: Math.max(100000, kosten - kasse), nutzen, fehlt };
+  }
+  // In einem Satz, für die Börse: So sieht man, was ein Rivale vorhat.
+  function kiPlanText(st, aid) {
+    const a = st.airlines[aid];
+    if (!a || a.weg || aid === SPIELER) return "";
+    const ki = kiVon(a), p = ki.plan;
+    if (a.geld < 0) return "Ist knapp bei Kasse.";
+    if (ki.laune === "schlecht") return "Macht Verlust und räumt auf.";
+    if (p && p.art === "drehkreuz") return "Spart auf ein Drehkreuz in " + STADT[p.stadt].name + ".";
+    if (p && p.art === "uebernahme" && st.airlines[p.ziel] && !st.airlines[p.ziel].weg) return p.ziel === SPIELER ? "Kauft Anteile an deiner Airline." : "Kauft Anteile an " + st.airlines[p.ziel].name + ".";
+    if (ki.abwehr && tagVon(st) - ki.abwehr < 10) return "Kauft eigene Anteile zurück.";
+    if (p && p.art === "flugzeug") return "Spart auf " + (TYPEN[p.typ].gruppe === "lang" ? "ein Langstreckenflugzeug" : "ein größeres Flugzeug") + ".";
+    if (p && p.art === "tilgen") return "Zahlt Schulden zurück.";
+    return a.geld > kiReserve(a) + TYPEN.libelle.preis ? "Sucht neue Linien." : "Hält das Geld zusammen.";
+  }
+  // Pflege: Ein Rivale sieht sich ein paar seiner Linien genau an. Preis ändern? Gate oder Vorfeld? Umziehen? Aufgeben?
+  function kiPflegen(st, aid, tag) {
+    const a = st.airlines[aid], C = charakter(a), g = GEGNER[st.gegner];
+    let rg = rechnung(st);
+    const geduld = C.geduld + Math.round((1 - g.klug) * 6);
+    // Die schwächsten zuerst, dazu eine beliebige (so kommt jede mal dran).
+    const linien = a.flotte.filter((f) => f.linie && rg.linien[f.id] && tag - (f.seit || 0) >= 2);
+    linien.sort((x, y) => rg.linien[x.id].gewinn - rg.linien[y.id].gewinn);
+    const blick = linien.slice(0, 1 + Math.round(g.klug * 2));
+    if (linien.length > blick.length) blick.push(linien[blick.length + Math.floor(zufall(st) * (linien.length - blick.length))]);
+    for (const f of blick) {
+      const e = rechnung(st).linien[f.id];
+      if (!e) continue;
+      // Ein Preiskampf kühlt nach zwei Wochen ab: Dann wird neu gerechnet.
+      const streit = f.kiStreit && tag - f.kiStreit <= 14;
+      if (f.kiStreit && !streit) delete f.kiStreit;
+      // 1. Einstellung prüfen. Geändert wird nur, wenn es spürbar mehr bringt (Menschen sind träge).
+      if (!streit) {
+        const r = kiBesteEinstellung(st, aid, { a: f.linie.a, b: f.linie.b, typ: f.typ, fid: f.id }, zufall(st) < g.klug * 0.6);
+        const gesehen = r ? r.delta + kiIrrtum(st, f.typ, g.fehler * 0.4) : 0;
+        if (r && gesehen > 1500 + Math.abs(e.gewinn) * 0.05) {
+          f.linie.pa = r.plan.pa; f.linie.pb = r.plan.pb; f.linie.stufe = r.plan.stufe;
+          geaendert(st);
+          continue;
+        }
+      }
+      // 2. Macht die Linie schon länger Verlust: Gibt es eine bessere Strecke für das Flugzeug? Sonst verkaufen.
+      if ((f.verlust || 0) >= geduld) {
+        const neu = kiLinieSuchen(st, aid, { fid: f.id });
+        if (neu && neu.delta > 2000) { linieAnlegen(st, aid, neu.plan); f.verlust = 0; }
+        else if ((f.verlust || 0) >= geduld * 1.5 || a.geld < kiReserve(a)) flugzeugVerkaufen(st, aid, f.id);
+      } else if (e.gewinn > 0 && e.auslastung < 0.5 && zufall(st) < g.klug * 0.5) {
+        // 3. Halb leer, aber im Plus: Kluge Rivalen schauen, ob das Flugzeug woanders deutlich mehr bringt.
+        const neu = kiLinieSuchen(st, aid, { fid: f.id });
+        if (neu && neu.delta > Math.max(5000, e.gewinn * 0.5)) linieAnlegen(st, aid, neu.plan);
+      }
+    }
+    for (const f of freieFlugzeuge(a)) if (!kiNeueLinie(st, aid, { fid: f.id })) flugzeugVerkaufen(st, aid, f.id);
+  }
+  // Wofür gibt der Rivale als Nächstes Geld aus? Er stellt die Möglichkeiten nebeneinander. Jede hat Kosten und einen
+  // Nutzen pro Tag, daraus die Rendite. Der Charakter gewichtet (der Aufkäufer mag Aktien, der Vorsichtige tilgt gern).
+  function kiMoeglichkeiten(st, aid, tag) {
+    const a = st.airlines[aid], C = charakter(a), g = GEGNER[st.gegner], ki = kiVon(a);
+    const rg = rechnung(st);
+    const out = [];
+    const sehen = (o) => { o.rendite = o.nutzen / Math.max(1, o.kosten); o.gefuehl = o.rendite * (C.neigung[o.art] || 1) * (1 + (zufall(st) - 0.5) * 2 * g.fehler * 0.6); out.push(o); };
+    const rahmen = Math.max(0, kreditRahmen(st, aid) - a.kredit) * C.mut * 0.6;
+    const hoechstens = a.geld - kiReserve(a) + rahmen;
+    // Neue Linie: einmal mit dem Geld, das da ist, und einmal mit dem, worauf man sparen könnte.
+    const jetzt = kiLinieSuchen(st, aid, { budget: Math.max(0, hoechstens) });
+    if (jetzt && jetzt.delta > 0) sehen({ art: "linie", kosten: jetzt.preis, nutzen: jetzt.delta, plan: jetzt.plan });
+    if (zufall(st) < 0.3 + 0.4 * C.mut) {
+      const traum = kiLinieSuchen(st, aid, { budget: Math.max(hoechstens, 0) * 2.5 + 2000000 });
+      if (traum && traum.delta > 0 && traum.preis > Math.max(0, hoechstens)) sehen({ art: "linie", kosten: traum.preis, nutzen: traum.delta, plan: traum.plan, sparen: { art: "flugzeug", typ: traum.plan.typ } });
+    }
+    // Volle Linie: ein zweites Flugzeug dazu, gleich groß oder eine Nummer größer. Gerechnet wird, was unterm Strich
+    // für die ganze Airline dazukommt (das erste Flugzeug verliert ja Gäste an das zweite).
+    const voll = a.flotte.filter((f) => f.linie && rg.linien[f.id] && rg.linien[f.id].auslastung > 0.94 && rg.linien[f.id].gewinn > 0)
+      .sort((x, y) => rg.linien[y.id].nachfrage / rg.linien[y.id].kap - rg.linien[x.id].nachfrage / rg.linien[x.id].kap).slice(0, 2);
+    const n = a.flotte.length, mehrBuero = verwaltung(n + 1) - verwaltung(n);
+    for (const f of voll) {
+      const i = KI_TYPEN.indexOf(f.typ);
+      for (const typ of [f.typ, KI_TYPEN[i + 1]]) {
+        if (!typ || !kannFliegen(typ, entfernung(f.linie.a, f.linie.b))) continue;
+        const r = kiBesteEinstellung(st, aid, { a: f.linie.a, b: f.linie.b, typ }, zufall(st) < g.klug);
+        if (r && r.delta - mehrBuero > 0 && !pruefen(st, aid, { ...r.plan, fid: "x" })) sehen({ art: "zweit", kosten: TYPEN[typ].preis, nutzen: r.delta - mehrBuero + kiIrrtum(st, typ, g.fehler * 0.5), plan: r.plan });
+      }
+    }
+    // Drehkreuz: dort, wo viele eigene Linien zusammenlaufen.
+    const hubs = drehkreuzeVon(st, aid).length;
+    if (hubs < 3) {
+      const zahl = {};
+      for (const f of a.flotte) if (f.linie) for (const s of [f.linie.a, f.linie.b]) zahl[s] = (zahl[s] || 0) + 1;
+      const orte = Object.keys(zahl).filter((s) => zahl[s] >= 3 && STADT[s].k >= 2 && !flughafen(st, s).drehkreuz).sort((x, y) => zahl[y] - zahl[x]).slice(0, 2);
+      for (const s of orte) sehen({ art: "drehkreuz", kosten: drehkreuzPreis(st, aid, s), nutzen: kiDrehkreuzNutzen(st, aid, s), stadt: s, sparen: { art: "drehkreuz", stadt: s } });
+    }
+    // Übernahme: kleinere Airlines vom eigenen Kontinent, oder eine, an der man schon beteiligt ist.
+    const dran = ki.plan && ki.plan.art === "uebernahme" ? ki.plan.ziel : null;
+    // Nach einer Übernahme ist erst einmal Ruhe: Die neue Flotte will eingegliedert sein.
+    const satt = ki.uebernahme && tag - ki.uebernahme < 90;
+    if (dran || (!satt && zufall(st) < C.aktien)) {
+      const wert = firmenwert(st, aid);
+      const ziele = st.reihenfolge.filter((x) => x !== aid && x !== SPIELER && !st.airlines[x].weg && (x === dran || (firmenwert(st, x) < wert * 0.25 && (st.airlines[x].r === a.r || anteil(st, aid, x) > 0))));
+      ziele.sort((x, y) => (y === dran) - (x === dran) || firmenwert(st, x) - firmenwert(st, y));
+      for (const z of ziele.slice(0, 3)) {
+        const r = kiUebernahmeRechnen(st, aid, z);
+        // Wer schon dabei ist, bleibt eher dabei.
+        if (r && r.nutzen > 0) sehen({ art: "aktien", kosten: r.kosten, nutzen: r.nutzen * (z === dran ? 1.3 : 1), ziel: z, fehlt: r.fehlt });
+      }
+      // Anteile am Spieler: als Geldanlage wegen der Dividende, und als Drohung. Nur wer angriffslustig ist.
+      const frei2 = st.aktien[SPIELER].halter.boerse || 0;
+      if (frei2 > 0 && (dran === SPIELER || zufall(st) < g.jagd)) {
+        const p = st.airlines[SPIELER];
+        const habe = anteil(st, aid, SPIELER), fehlt = REGELN.mehrheit - habe;
+        const greifbar = frei2 >= fehlt;
+        const div = Math.max(0, wochenSchnitt(p)) * REGELN.dividende / 100;        // pro Prozent und Tag
+        sehen({ art: "aktien", kosten: kurs(st, SPIELER) * (greifbar ? fehlt * 1.3 : 1), nutzen: greifbar ? Math.max(0, wochenSchnitt(p)) * 1.2 : div * 2.5, ziel: SPIELER, fehlt });
+      }
+    }
+    // Schulden tilgen: spart Zinsen. Vorsichtigen ist das mehr wert, als es rechnerisch bringt.
+    if (a.kredit > 0) sehen({ art: "tilgen", kosten: Math.min(a.kredit, 1000000), nutzen: Math.min(a.kredit, 1000000) * REGELN.kreditZins * (1 + 5 * (1 - C.mut)) });
+    return out;
+  }
+  // Ein Rivale schaut auf seine Airline und macht ein, zwei Dinge. Dann ist er ein paar Tage weg.
+  function kiZug(st, aid, tag) {
+    const a = st.airlines[aid], C = charakter(a), g = GEGNER[st.gegner], ki = kiVon(a);
+    const schnitt = wochenSchnitt(a);
+    ki.laune = schnitt < 0 ? "schlecht" : a.geld > kiReserve(a) * 2 + 2000000 ? "gut" : "normal";
+    // 1. Erst die eigenen Linien pflegen.
+    kiPflegen(st, aid, tag);
+    if (a.geld < 0) return;
+    // 2. Ärger über den Spieler: Wer auf meiner Strecke fliegt, bekommt eine Antwort. Nicht jeder, nicht immer, und
+    //    nur, wenn es nicht zu weh tut.
+    ki.aerger = ki.aerger.filter((x) => tag - x.tag <= 12);
+    const streit = ki.aerger.shift();
+    if (streit && zufall(st) < C.streit * g.reaktion) {
+      const f = a.flotte.find((x) => x.linie && paar(x.linie.a, x.linie.b) === streit.paar);
+      const spielerDa = st.airlines[SPIELER].flotte.some((x) => x.linie && paar(x.linie.a, x.linie.b) === streit.paar);
+      if (f && spielerDa) {
+        const name = `${STADT[f.linie.a].name}–${STADT[f.linie.b].name}`;
+        const schmerz = C.streit * 6000 * TYPEN[f.typ].groesse;       // so viel Gewinn am Tag ist ihm der Kampf wert
+        if (C.gross) {
+          // Edle Airlines kämpfen nicht über den Preis, sie ziehen ans Gate.
+          const plan = { a: f.linie.a, b: f.linie.b, typ: f.typ, fid: f.id, stufe: f.linie.stufe, pa: frei(st, f.linie.a, "gate", aid) ? "gate" : f.linie.pa, pb: frei(st, f.linie.b, "gate", aid) ? "gate" : f.linie.pb };
+          if ((plan.pa !== f.linie.pa || plan.pb !== f.linie.pb) && wirkung(st, aid, plan).delta > -schmerz) {
+            f.linie.pa = plan.pa; f.linie.pb = plan.pb; f.kiStreit = tag; geaendert(st);
+            melden(st, { art: "preiskampf", aid, text: `${a.name} zieht auf ${name} ans Gate, weil du dort auch fliegst.` });
+          }
+        } else if (f.linie.stufe !== "angreifen" && wirkung(st, aid, { a: f.linie.a, b: f.linie.b, typ: f.typ, fid: f.id, pa: f.linie.pa, pb: f.linie.pb, stufe: "angreifen" }).delta > -schmerz) {
+          f.linie.stufe = "angreifen"; f.kiStreit = tag; geaendert(st);
+          melden(st, { art: "preiskampf", aid, text: `${a.name} senkt die Preise auf ${name}, weil du dort auch fliegst.` });
+        }
+      }
+    }
+    // 3. Abwehr: Hält jemand viele meiner Anteile, kaufe ich zurück. Aber nie so viel, dass eine Übernahme unmöglich wird.
+    const h = st.aktien[aid].halter;
+    const fremde = Object.entries(h).filter(([w]) => w !== aid && w !== "boerse").sort((x, y) => y[1] - x[1]);
+    const andere = fremde.filter(([w]) => w !== SPIELER).reduce((x, y) => x + y[1], 0);
+    const grenze = 45 - andere;
+    if (fremde.length && fremde[0][1] >= 10 && (h[aid] || 0) < grenze && (h.boerse || 0) > 0 && zufall(st) < C.abwehr * g.abwehr) {
+      let pct = Math.min(h.boerse, grenze - (h[aid] || 0), 2 + Math.round(zufall(st) * 3));
+      while (pct > 0.5 && kaufPreis(st, aid, pct) > a.geld - kiReserve(a) * 0.3) pct = r2(pct / 2);
+      if (pct > 0.5 && aktienKaufen(st, aid, aid, pct).ok) {
+        ki.abwehr = tag;
+        if (fremde[0][0] === SPIELER) melden(st, { art: "abwehr", aid, text: `${a.name} kauft eigene Anteile zurück, weil du schon ${Math.round(fremde[0][1])} % hältst.` });
+      }
+    }
+    // 4. Fremde Anteile ohne Plan: Braucht er Geld für Besseres, gehen sie nach und nach zurück an die Börse.
+    const dran = ki.plan && ki.plan.art === "uebernahme" ? ki.plan.ziel : null;
+    if (a.geld < kiReserve(a) + TYPEN.libelle.preis) {
+      const liegt = Object.entries(a.anteile || {}).filter(([x]) => x !== dran && st.airlines[x] && !st.airlines[x].weg)[0];
+      if (liegt) aktienVerkaufen(st, aid, liegt[0], Math.min(liegt[1], 5));
+    }
+    // 5. Geld ausgeben: abwägen. Wer gerade Verlust macht, räumt erst auf.
+    if (ki.laune === "schlecht") { if (ki.plan && ki.plan.art !== "uebernahme") ki.plan = null; return; }
+    if (ki.plan && tag - ki.plan.seit > 60) {
+      // Aufgegeben. Bei einer Übernahme gehen die Anteile wieder an die Börse (siehe 4.).
+      ki.plan = null;
+    }
+    const taten = 1 + (ki.laune === "gut" ? 1 : 0) + (a.groesse >= 4 ? 1 : 0);
+    // Was sich nicht in so vielen Tagen bezahlt macht, lässt er bleiben. Mutige rechnen großzügiger.
+    const huerde = 1 / (55 + 70 * C.mut);
+    for (let t = 0; t < taten; t++) {
+      if (zufall(st) > 0.85 * g.wachstum) continue;       // manchmal schaut er nur
+      const liste = kiMoeglichkeiten(st, aid, tag).filter((o) => o.gefuehl > huerde || o.art === "tilgen").sort((x, y) => y.gefuehl - x.gefuehl);
+      if (!liste.length) { if (ki.plan && ki.plan.art !== "uebernahme") ki.plan = null; break; }
+      const frei2 = a.geld - kiReserve(a);
+      const rahmen = Math.max(0, kreditRahmen(st, aid) - a.kredit) * C.mut * 0.6;
+      const beste = liste[0];
+      const kostet = (o) => (o.art === "aktien" ? Math.min(o.kosten, kurs(st, o.ziel) * 2) : o.kosten);     // Aktien kauft man in Stücken
+      let wahl = null;
+      if (kostet(beste) <= frei2 + rahmen) wahl = beste;
+      else {
+        // Das Beste ist noch zu teuer: darauf sparen. Etwas Kleineres nur, wenn es fast so gut ist.
+        if (beste.sparen) ki.plan = { ...beste.sparen, seit: ki.plan && ki.plan.art === beste.sparen.art ? ki.plan.seit : tag };
+        wahl = liste.find((o) => kostet(o) <= frei2 && o.gefuehl >= beste.gefuehl * 0.75) || null;
+      }
+      if (!wahl) break;
+      if (kostet(wahl) > frei2 && wahl.art !== "tilgen") kreditAufnehmen(st, aid, runde(kostet(wahl) - frei2, REGELN.kreditSchritt) + REGELN.kreditSchritt);
+      if (wahl.art === "linie" || wahl.art === "zweit") {
+        if (linieAnlegen(st, aid, wahl.plan).ok && ki.plan && ki.plan.art === "flugzeug") ki.plan = null;
+      } else if (wahl.art === "drehkreuz") {
+        if (drehkreuzKaufen(st, aid, wahl.stadt).ok) ki.plan = null;
+      } else if (wahl.art === "tilgen") {
+        if (frei2 > 0) tilgen(st, aid, Math.min(frei2, wahl.kosten));
+        if (!ki.plan) ki.plan = { art: "tilgen", seit: tag };
+        if (a.kredit <= 0 && ki.plan.art === "tilgen") ki.plan = null;
+      } else if (wahl.art === "aktien") {
+        const boerse = st.aktien[wahl.ziel].halter.boerse || 0;
+        let pct = Math.min(boerse, wahl.fehlt, wahl.ziel === SPIELER ? 1 + Math.round(zufall(st) * 2) : 2 + Math.round(zufall(st) * 4));
+        while (pct > 0.5 && kaufPreis(st, wahl.ziel, pct) > a.geld - kiReserve(a) * 0.5) pct = r2(pct / 2);
+        if (pct > 0.5 && aktienKaufen(st, aid, wahl.ziel, pct).ok) {
+          if (!st.airlines[wahl.ziel].weg) ki.plan = { art: "uebernahme", ziel: wahl.ziel, seit: ki.plan && ki.plan.art === "uebernahme" && ki.plan.ziel === wahl.ziel ? ki.plan.seit : tag };
+          else { ki.plan = null; ki.uebernahme = tag; }
+          if (wahl.ziel === SPIELER && !st.ende) melden(st, { art: "aktienkauf", aid, text: `${a.name} kauft ${pct.toLocaleString("de-DE")} % deiner Airline und hält jetzt ${anteil(st, aid, SPIELER).toLocaleString("de-DE")} %.` });
+        } else break;
+      }
+    }
+    // Ein Übernahmeplan, der nicht mehr aufgeht, wird fallen gelassen.
+    if (ki.plan && ki.plan.art === "uebernahme") {
+      const z = st.airlines[ki.plan.ziel];
+      if (!z || z.weg || (ki.plan.ziel !== SPIELER && anteil(st, aid, ki.plan.ziel) + (st.aktien[ki.plan.ziel].halter.boerse || 0) < REGELN.mehrheit)) ki.plan = null;
+    }
   }
   function kiTag(st, tag) {
-    const g = GEGNER[st.gegner];
-    const rg = rechnung(st);
-    st.reihenfolge.forEach((aid, i) => {
-      if (aid === SPIELER) return;
-      const a = st.airlines[aid];
-      if (a.weg || (tag + i) % g.takt) return;
-      // 1. Verlustlinien einstellen (nach ein paar schlechten Tagen), das Flugzeug fliegt dann woanders oder wird verkauft.
-      for (const f of a.flotte.slice()) {
-        if (!f.linie || (f.verlust || 0) < 6) continue;
-        linieEinstellen(st, aid, f.id);
-        f.verlust = 0;
-        if (!kiNeueLinie(st, aid, { fid: f.id })) flugzeugVerkaufen(st, aid, f.id);
-      }
-      for (const f of freieFlugzeuge(a)) if (!kiNeueLinie(st, aid, { fid: f.id })) flugzeugVerkaufen(st, aid, f.id);
-      // 2. Geldnot: erst Kredit, dann eigene Anteile verkaufen.
-      if (a.geld < 0) {
-        if (!kreditAufnehmen(st, aid, -a.geld + 500000) && anteil(st, aid, aid) > 60) aktienVerkaufen(st, aid, aid, 5);
-        return;
-      }
-      // 3. Wachsen.
-      // Nicht jede Runde: Rivalen wachsen in Schüben und behalten eine Reserve (sonst ist die Welt nach wenigen Wochen voll).
-      const versuche = a.groesse >= 4 ? 2 : 1;
-      if (zufall(st) < 0.35 + g.klug * 0.3) for (let n = 0; n < versuche; n++) if (a.geld > 1500000 + a.flotte.length * 150000) kiNeueLinie(st, aid);
-      // 4. Volle Linien: ein zweites Flugzeug dazu.
-      for (const f of a.flotte) {
-        const e = f.linie && rg.linien[f.id];
-        if (!e || e.auslastung < 0.97 || e.nachfrage < e.kap * 1.6 || a.geld < TYPEN[f.typ].preis + 1000000) continue;
-        if (zufall(st) > g.klug) continue;
-        const plan = { ...f.linie, typ: f.typ };
-        if (!pruefen(st, aid, plan)) { linieAnlegen(st, aid, plan); break; }
-      }
-      // 5. Drehkreuz an einem großen Flughafen mit vielen eigenen Linien.
-      if (a.geld > 8000000 && zufall(st) < g.klug * 0.3) {
-        const n = {};
-        for (const f of a.flotte) if (f.linie) for (const s of [f.linie.a, f.linie.b]) n[s] = (n[s] || 0) + 1;
-        const ziel = Object.keys(n).filter((s) => n[s] >= 4 && !drehkreuzMoeglich(st, aid, s)).sort((x, y) => n[y] - n[x])[0];
-        if (ziel && a.geld > drehkreuzPreis(st, aid, ziel) * 1.5) drehkreuzKaufen(st, aid, ziel);
-      }
-      // 6. Kredit zurückzahlen, wenn genug da ist.
-      if (a.kredit > 0 && a.geld > a.kredit + 3000000) tilgen(st, aid, a.kredit);
-    });
-    // Einmal pro Woche: Rivalen kaufen Anteile an kleineren Airlines und übernehmen sie irgendwann.
-    if (tag % 7 === 3) kiAktien(st);
-  }
-  function kiAktien(st) {
     const g = GEGNER[st.gegner];
     for (const aid of st.reihenfolge) {
       if (aid === SPIELER) continue;
       const a = st.airlines[aid];
-      if (a.weg || zufall(st) > g.aktien * 0.5) continue;
-      const wert = firmenwert(st, aid);
-      if (a.geld < 4000000) continue;
-      // Am liebsten dort weitermachen, wo schon Anteile liegen.
-      const ziele = st.reihenfolge.filter((x) => x !== aid && !st.airlines[x].weg && aktienKaufbar(st, aid, x) > 0
-        && firmenwert(st, x) < wert * 0.5 && (x === SPIELER ? zufall(st) < g.aktien : st.airlines[x].r === a.r || anteil(st, aid, x) > 0));
-      if (!ziele.length) continue;
-      ziele.sort((x, y) => anteil(st, aid, y) - anteil(st, aid, x) || firmenwert(st, x) - firmenwert(st, y));
-      const ziel = ziele[0];
-      let pct = Math.min(aktienKaufbar(st, aid, ziel), 3 + Math.round(zufall(st) * 7));
-      while (pct > 0.5 && kaufPreis(st, ziel, pct) > a.geld - 2000000) pct = r2(pct / 2);
-      if (pct >= 0.5) {
-        aktienKaufen(st, aid, ziel, pct);
-        if (ziel === SPIELER) melden(st, { art: "aktienkauf", aid, text: `${a.name} kauft ${pct.toLocaleString("de-DE")} % deiner Airline.` });
-      }
+      if (a.weg) continue;
+      const ki = kiVon(a);
+      if (a.geld < 0) kiGeldnot(st, aid);
+      if (tag < ki.zug) continue;
+      kiZug(st, aid, tag);
+      // Mal schaut er nach zwei Tagen wieder rein, mal erst nach einer Woche.
+      ki.zug = tag + Math.max(1, Math.round(g.takt / charakter(a).tempo * (0.5 + zufall(st))));
+    }
+    // Einmal in der Woche: Wer viel mehr Geld hat, als er braucht, schüttet es an seine Anteilseigner aus.
+    if (tag % 7 === 0) for (const aid of st.reihenfolge) {
+      const a = st.airlines[aid];
+      if (aid === SPIELER || a.weg) continue;
+      const zuviel = a.geld - a.kredit - kiReserve(a) * 3 - 6000000;
+      if (zuviel > 0) sonderDividende(st, aid, zuviel);
     }
   }
 
@@ -1345,7 +1744,7 @@
       // Das neue Gate wird versteigert, die neuen Stellplätze sind sofort frei zu mieten.
       const teilnehmer = [...new Set(belegung(st, s).gate.concat(belegung(st, s).vorfeld).map((x) => x.aid))].filter((aid) => !st.airlines[aid].weg);
       const max = {};
-      for (const aid of teilnehmer) if (aid !== SPIELER) max[aid] = Math.round(REGELN.auktionWert[k] * (0.5 + zufall(st)) * (0.7 + 0.6 * GEGNER[st.gegner].klug) / REGELN.auktionSchritt[k]) * REGELN.auktionSchritt[k];
+      for (const aid of teilnehmer) if (aid !== SPIELER) max[aid] = Math.round(REGELN.auktionWert[k] * (0.5 + zufall(st)) * (0.7 + 0.6 * GEGNER[st.gegner].klug) * (0.6 + 0.6 * charakter(st.airlines[aid]).mut) / REGELN.auktionSchritt[k]) * REGELN.auktionSchritt[k];
       // Ein reservierter Platz zählt bis zur Versteigerung als belegt.
       f.reserviert.push({ aid: "__auktion", art: "gate", bis: tag + 2 });
       st.auktion = { stadt: s, art: "gate", stand: REGELN.auktionStart[k], fuehrer: null, schritt: REGELN.auktionSchritt[k], max, teilnehmer, spieler: teilnehmer.includes(SPIELER), phase: "bereit", tag };
@@ -1594,7 +1993,7 @@
     einstellen, drehkreuzPreis, drehkreuzMoeglich, drehkreuzKaufen, drehkreuzeVon,
     firmenwert, kurs, anteil, kaufPreis, verkaufErloes, aktienKaufbar, aktienKaufen, aktienVerkaufen, kursTrend, aktie,
     kreditRahmen, kreditAufnehmen, tilgen,
-    angebote, schnell, kiNeueLinie, kiTag,
+    angebote, schnell, wirkung, kiNeueLinie, kiTag, kiPlanText, charakter, CHARAKTER, verwaltung,
     auktionBieten, auktionKi, auktionEnde, auktionAuto,
     zielStand, zielPruefen, rangliste, platz, kontinentVonSpieler, kontinentVonAirline, wochenbericht,
     tagesAbschluss, vorruecken, position,

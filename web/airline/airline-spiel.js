@@ -847,7 +847,7 @@
       el("div", { class: "dk-reihe" },
         karte2("🔁", "Umsteiger", "+" + Math.round(R.drehkreuzGaeste * 100) + " %", "mehr Gäste auf allen deinen Linien ab " + c.name),
         karte2("🛡️", "Platz sicher", R.drehkreuzPlaetze.gate + " + " + R.drehkreuzPlaetze.vorfeld, "Gates und Vorfeld nur für dich, auch wenn " + c.name + " voll ist"),
-        karte2("💶", "Weniger Miete", "−" + Math.round(R.drehkreuzRabatt * 100) + " %", "auf alle deine Plätze in " + c.name)),
+        karte2("💶", "Weniger Kosten", "−" + Math.round(R.drehkreuzRabatt * 100) + " %", "Miete und Landegebühren in " + c.name)),
       el("div", { class: "blass mini", text: "Einmal zahlen, keine laufenden Kosten. Jedes weitere Drehkreuz kostet doppelt so viel." }),
       el("div", { class: "knopfreihe" },
         el("div", { class: "dk-geld" }, el("small", { class: "blass", text: "Dein Geld" }), el("b", { class: "zahl", text: geld(p.geld) })),
@@ -968,7 +968,7 @@
           el("div", { class: "k", text: "2 Preis" }), preisWahl,
           el("div", { class: "k", text: "3 Platz an beiden Enden" }),
           el("div", { class: "pl-reihe" }, platzWahl("pa"), platzWahl("pb")),
-          el("div", { class: "blass mini", text: "Am Gate zahlen Gäste mehr, vor allem in Business und First, und wählen dich lieber. Das Vorfeld ist billiger." }),
+          el("div", { class: "blass mini", text: "Das Vorfeld ist billig und reicht für kleine Flugzeuge. Das Gate kostet viel mehr Miete und lohnt sich erst mit großen Flugzeugen und Business-Gästen." }),
           detailsKabine(plan, neu)),
         el("div", { class: "li-rechts" },
           el("div", { class: "k", text: "So fliegt die Linie" }),
@@ -978,6 +978,7 @@
           el("small", { class: "blass", text: v.auslastung > 0.97 ? "Immer voll: ein größeres Flugzeug oder teurer lohnt sich" : Math.round(v.auslastung * 100) + " % der Sitze besetzt" }),
           el("div", { class: "li-gewinn" }, el("small", { class: "blass", text: analyst ? "Gewinn am Tag (Analyst)" : "Gewinn am Tag (grob geschätzt)" }),
             el("b", { class: "zahl", style: { color: farbeGewinn(g) }, text: spanneText })),
+          v.buero > 0 ? el("small", { class: "blass mini", text: "Dazu Verwaltung: " + geld(-v.buero, true) + " am Tag (wächst mit der Flotte)" }) : null,
           analyst ? null : el("small", { class: "blass mini", text: "Ein Analyst schätzt genauer und empfiehlt. Einstellen unter Meine Airline." }),
           el("button", { class: "hauptknopf", disabled: !!fehler, onclick: () => {
             const r = L.linieAnlegen(st, P, plan);
@@ -1233,6 +1234,7 @@
     const teile = [
       el("div", { class: "bo-kopf" }, punktEl(a.farbe), el("b", { class: "bo-titel", text: eigen ? "Deine Aktie: " + a.name : a.name }),
         el("small", { class: "blass", text: eigen ? "Solange du mehr als die Hälfte hast, gehört sie dir." : a.flotte.length + " Flugzeuge · " + L.KONTINENTE[L.kontinentVonAirline(st, ziel)] })),
+      eigen ? null : el("div", { class: "bo-plan" }, el("b", { text: L.charakter(a).name }), el("span", { text: L.kiPlanText(st, ziel) })),
       el("div", { class: "bo-chart" }, kurve(A.verlauf.slice(-30), 300, 58, null, { flaeche: true, dick: 2 }),
         el("div", { class: "bo-chart-zahlen" }, el("small", { class: "blass", text: "Preis für 1,00 %" }), preisEl,
           el("small", { class: tr >= 0 ? "plus" : "minus", text: "30 Tage " + (tr >= 0 ? "+" : "−") + pz(Math.abs(tr)) }))),
@@ -1483,7 +1485,7 @@
     const neu = st.meldungen.filter((m) => m.id > ui.letzteMeldung);
     if (!neu.length) return;
     ui.letzteMeldung = neu[neu.length - 1].id;
-    const wichtig = neu.filter((m) => m.aid === P || ["mahnung", "letzte", "aktienkauf"].includes(m.art) || (m.art === "uebernahme" && (m.ziel === P || m.aid === P))
+    const wichtig = neu.filter((m) => m.aid === P || ["mahnung", "letzte", "aktienkauf", "preiskampf", "abwehr"].includes(m.art) || (m.art === "uebernahme" && (m.ziel === P || m.aid === P))
       || (m.stadt && orte.has(m.stadt) && ["ausbau", "versteigerung", "drehkreuz"].includes(m.art)) || (m.art === "pleite" && m.aid && airlineVon(m.aid).groesse >= 3)).filter((m) => m.art !== "ziel");
     if (!wichtig.length) return;
     const m = wichtig[wichtig.length - 1];

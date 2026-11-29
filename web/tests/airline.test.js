@@ -267,3 +267,108 @@ test("Speichern und Laden; alte Spielstände mit Slots werden nicht übernommen"
   assert.equal(L.laden(JSON.stringify({ version: 3, airlines: {} })), null);
   assert.equal(L.istAlterStand({ version: 3 }), true);
 });
+
+// ---------- Balance und Rivalen (2026-11-29) ----------
+test("Langsamer Start: Das Startgeld reicht für genau ein kleines Flugzeug, und das zahlt sich erst nach Wochen zurück", () => {
+  const st = neu();
+  assert.ok(L.REGELN.startGeld >= L.TYPEN.libelle.preis && L.REGELN.startGeld < 2 * L.TYPEN.libelle.preis);
+  for (const o of L.angebote(st, "europa")) {
+    const tageBisBezahlt = L.TYPEN.libelle.preis / o.gewinn;
+    assert.ok(tageBisBezahlt > 30 && tageBisBezahlt < 120, "bezahlt nach " + Math.round(tageBisBezahlt) + " Tagen");
+  }
+});
+
+test("Am Anfang ist das Vorfeld besser: Mit kleinem Flugzeug lohnt sich das Gate nicht, mit großem und Business schon", () => {
+  const st = neu();
+  st.airlines[P].geld = 5e7;
+  const o = L.angebote(st, "europa")[0].plan;
+  const klein = (pa, pb) => L.vorschau(st, P, { ...o, pa, pb }).gewinn;
+  assert.ok(klein("vorfeld", "vorfeld") > klein("gate", "gate"), "ATR: Vorfeld schlägt Gate");
+  const gross = (pa, pb) => L.vorschau(st, P, { a: "london", b: "singapur", typ: "b777", pa, pb, stufe: "abschoepfen" }).gewinn;
+  assert.ok(gross("gate", "gate") > gross("vorfeld", "vorfeld"), "777: Gate schlägt Vorfeld");
+});
+
+test("Der Preis wirkt: teurer kostet Gäste, billiger bringt welche", () => {
+  const st = neu();
+  st.airlines[P].geld = 5e7;
+  // Eine Strecke mit mehr Plätzen als Nachfrage, damit man die Wirkung sieht.
+  const plan = { a: "nizza", b: "palma", typ: "a320", pa: "vorfeld", pb: "vorfeld" };
+  const g = (stufe) => L.vorschau(st, P, { ...plan, stufe }).gaeste;
+  assert.ok(g("angreifen") > g("normal") * 1.1);
+  assert.ok(g("abschoepfen") < g("normal") * 0.9);
+});
+
+test("Verwaltung: kleine Flotten zahlen nichts, große spürbar, und die Vorschau sagt es", () => {
+  assert.equal(L.verwaltung(L.REGELN.verwaltungAb), 0);
+  assert.ok(L.verwaltung(30) > 4 * L.verwaltung(15));
+  const { st, plan } = mitLinie();
+  assert.equal(L.vorschau(st, P, plan).buero, 0);
+  for (let i = 0; i < 12; i++) st.airlines[P].flotte.push({ id: "x" + i, typ: "libelle", linie: null });
+  assert.ok(L.vorschau(st, P, plan).buero > 0);
+  assert.ok(L.fixkosten(st, st.airlines[P]) >= L.verwaltung(13));
+});
+
+test("Abwägen: die schnelle Rechnung der Rivalen stimmt mit der Vorschau überein und zählt eigene Verluste mit", () => {
+  const { st, plan } = mitLinie();
+  st.airlines[P].geld = 5e7;
+  const neuPlan = { a: "mailand", b: "paris", typ: "a320", pa: "vorfeld", pb: "vorfeld", stufe: "normal" };
+  assert.ok(Math.abs(L.wirkung(st, P, neuPlan).delta - L.vorschau(st, P, neuPlan).gewinn) < 1);
+  // Ein zweites Flugzeug auf der eigenen Strecke bringt der Airline weniger, als seine Linie für sich zeigt.
+  const zweit = { ...plan, typ: "falke" };
+  assert.ok(L.wirkung(st, P, zweit).delta < L.vorschau(st, P, zweit).gewinn);
+});
+
+test("Rivalen: gleiches Startgeld auf allen Stufen, jeder hat einen Charakter, die Gründer halten nur eine Minderheit", () => {
+  const leicht = neu({ gegner: "leicht" }), schwer = neu({ gegner: "schwer" });
+  for (const R of L.RIVALEN) {
+    assert.equal(leicht.airlines[R.id].geld, schwer.airlines[R.id].geld);
+    assert.ok(L.CHARAKTER[R.art], R.name);
+    assert.equal(L.charakter(leicht.airlines[R.id]), L.CHARAKTER[R.art]);
+    const eigen = L.anteil(leicht, R.id, R.id);
+    assert.ok(eigen >= 28 && eigen <= 42);
+    assert.ok(L.kiPlanText(leicht, R.id).length > 5);
+  }
+  for (const art of Object.keys(L.CHARAKTER)) assert.ok(L.RIVALEN.some((r) => r.art === art), art + " kommt vor");
+});
+
+test("Rivalen merken sich, wenn du auf ihrer Strecke fliegst, und antworten auf Schwer", () => {
+  const st = neu({ gegner: "schwer", seed: 11 });
+  st.airlines[P].geld = 5e7;
+  // Eine Strecke eines Rivalen suchen, der über den Preis kämpft.
+  let ziel = null;
+  for (const R of L.RIVALEN) {
+    if (L.CHARAKTER[R.art].gross) continue;
+    const f = st.airlines[R.id].flotte.find((x) => x.linie && L.frei(st, x.linie.a, "vorfeld", P) && L.frei(st, x.linie.b, "vorfeld", P));
+    if (f) { ziel = { R, f }; break; }
+  }
+  assert.ok(ziel);
+  const l = ziel.f.linie;
+  assert.ok(L.linieAnlegen(st, P, { a: l.a, b: l.b, typ: "a320", pa: "vorfeld", pb: "vorfeld", stufe: "angreifen" }).ok);
+  assert.equal(st.airlines[ziel.R.id].ki.aerger.length, 1);
+  tage(st, 3);
+  assert.ok(st.airlines[ziel.R.id].ki.aerger.length <= 1);
+});
+
+test("Abwehr: Rivalen kaufen eigene Anteile zurück, aber nie so viele, dass eine Übernahme unmöglich wird", () => {
+  const st = neu({ gegner: "schwer" });
+  st.airlines[P].geld = 5e8;
+  const ziel = "r1";
+  L.aktienKaufen(st, P, ziel, 20);
+  st.airlines[ziel].geld = 5e8;
+  tage(st, 40);
+  if (!st.airlines[ziel].weg) {
+    assert.ok(L.anteil(st, ziel, ziel) <= 45.01, "Gründer halten " + L.anteil(st, ziel, ziel));
+    assert.ok(L.anteil(st, P, ziel) + L.aktienKaufbar(st, P, ziel) >= L.REGELN.mehrheit);
+  }
+});
+
+test("Drei Schwierigkeitsgrade: Auf Leicht wachsen die Rivalen langsamer als auf Schwer", () => {
+  const summe = (stufe) => {
+    const st = neu({ gegner: stufe, seed: 21 });
+    tage(st, 120);
+    return st.reihenfolge.filter((a) => a !== P).reduce((x, a) => x + L.firmenwert(st, a), 0);
+  };
+  const leicht = summe("leicht"), schwer = summe("schwer");
+  assert.ok(schwer > leicht * 1.3, `leicht ${Math.round(leicht / 1e6)} Mio, schwer ${Math.round(schwer / 1e6)} Mio`);
+  assert.ok(L.GEGNER.leicht.jagd === 0 && L.GEGNER.schwer.jagd === 1);
+});

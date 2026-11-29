@@ -13,4 +13,4 @@ https://flo-horn-sketch.github.io/Iphone-Game/ in Safari öffnen, iPhone quer ha
 - `web/airline/airline-karte.js`: Weltkarte, automatisch erzeugt aus Natural Earth (gemeinfrei).
 - `web/grafiken/`: Bilder. Was dort liegt, übernimmt das Spiel automatisch. Der Auftrag für die Bilder steht in `BILDER-AUFTRAG.md`.
 
-Logiktests: `node --test web/tests/*.test.js`.
+Logiktests: `node --test web/tests/*.test.js`. Probepartien für Balance und Rivalen (ein Test-Spieler misst, wann die sechs Ziele fallen): `node web/tests/probepartie.js 300 4`.

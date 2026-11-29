@@ -1,0 +1,189 @@
+// Probepartien: Ein Spieler-Bot spielt wie ein ordentlicher Mensch, und wir messen, an welchem Tag er die sechs Ziele
+// erreicht und wie groß die Rivalen werden. So werden Balance und Schwierigkeitsgrade eingestellt.
+//
+//   node web/tests/probepartie.js [tage=300] [partien=4] [stufen=leicht,mittel,schwer] [kontinent=europa]
+//
+// Kein Test (läuft nicht in "node --test"), nur ein Messwerkzeug.
+const L = require("../airline/airline-logik.js");
+const P = L.SPIELER;
+
+// Der Bot schaut alle zwei Tage hin. Er rechnet nicht alles durch, sondern prüft ein paar Strecken wie ein Mensch am Handy.
+function botZug(st, opt) {
+  const p = st.airlines[P];
+  const tag = L.tagVon(st);
+  if (p.geld < 0) L.kreditAufnehmen(st, P, -p.geld + 300000);
+  const gewinn = p.verlauf.length ? p.verlauf.slice(-3).reduce((x, y) => x + y.gewinn, 0) / Math.min(3, p.verlauf.length) : 0;
+  // Verlustlinien: erst billiger oder teurer versuchen, dann einstellen.
+  const rg = L.rechnung(st);
+  for (const f of p.flotte.slice()) {
+    const e = f.linie && rg.linien[f.id];
+    if (!e || tag - (f.seit || 0) < 4) continue;
+    if (e.gewinn < 0) {
+      const r = L.rat(st, P, f.linie.a, f.linie.b, { fid: f.id, typ: f.typ, pa: f.linie.pa, pb: f.linie.pb });
+      if (r && r.v.gewinn > 0 && r.plan.stufe !== f.linie.stufe) L.preisStufe(st, P, f.id, r.plan.stufe);
+      else if ((f.verlust || 0) >= 5) L.linieEinstellen(st, P, f.id);
+    }
+  }
+  const eigene = [...new Set(p.flotte.filter((f) => f.linie).flatMap((f) => [f.linie.a, f.linie.b]))];
+  const kont = L.kontinentVonSpieler(st);
+  // Ziel 3: aufs Drehkreuz sparen, sobald es in Reichweite ist.
+  let sparen = 0;
+  if (st.ziel === 2) {
+    const kand = eigene.filter((s) => L.STADT[s].k >= 2 && !L.flughafen(st, s).drehkreuz).sort((x, y) => L.drehkreuzPreis(st, P, x) - L.drehkreuzPreis(st, P, y));
+    if (kand.length) {
+      const preis = L.drehkreuzPreis(st, P, kand[0]);
+      if (p.geld >= preis) { L.drehkreuzKaufen(st, P, kand[0]); }
+      else if (gewinn > 0 && (preis - p.geld) / gewinn < 12) sparen = preis;
+    }
+  }
+  // Ziel 4: Anteile an der kleinsten Airline kaufen, bei der die Mehrheit zu haben ist.
+  if ((st.ziel === 3 || (st.ziel > 3 && p.geld > 6000000 && Math.random() < 0.5)) && !sparen) {
+    const ziele = st.reihenfolge.filter((x) => x !== P && !st.airlines[x].weg && L.anteil(st, P, x) + L.aktienKaufbar(st, P, x) >= L.REGELN.mehrheit);
+    ziele.sort((x, y) => (L.anteil(st, P, y) > 0) - (L.anteil(st, P, x) > 0) || L.kurs(st, x) - L.kurs(st, y));
+    const z = ziele[0];
+    if (z) {
+      const fehlt = L.REGELN.mehrheit - L.anteil(st, P, z);
+      const alles = L.kaufPreis(st, z, fehlt);
+      opt.merk.ziel4 = { z, alles: Math.round(alles) };
+      // Ein Mensch kauft in Stücken, wenn Geld übrig ist, und spart, wenn das Ziel nah ist.
+      if (gewinn > 0 && alles / Math.max(1, gewinn) < 60) {
+        let pct = Math.min(fehlt, 10);
+        while (pct > 0.25 && L.kaufPreis(st, z, pct) > p.geld - 100000) pct = Math.round(pct * 50) / 100;
+        if (pct > 0.25) L.aktienKaufen(st, P, z, pct);
+        if (st.ziel === 3) sparen = Infinity;
+      }
+    } else opt.merk.ziel4 = null;
+  }
+  // Kleine Flugzeuge, die weniger bringen, als die Verwaltung für sie kostet: verkaufen (und später größer kaufen).
+  if (p.flotte.length > L.REGELN.verwaltungAb + 2) {
+    const mehr = L.verwaltung(p.flotte.length) - L.verwaltung(p.flotte.length - 1);
+    const schwach = p.flotte.filter((f) => f.linie && rg.linien[f.id] && tag - (f.seit || 0) > 6 && rg.linien[f.id].gewinn < mehr * 0.8).sort((x, y) => rg.linien[x.id].gewinn - rg.linien[y.id].gewinn)[0];
+    if (schwach) L.flugzeugVerkaufen(st, P, schwach.id);
+  }
+  // Freie Flugzeuge wieder einsetzen, sonst verkaufen.
+  const n = p.flotte.length;
+  const buero = L.verwaltung(n + 1) - L.verwaltung(n);
+  const suche = (fid, typFest) => {
+    const kandidaten = [];
+    for (let i = 0; i < 16; i++) {
+      // Meist von den eigenen Flughäfen aus, manchmal ganz woanders (vor allem, wenn dort alles voll ist).
+      const heim = L.ALLE.filter((c) => c.r === kont);
+      const von = Math.random() < 0.3 ? heim[Math.floor(Math.random() * heim.length)].id : eigene[Math.floor(Math.random() * eigene.length)];
+      let pool = Math.random() < (st.ziel >= 5 ? 0.4 : 0.85) ? L.ALLE.filter((c) => c.r === kont) : L.ALLE;
+      if (st.ziel === 1 && Math.random() < 0.6) pool = pool.filter((c) => c.k >= 2);       // Ziel 2: ein großer Flughafen
+      const nach = pool[Math.floor(Math.random() * pool.length)].id;
+      if (!von || nach === von) continue;
+      const km = L.entfernung(von, nach);
+      if (km < 250) continue;
+      const platz = (s) => (L.frei(st, s, "vorfeld", P) ? "vorfeld" : L.frei(st, s, "gate", P) ? "gate" : null);
+      const pa = platz(von), pb = platz(nach);
+      if (!pa || !pb) continue;
+      // Auch ansehen, was noch zu teuer ist: Vielleicht lohnt es sich, darauf zu sparen.
+      const typen = typFest ? [typFest] : Object.keys(L.TYPEN).filter((t) => L.TYPEN[t].preis <= Math.max(p.geld, 0) * 2.5 + 1500000);
+      for (const typ of typen) {
+        if (!L.kannFliegen(typ, km)) continue;
+        const w = L.schnell(st, P, von, nach, typ, pa, pb) - (fid ? 0 : buero);
+        kandidaten.push({ von, nach, typ, w, rang: fid ? w : w / L.TYPEN[typ].preis });
+      }
+    }
+    kandidaten.sort((x, y) => y.rang - x.rang);
+    // Die drei besten genauer ansehen (so wie ein Mensch die Vorschau und den Rat des Analysten liest).
+    let best = null;
+    for (const k of kandidaten.slice(0, 3)) {
+      const r = L.rat(st, P, k.von, k.nach, { typ: k.typ, fid });
+      if (!r) continue;
+      const netto = r.v.gewinn - (fid ? 0 : buero);
+      const rendite = fid ? netto : netto / L.TYPEN[k.typ].preis;
+      // Für Ziel 2 (großer Flughafen, 500 Tsd Belohnung) reicht eine Linie, die nichts kostet.
+      const fuersZiel = st.ziel === 1 && netto > 0 && (L.STADT[k.von].k >= 2 || L.STADT[k.nach].k >= 2);
+      if (fuersZiel && L.TYPEN[k.typ].preis <= p.geld - 50000) return { ...r, rendite: 1, typ: k.typ };
+      if (netto > 2000 && (fid || rendite > 1 / 110) && (!best || rendite > best.rendite)) best = { ...r, rendite, typ: k.typ };
+    }
+    // Das Beste ist zu teuer: sparen, außer es gibt etwas Bezahlbares, das fast so gut ist.
+    if (best && !fid && L.TYPEN[best.typ].preis > p.geld - 50000) {
+      let klein = null;
+      for (const k of kandidaten.filter((x) => L.TYPEN[x.typ].preis <= p.geld - 50000).slice(0, 2)) {
+        const r = L.rat(st, P, k.von, k.nach, { typ: k.typ });
+        if (!r) continue;
+        const rendite = (r.v.gewinn - buero) / L.TYPEN[k.typ].preis;
+        if (r.v.gewinn - buero > 2000 && rendite > best.rendite * 0.7 && (!klein || rendite > klein.rendite)) klein = { ...r, rendite, typ: k.typ };
+      }
+      return klein;
+    }
+    return best;
+  };
+  for (const f of L.freieFlugzeuge(p)) {
+    const r = eigene.length ? suche(f.id, f.typ) : null;
+    if (r) L.linieAnlegen(st, P, r.plan); else if (tag - (f.frei || (f.frei = tag)) > 6) L.flugzeugVerkaufen(st, P, f.id);
+  }
+  // Wachsen: ein neues Flugzeug, wenn Geld da ist.
+  if (!sparen && eigene.length) {
+    for (let k = 0; k < 2; k++) {
+      if (p.geld < L.TYPEN.libelle.preis + 50000) break;
+      const r = suche(null, null);
+      if (!r) break;
+      L.linieAnlegen(st, P, r.plan);
+    }
+  }
+  // Kredit zum Wachsen: ein Mensch nimmt ihn, wenn das Geschäft läuft.
+  if (!sparen && gewinn > 5000 && p.kredit < L.kreditRahmen(st, P) * 0.8 && p.geld < L.TYPEN.libelle.preis) L.kreditAufnehmen(st, P, L.kreditRahmen(st, P) * 0.8 - p.kredit);
+  if (p.kredit > 0 && p.geld > 4000000) L.tilgen(st, P, p.geld - 3000000);
+}
+
+function partie(stufe, seed, tage, kontinent) {
+  const st = L.neuesSpiel({ seed, gegner: stufe, airline: seed % 17 });
+  const an = L.angebote(st, kontinent);
+  L.linieAnlegen(st, P, an[0].plan);
+  const zielTag = [];
+  const merk = {};
+  const verlauf = {};
+  let letztesZiel = 0;
+  for (let d = 1; d <= tage && !st.ende; d++) {
+    L.vorruecken(st, 1);
+    while (st.auktion) {
+      // Der Bot bietet mit, solange es weniger als ein Zehntel seiner Kasse kostet.
+      const A = st.auktion;
+      if (A.spieler) { let n = 0; while (n++ < 50) { const k = L.auktionKi(st); if (A.stand + A.schritt < st.airlines[P].geld * 0.15) { if (!L.auktionBieten(st) && !k) break; } else if (!k) break; } }
+      else { let n = 0; while (L.auktionKi(st) && n++ < 200); }
+      L.auktionEnde(st);
+    }
+    while (letztesZiel < st.ziel) zielTag[letztesZiel++] = d;
+    if (d % 2 === 0) botZug(st, { merk });
+    if (d === 10 || d === 20 || d === 30 || d === 60 || d === 120 || d === 200 || d === tage) {
+      const p = st.airlines[P];
+      const rang = L.rangliste(st);
+      const lebend = rang.filter((x) => x.aid !== P);
+      verlauf[d] = {
+        wert: Math.round(L.firmenwert(st, P) / 1e5) / 10, flz: p.flotte.length, tagesgewinn: p.verlauf.length ? Math.round(p.verlauf[p.verlauf.length - 1].gewinn / 1000) : 0,
+        platz: L.platz(st), platzKont: L.platz(st, L.kontinentVonSpieler(st)),
+        top: Math.round(lebend[0].wert / 1e5) / 10, topFlz: lebend[0].flugzeuge, median: Math.round(lebend[Math.floor(lebend.length / 2)].wert / 1e5) / 10,
+        rivalen: lebend.length, fremd: Math.round(100 - L.anteil(st, P, P)),
+      };
+    }
+  }
+  return { zielTag, verlauf, ende: st.ende, st };
+}
+
+if (require.main === module) {
+  const tage = +process.argv[2] || 300, partien = +process.argv[3] || 4;
+  const stufen = (process.argv[4] || "leicht,mittel,schwer").split(",");
+  const kontinent = process.argv[5] || "europa";
+  const med = (a) => { const s = a.filter((x) => x != null).sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : "–"; };
+  for (const stufe of stufen) {
+    const t0 = Date.now();
+    const erg = [];
+    for (let i = 0; i < partien; i++) erg.push(partie(stufe, 100 + i * 7, tage, kontinent));
+    console.log(`\n== ${stufe} (${partien} Partien, ${tage} Tage, ${kontinent}, ${Math.round((Date.now() - t0) / 1000)} s)`);
+    console.log("Ziel erreicht an Tag (Median | einzeln):");
+    L.ZIELE.forEach((z, i) => console.log(`  ${i + 1} ${z.id.padEnd(11)} ${String(med(erg.map((e) => e.zielTag[i]))).padStart(4)} | ${erg.map((e) => e.zielTag[i] ?? "–").join(" ")}`));
+    for (const d of Object.keys(erg[0].verlauf)) {
+      const v = erg.map((e) => e.verlauf[d]).filter(Boolean);
+      if (!v.length) continue;
+      const m = (k) => med(v.map((x) => x[k]));
+      console.log(`  Tag ${String(d).padStart(3)}: Spieler ${m("wert")} Mio, ${m("flz")} Flz, ${m("tagesgewinn")} Tsd/Tag, Platz ${m("platz")} (Kontinent ${m("platzKont")}), fremde Anteile ${m("fremd")} % | Rivalen: größter ${m("top")} Mio mit ${m("topFlz")} Flz, mittlerer ${m("median")} Mio, noch ${m("rivalen")}`);
+    }
+    const enden = erg.filter((e) => e.ende).map((e) => `${e.ende.grund}@${e.ende.tag}`);
+    if (enden.length) console.log("  Vorzeitig zu Ende:", enden.join(", "));
+  }
+}
+module.exports = { partie, botZug };
