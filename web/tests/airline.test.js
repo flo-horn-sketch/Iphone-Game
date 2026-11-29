@@ -657,3 +657,36 @@ test("Umsteiger: Am eigenen Drehkreuz füllen Zubringer die Langstrecke, ohne Dr
   // Der Grund steht im Linien-Fenster.
   assert.ok(L.gruende(st, P, plan).some((g) => g.art === "umsteiger" && g.gut));
 });
+
+test("Flugzeug tauschen: Das alte wird angerechnet, Linie und Plätze bleiben", () => {
+  const st = neu();
+  const p = st.airlines[P];
+  p.geld = 1e9;
+  const r = L.linieAnlegen(st, P, { a: "frankfurt", b: "madrid", typ: "falke", pa: "vorfeld", pb: "gate", stufe: "abschoepfen" });
+  assert.ok(r.ok);
+  const f = L.flugzeugVon(p, r.fid);
+  // Zu weit oder zu groß geht nicht, derselbe Typ auch nicht.
+  assert.equal(L.tauschGrund(st, P, f.id, "falke"), "gleich");
+  assert.equal(L.tauschGrund(st, P, f.id, "libelle"), null);
+  const weit = L.linieAnlegen(st, P, { a: "frankfurt", b: "newyork", typ: "albatros", pa: "gate", pb: "gate", stufe: "normal" });
+  assert.equal(L.tauschGrund(st, P, weit.fid, "libelle"), "reichweite");
+  // Zu wenig Geld: Es zählt der Preis abzüglich des alten Flugzeugs.
+  const preis = L.tauschPreis(f, "a320");
+  assert.equal(preis, L.TYPEN.a320.preis - L.verkaufWert(f));
+  p.geld = preis - 1;
+  assert.equal(L.tauschGrund(st, P, f.id, "a320"), "geld");
+  assert.equal(L.flugzeugTauschen(st, P, f.id, "a320").ok, false);
+  // Mit genug Geld: Typ gewechselt, Geld abgezogen, Linie unverändert, Vorschau stimmt mit dem Ergebnis überein.
+  p.geld = preis + 1000;
+  const v = L.tauschVorschau(st, P, f.id, "a320");
+  assert.equal(v.grund, null);
+  const n = p.flotte.length;
+  assert.ok(L.flugzeugTauschen(st, P, f.id, "a320").ok);
+  assert.equal(p.geld, 1000);
+  assert.equal(p.flotte.length, n);
+  assert.equal(f.typ, "a320");
+  assert.deepEqual([f.linie.a, f.linie.b, f.linie.pa, f.linie.pb, f.linie.stufe], ["frankfurt", "madrid", "vorfeld", "gate", "abschoepfen"]);
+  assert.ok(Math.abs(L.rechnung(st).linien[f.id].gewinn - v.gewinn) < 1, "Vorschau " + v.gewinn + ", danach " + L.rechnung(st).linien[f.id].gewinn);
+  // Kleiner tauschen bringt Geld zurück.
+  assert.ok(L.tauschPreis(f, "libelle") < 0);
+});

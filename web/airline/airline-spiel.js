@@ -1155,6 +1155,7 @@
       andere.length ? el("div", { class: "chips" }, el("small", { class: "blass", text: "Auch hier: " }), andere.map((x) => el("button", { class: "chip", text: L.TYPEN[x.typ].kurz, onclick: () => zeigeLinie(x.id) }))) : null,
       el("div", { class: "knopfreihe" },
         el("button", { class: "nebenknopf", onclick: () => linieFenster({ a: l.a, b: l.b }) }, "+ Noch ein Flugzeug"),
+        el("button", { class: "nebenknopf", onclick: () => tauschFenster(fid) }, "🔀 Flugzeug tauschen"),
         sicherKnopf("Linie einstellen", () => { L.linieEinstellen(st, P, fid); nachAktion(); zeigeFlotte(); meldung("Linie eingestellt. Die Plätze sind frei, das Flugzeug wartet in der Flotte."); })),
       el("small", { class: "blass mini", text: "Einstellen gibt die Plätze sofort frei. Geld zurück gibt es dafür nicht." }));
   }
@@ -1177,6 +1178,33 @@
         zeile("Business", k.business, g.business, (x) => setze(x, k.first)),
         g.first ? zeile("First", k.first, g.first, (x) => setze(k.business, x)) : null) : null);
   }
+
+  // Das Flugzeug dieser Linie gegen ein größeres (oder kleineres) tauschen. Das alte wird angerechnet.
+  function tauschFenster(fid) {
+    const p = ich(), f = L.flugzeugVon(p, fid);
+    if (!f || !f.linie) return;
+    const l = f.linie, jetzt = (L.rechnung(st).linien[fid] || {}).gewinn || 0, alt = L.TYPEN[f.typ];
+    const zeilen = Object.keys(L.TYPEN).filter((t) => t !== f.typ).map((t) => ({ t, v: L.tauschVorschau(st, P, fid, t) }))
+      .filter((x) => x.v.grund !== "reichweite").sort((x, y) => L.TYPEN[x.t].sitze - L.TYPEN[y.t].sitze);
+    const zeile = ({ t, v }) => {
+      const T = L.TYPEN[t], geht = !v.grund, mehr = (v.gewinn || 0) - jetzt;
+      const sperre = v.grund === "gross" || v.grund === "welt";
+      return el("button", { class: "wahl" + (geht && mehr > 0 ? " gut" : ""), disabled: !geht, onclick: () => {
+        const r = L.flugzeugTauschen(st, P, fid, t);
+        if (r.ok) { ton("kauf"); fensterZu(); nachAktion(); zeigeLinie(fid); meldung(strecke2Text(l) + " fliegt jetzt mit der " + T.kurz + "."); }
+      } },
+        el("span", { class: "ic" }, flugzeugBild(t, "✈️")),
+        el("span", { class: "mitte" }, el("b", { text: T.name + " · " + T.sitze + " Sitze" }),
+          el("span", { text: sperre ? GRUND[v.grund] : (T.sitze > alt.sitze ? "größer" : "kleiner") + " · " + (v.preis >= 0 ? "kostet " + geld(v.preis) : "bringt " + geld(-v.preis)) + (v.grund === "geld" ? " · zu wenig Geld" : "") })),
+        sperre ? null : el("span", { class: "wert", style: { color: farbeGewinn(v.gewinn) }, text: geld(v.gewinn, true) },
+          el("small", { text: (mehr >= 0 ? "+" : "−") + geld(Math.abs(mehr)) + " am Tag" })));
+    };
+    fenster("tausch", "Flugzeug tauschen", strecke2Text(l) + " · jetzt " + alt.name + " mit " + geld(jetzt, true) + " am Tag", [
+      el("div", { class: "blass mini", text: "Dein " + alt.kurz + " wird für " + geld(L.verkaufWert(f)) + " angerechnet. Linie, Plätze und Preis bleiben. Rechts steht, was die Linie dann am Tag bringt." }),
+      el("div", { class: "tausch-liste" }, zeilen.map(zeile)),
+    ]);
+  }
+  const strecke2Text = (l) => name(l.a) + "–" + name(l.b);
 
   // Zwei gleiche Linien direkt nebeneinander (du und der stärkste Rivale).
   function vergleichFenster(fid) {
