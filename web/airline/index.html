@@ -93,6 +93,8 @@ button:disabled { opacity: .4; cursor: default; }
 .uhr .zeile { display: flex; justify-content: space-between; gap: 6px; font-weight: 600; }
 .uhr .balken { height: 4px; border-radius: 2px; background: rgba(255,255,255,.12); overflow: hidden; }
 .uhr .balken i { display: block; height: 100%; background: var(--gold); }
+.uhr.steht .balken i { background: var(--blass); opacity: .6; }
+.uhr.steht .zeile { opacity: .6; }
 .tempo { padding: 0 4px; gap: 2px; }
 .tempo button { width: 34px; height: 30px; border-radius: 8px; font-size: 13px; letter-spacing: -2px; }
 .tempo button.an { background: var(--gold); color: #1a1205; }
@@ -178,10 +180,27 @@ button:disabled { opacity: .4; cursor: default; }
 .tipp { position: absolute; z-index: 8; max-width: 250px; background: #FFF6DA; color: #1E1A0E; border-radius: 12px; padding: 8px 11px; font-size: 12.5px; font-weight: 600; line-height: 1.25;
   box-shadow: 0 6px 22px rgba(0,0,0,.5); animation: rein .3s ease-out; }
 .tipp::after { content: ""; position: absolute; width: 12px; height: 12px; background: #FFF6DA; transform: rotate(45deg); }
-.tipp.pfeil-oben::after { top: -5px; left: 22px; }
-.tipp.pfeil-rechts::after { right: -5px; top: 14px; }
-.tipp.pfeil-unten::after { bottom: -5px; left: 22px; }
-.tipp.pfeil-links::after { left: -5px; top: 14px; }
+.tipp:not([class*=pfeil-])::after { display: none; }
+.tipp.pfeil-oben::after { top: -5px; left: var(--pfeil, 22px); }
+.tipp.pfeil-rechts::after { right: -5px; top: var(--pfeil, 14px); }
+.tipp.pfeil-unten::after { bottom: -5px; left: var(--pfeil, 22px); }
+.tipp.pfeil-links::after { left: -5px; top: var(--pfeil, 14px); }
+.tipp.tour { max-width: 270px; }
+.tipp-nr { display: flex; justify-content: flex-start; margin-bottom: 4px; }
+.tipp-punkte { display: flex; gap: 3px; }
+.tipp-punkte i { width: 14px; height: 4px; border-radius: 2px; background: rgba(30,26,14,.18); }
+.tipp-punkte i.an { background: #B8860B; }
+.tipp-bilder { display: flex; align-items: center; justify-content: center; gap: 4px; margin: 6px 0 2px; }
+.tipp-bild { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 62px; }
+.tipp-ic { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: #1E1A0E; color: #FFF6DA; font-size: 17px; overflow: hidden; }
+.tipp-ic .ico { width: 24px; height: 24px; font-size: 17px; }
+.tipp-bild small { font-size: 10px; font-weight: 800; text-align: center; line-height: 1.05; }
+.tipp-pfeil { font-weight: 800; color: #8a7a50; font-size: 16px; margin-bottom: 14px; }
+.tipp-knoepfe { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+.tipp button.tipp-leise { background: transparent; color: #6b5f3f; text-decoration: underline; padding: 3px 2px; font-weight: 700; }
+.fokus-ring { position: absolute; z-index: 10; border: 2px solid #FFF6DA; border-radius: 12px; pointer-events: none; box-shadow: 0 0 0 2000px rgba(4,9,15,.42), 0 0 14px rgba(255,246,218,.7); animation: fokus 1.6s ease-in-out infinite; }
+.fokus-ring.hell { box-shadow: 0 0 14px rgba(255,246,218,.7); }
+@keyframes fokus { 50% { border-color: var(--gold); } }
 .tipp { pointer-events: none; }
 .tipp button { pointer-events: auto; margin-top: 5px; background: #1E1A0E; color: #FFF6DA; border-radius: 8px; padding: 3px 10px; font-weight: 800; font-size: 11px; }
 
