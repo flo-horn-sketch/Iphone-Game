@@ -714,7 +714,7 @@
     const alt = fensterEl && fensterEl.dataset.art === art ? (fensterEl.querySelector(".rumpf") || {}).scrollTop || 0 : 0;
     if (fensterEl) fensterEl.remove();
     if (tour && tour.fenster !== art) tourEnde();          // eine Tour gehört zu ihrem Fenster (oder zur Karte)
-    else if (!tour && tippEl) tippWeg();
+    else if (!tour && tippEl && ui.fenster !== art) tippWeg();   // dasselbe Fenster neu gezeichnet: der Hinweis bleibt
     ui.fenster = art; ui.modal = true;
     fensterEl = el("div", { class: "fenster" + (opt.klasse ? " " + opt.klasse : "") },
       el("div", { class: "kopf" }, opt.zurueck ? el("button", { class: "zu", text: "◀", onclick: opt.zurueck, "aria-label": "Zurück" }) : null,
