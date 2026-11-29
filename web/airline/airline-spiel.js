@@ -1553,7 +1553,10 @@
     const dt = letzterRahmen == null ? 0 : Math.min(0.25, (jetzt - letzterRahmen) / 1000);
     letzterRahmen = jetzt;
     auktionTakt(jetzt);
-    if (ui.tempo > 0 && dt > 0 && !ui.modal && !st.auktion) {
+    // Ist irgendetwas über der Karte offen (Fenster, Tafel, Menü, Tipp, Linienwahl), steht die Uhr (Florian, 2026-11-29).
+    const steht = uhrSteht();
+    if (hud.uhr) hud.uhr.classList.toggle("steht", steht && ui.tempo > 0);
+    if (ui.tempo > 0 && dt > 0 && !steht && !st.auktion) {
       const ab = L.vorruecken(st, dt * ui.tempo / SEK_PRO_TAG);
       if (ab.length) tagEnde(ab);
       if (st.ende) { endeSeite(); return; }
@@ -1564,6 +1567,9 @@
     if (jetzt - letztesSpeichern > 5000) { speichern(); letztesSpeichern = jetzt; }
   }
 
+  function uhrSteht() {
+    return !!(ui.modal || ui.tafel || ui.zielWahl || tippEl || feld.querySelector(".menue, .tonfenster"));
+  }
   function tagEnde(ab) {
     heatCache = null;
     karteZeichnen();
@@ -1911,9 +1917,8 @@
     schritte = schritte.filter((s) => !s.wenn || s.wenn());
     if (!schritte.length) return false;
     einf.gesehen[id] = true; schreiben(EINFUEHRUNG, einf);
-    // Auf der Karte hält die Tour die Uhr an. In einem Fenster steht sie ohnehin.
-    tour = { id, schritte, i: 0, tempo: ui.tempo, pausiert: !ui.modal && ui.tempo > 0 };
-    if (tour.pausiert) tempo(0);
+    // Die Uhr steht von selbst, solange ein Tipp offen ist (uhrSteht).
+    tour = { id, schritte, i: 0 };
     tourZeigen();
     return true;
   }
@@ -1934,7 +1939,6 @@
   function tourEnde() {
     const t = tour;
     tour = null; tippWeg();
-    if (t && t.pausiert && !ui.tempo) tempo(t.tempo);
     if (t && t.danach) t.danach();
   }
   function tourAus() { einf.aus = true; schreiben(EINFUEHRUNG, einf); tourEnde(); }
