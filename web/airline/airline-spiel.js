@@ -1943,7 +1943,7 @@
   // Ein einzelner Hinweis, wenn eine Funktion zum ersten Mal wichtig wird. Läuft gerade etwas anderes, kommt er später.
   function hinweis(id, text, ziel, opt) {
     opt = opt || {};
-    if (einf.aus || einf.gesehen[id] || tour || tippEl) return false;
+    if (einf.aus || einf.gesehen[id] || tour || tippEl || !st || !ich().flotte.some((f) => f.linie)) return false;   // erst nach der ersten Linie
     if (ui.modal && !opt.imFenster) return false;
     if (ziel && !zielVon(ziel) && !opt.ohneZiel) return false;
     einf.gesehen[id] = true; schreiben(EINFUEHRUNG, einf);
