@@ -306,20 +306,54 @@
     tippAusrichten();
   }
   // Die Karte zeigt genau einmal die ganze Welt. Über den Pazifik geht es am Rand hinaus und auf der anderen Seite weiter.
-  function strecke(a, b) {
-    const [x1, y1] = stadtXY[a];
-    let [x2, y2] = stadtXY[b];
-    if (x2 - x1 > K.B / 2) x2 -= K.B; else if (x1 - x2 > K.B / 2) x2 += K.B;
-    return [x1, y1, x2, y2];
+  // Linien sind Bögen: der kürzeste Weg über die Erdkugel (Großkreis), so wie das Spiel auch die Entfernung rechnet.
+  // Auf der flachen Karte biegen sie sich zum Pol hin, kurze Strecken bleiben fast gerade.
+  const GRAD = Math.PI / 180;
+  const kugel = (id) => { const c = L.STADT[id], la = c.lat * GRAD, lo = c.lon * GRAD; return [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)]; };
+  const bogenCache = new Map();
+  // Punkte von a nach b auf der Karte. x läuft ohne Sprung weiter (auch über den Kartenrand hinaus).
+  function bogen(a, b) {
+    const key = a + "|" + b;
+    let pts = bogenCache.get(key);
+    if (pts) return pts;
+    const A = kugel(a), B = kugel(b);
+    const w = Math.acos(Math.max(-1, Math.min(1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2])));
+    const n = Math.max(1, Math.min(64, Math.ceil(w / (1.5 * GRAD))));
+    pts = [];
+    let vorher = null;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, sw = Math.sin(w) || 1;
+      const ka = w ? Math.sin((1 - t) * w) / sw : 1 - t, kb = w ? Math.sin(t * w) / sw : t;
+      const x = ka * A[0] + kb * B[0], y = ka * A[1] + kb * B[1], z = ka * A[2] + kb * B[2];
+      const lat = Math.min(84, Math.atan2(z, Math.hypot(x, y)) / GRAD);
+      let lon = Math.atan2(y, x) / GRAD;
+      if (lon < -170) lon += 360;
+      let [px, py] = K.projektion(lon, lat);
+      if (vorher) { while (px - vorher[0] > K.B / 2) px -= K.B; while (vorher[0] - px > K.B / 2) px += K.B; }
+      pts.push([px, py]);
+      vorher = [px, py];
+    }
+    bogenCache.set(key, pts);
+    return pts;
   }
   const umlauf = (x) => ((x % K.B) + K.B) % K.B;
+  // Punkt und Flugrichtung (Grad) bei einem Anteil 0..1 des Weges von a nach b.
+  function aufBogen(a, b, anteil) {
+    const pts = bogen(a, b), n = pts.length - 1;
+    const f = Math.max(0, Math.min(1, anteil)) * n, i = Math.min(n - 1, Math.floor(f)), t = f - i;
+    const [x1, y1] = pts[i], [x2, y2] = pts[i + 1];
+    return [umlauf(x1 + (x2 - x1) * t), y1 + (y2 - y1) * t, Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI];
+  }
   // Eine Linie, bei Bedarf zweimal (einmal an jedem Kartenrand).
   function linieSv(gruppe, a, b, props) {
-    const [x1, y1, x2, y2] = strecke(a, b);
-    const versatz = x2 < 0 ? [0, K.B] : x2 > K.B ? [0, -K.B] : [0];
-    for (const v of versatz) gruppe.append(sv("line", { ...props, x1: x1 + v, y1, x2: x2 + v, y2 }));
+    const pts = bogen(a, b);
+    const xs = pts.map((q) => q[0]);
+    const versatz = [0];
+    if (Math.min(...xs) < 0) versatz.push(K.B);
+    if (Math.max(...xs) > K.B) versatz.push(-K.B);
+    for (const v of versatz) gruppe.append(sv("path", { ...props, fill: "none", d: "M" + pts.map((q) => (q[0] + v).toFixed(1) + " " + q[1].toFixed(1)).join("L") }));
   }
-  function mitteVon(a, b) { const [x1, y1, x2, y2] = strecke(a, b); return [umlauf((x1 + x2) / 2), (y1 + y2) / 2]; }
+  function mitteVon(a, b) { const [x, y] = aufBogen(a, b, 0.5); return [x, y]; }
   const bildschirm = (id) => { const [x, y] = stadtXY[id]; return [x * ui.kamera.z + ui.kamera.x, y * ui.kamera.z + ui.kamera.y]; };
 
   // Wischen verschiebt, zwei Finger zoomen, kurzes Tippen wählt aus.
@@ -548,9 +582,7 @@
         if (!f.linie || (!eigen && f.linie.a !== fokus && f.linie.b !== fokus)) continue;
         const pos = L.position(st, aid, f);
         if (!pos) continue;
-        const [x1, y1, x2, y2] = strecke(pos.a, pos.b);
-        const x = umlauf(x1 + (x2 - x1) * pos.anteil), y = y1 + (y2 - y1) * pos.anteil;
-        let winkel = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
+        let [x, y, winkel] = aufBogen(pos.a, pos.b, pos.anteil);
         if (!pos.hin) winkel += 180;
         let e = karte.fliegerEls.get(f.id);
         if (!e) {
