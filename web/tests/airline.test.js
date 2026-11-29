@@ -603,3 +603,24 @@ test("Gründe: höchstens drei, passend zur Farbe, kurze Strecke nennt den Zug",
   assert.ok(gut[0].gut, "lohnende Linie: zuerst ein guter Grund");
   for (const g of [...kurz, ...gut]) assert.ok(g.text.length <= 15 && g.warum.length > 20, g.text);
 });
+
+test("Gate oder Vorfeld: Das Gate bringt kaum mehr Gäste, große Flugzeuge stehen am Vorfeld länger", () => {
+  const st = neu();
+  const p = st.airlines[P];
+  p.geld = 1e9;
+  const v = (a, b, typ, platz) => L.vorschau(st, P, { a, b, typ, pa: platz, pb: platz, stufe: "normal" });
+  // Propeller: am Vorfeld keine Zeit verloren, gleich viele Flüge, fast gleich viele Gäste.
+  const o = L.angebote(st, "europa")[0].plan;
+  const kv = v(o.a, o.b, "libelle", "vorfeld"), kg = v(o.a, o.b, "libelle", "gate");
+  assert.equal(L.vorfeldZeit("libelle"), 0);
+  assert.equal(kv.fluege, kg.fluege);
+  assert.ok(kg.gaeste <= kv.gaeste * 1.05, "ATR: " + kv.gaeste + " -> " + kg.gaeste);
+  assert.ok(kv.gewinn > kg.gewinn);
+  // Mittelstrecke: am Vorfeld weniger Flüge (Bus), am Gate nie mehr als etwa ein Sechstel mehr Gäste.
+  const mv = v("frankfurt", "madrid", "a320", "vorfeld"), mg = v("frankfurt", "madrid", "a320", "gate");
+  assert.ok(mg.fluege > mv.fluege && mg.fluege < mv.fluege * 1.16);
+  assert.ok(mg.gaeste < mv.gaeste * 1.16, "A320: " + mv.gaeste + " -> " + mg.gaeste);
+  // Je größer das Flugzeug, desto länger dauert der Bus.
+  assert.ok(L.vorfeldZeit("falke") < L.vorfeldZeit("a320") && L.vorfeldZeit("a320") < L.vorfeldZeit("albatros") && L.vorfeldZeit("albatros") < L.vorfeldZeit("a380"));
+  assert.ok(L.bodenzeit(p, "a320", 2) > L.bodenzeit(p, "a320", 0));
+});

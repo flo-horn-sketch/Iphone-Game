@@ -22,9 +22,11 @@
     zoegern: 0.6, preisGefuehl: 1,                           // je kleiner, desto mehr Gäste steigen bei wenig Angebot trotzdem ein
     plaetze: { 1: { gate: 2, vorfeld: 4 }, 2: { gate: 4, vorfeld: 6 }, 3: { gate: 6, vorfeld: 8 } },
     ausbau: { gate: 1, vorfeld: 2 }, ausbauMax: 2, ausbauTage: 7,
-    miete: { gate: { 1: 5000, 2: 9000, 3: 18000 }, vorfeld: { 1: 500, 2: 1500, 3: 3500 } },   // pro Tag
-    gateEco: 0.01, gateVorne: 0.12,  // am Gate zahlt jeder Gast etwas mehr, in Business und First deutlich mehr (je Ende)
-    gateAnziehung: 1.08,             // auf geteilten Linien gewinnt das Gate gegen das Vorfeld (je Ende)
+    miete: { gate: { 1: 5500, 2: 9000, 3: 18000 }, vorfeld: { 1: 500, 2: 1500, 3: 3500 } },   // pro Tag
+    vorfeldZeit: { propeller: 0, regional: 10 / 60, mittel: 20 / 60, lang: 30 / 60, riese: 45 / 60 },   // je Halt am Vorfeld, in Stunden
+    gateEco: 0.035, gateVorne: 0.12,  // am Gate zahlt jeder Gast etwas mehr, in Business und First deutlich mehr (je Ende)
+    gateAnziehung: 1.03,             // bei gleichem Preis nehmen Gäste etwas lieber das Gate (je Ende). Bewusst klein: Ein Gate
+                                     // bringt nicht viel mehr Gäste (Florian, 2026-11-29).
     gateRuf: 15,                     // wer viel am Gate steht, hat einen besseren Ruf
     gebuehr: { 1: 1200, 2: 3600, 3: 8000 },  // pro Landung, mal Flugzeuggröße
     qualitaet: 0.05, mitteBonus: 0.45,
@@ -626,15 +628,21 @@
   }
   // Wie oft pendelt ein Flugzeug am Tag? Kurzstrecke oft, Langstrecke selten (Florian, 2026-11-29).
   // Am Boden: kleine Flugzeuge 30 Minuten, Mittelstrecke 45, Großraum 60, A380 90. "Gründlich" einsteigen kostet 15 Minuten mehr.
-  const bodenzeit = (a, typ) => TYPEN[typ].boden + profil(a).wende;
-  function takt(a, typ, km) {
+  // Am Vorfeld geht es bei großen Flugzeugen langsamer: Die Gäste kommen mit dem Bus und steigen über Treppen ein.
+  // Propellerflugzeuge merken davon nichts, Regionaljets brauchen je Halt 10 Minuten länger, Mittelstrecke 20,
+  // Großraum 30, der A380 45 (Florian, 2026-11-29: Das Gate soll sich lohnen, aber nicht durch viel mehr Gäste).
+  const vorfeldZeit = (typ) => (TYPEN[typ].stufe >= 4 ? REGELN.vorfeldZeit.riese : REGELN.vorfeldZeit[TYPEN[typ].gruppe] || 0);
+  const bodenzeit = (a, typ, vorfeld) => TYPEN[typ].boden + profil(a).wende + vorfeldZeit(typ) * (vorfeld || 0) / 2;
+  const vorfeldEnden = (l) => (l ? (l.pa === "vorfeld") + (l.pb === "vorfeld") : 0);
+  function takt(a, typ, km, vorfeld) {
     const t = TYPEN[typ];
     const flug = km / t.kmh + REGELN.rollen;
-    const umlauf = 2 * (flug + bodenzeit(a, typ));
+    const boden = bodenzeit(a, typ, vorfeld);
+    const umlauf = 2 * (flug + boden);
     // Zwischen 2.500 und 4.000 km steigt die Zeit in der Luft gleichmäßig von 17 auf 20 Stunden (kein Sprung mehr bei 3.000 km).
     const stunden = REGELN.stunden + (REGELN.stundenLang - REGELN.stunden) * Math.max(0, Math.min(1, (km - 2500) / 1500));
     const rt = Math.min(REGELN.maxUmlaeufe, stunden / umlauf);
-    return { flug, umlauf, rt, fluege: 2 * rt };
+    return { flug, umlauf, rt, fluege: 2 * rt, boden };
   }
   const kannFliegen = (typ, km) => TYPEN[typ].reichweite >= km;
   // Große Flugzeuge brauchen große Flughäfen: Großraum (787, A350, 777) nur Großflughafen oder Weltdrehkreuz, der A380 nur
@@ -672,7 +680,7 @@
   function angebotVon(st, aid, f) {
     const a = st.airlines[aid], l = f.linie;
     const km = entfernung(l.a, l.b);
-    const t = TYPEN[f.typ], sv = profil(a), tk = takt(a, f.typ, km);
+    const t = TYPEN[f.typ], sv = profil(a), tk = takt(a, f.typ, km, vorfeldEnden(l));
     const s = sitzeVon(a, f);
     const e = {
       fid: f.id, aid, a: l.a, b: l.b, km, typ: f.typ, takt: tk, fluege: tk.fluege, sitze: s,
@@ -1434,7 +1442,7 @@
   // Schnelle Schätzung ohne ganze Tagesrechnung: ein erster Blick, welche Strecken sich lohnen könnten.
   function schnell(st, aid, a, b, typ, pa, pb) {
     const air = st.airlines[aid], sv = profil(air), t = TYPEN[typ];
-    const km = entfernung(a, b), tk = takt(air, typ, km);
+    const km = entfernung(a, b), tk = takt(air, typ, km, (pa === "vorfeld") + (pb === "vorfeld"));
     const n = grundNachfrage(st, a, b, tagVon(st));
     const D = n.urlaub * sv.gast.urlaub + n.geschaeft * sv.gast.geschaeft;
     const rg = rechnung(st);
@@ -2094,7 +2102,7 @@
         const e = f.linie && rg.linien[f.id];
         if (!e) continue;
         const tk = e.takt, h = hash(f.id), u0 = von * tk.rt + h, u1 = bis * tk.rt + h;
-        const p1 = tk.flug / tk.umlauf, p2 = (2 * tk.flug + bodenzeit(a, f.typ)) / tk.umlauf;
+        const p1 = tk.flug / tk.umlauf, p2 = (2 * tk.flug + tk.boden) / tk.umlauf;
         const n1 = Math.floor(u1 - p1) - Math.floor(u0 - p1), n2 = Math.floor(u1 - p2) - Math.floor(u0 - p2);
         if (n1 + n2 <= 0) continue;
         // Je Flug: Einnahmen minus Sprit, Crew, Gebühren, Technik und Service. Das ist der echte Gewinn des Flugs.
@@ -2130,9 +2138,9 @@
     if (!f.linie) return null;
     const a = st.airlines[aid];
     const km = entfernung(f.linie.a, f.linie.b);
-    const tk = takt(a, f.typ, km);
+    const tk = takt(a, f.typ, km, vorfeldEnden(f.linie));
     const phase = ((st.zeit * tk.rt + hash(f.id)) % 1) * tk.umlauf;
-    const w = bodenzeit(a, f.typ);
+    const w = tk.boden;
     if (phase < tk.flug) return { a: f.linie.a, b: f.linie.b, anteil: phase / tk.flug, hin: true, amBoden: false };
     if (phase < tk.flug + w) return { a: f.linie.a, b: f.linie.b, anteil: 1, hin: true, amBoden: true };
     if (phase < 2 * tk.flug + w) return { a: f.linie.a, b: f.linie.b, anteil: 1 - (phase - tk.flug - w) / tk.flug, hin: false, amBoden: false };
@@ -2158,7 +2166,7 @@
     neuesSpiel, laden, istAlterStand, klonen, entfernung, tagVon, saison, ticket, grundNachfrage, reisende, staedte, profil,
     flughafen, plaetzeGesamt, belegung, frei, platzListe, istVoll, miete,
     zielBewertung, gruende,
-    kabineGrenzen, kabineStandard, sitzeVon, takt, kannFliegen, kannStrecke, streckenFarbe, streckenTage, landeGrund, mindestKlasse, bodenzeit, linienAm, flugzeugPreis, verkaufWert, flugzeugVon, freieFlugzeuge,
+    kabineGrenzen, kabineStandard, sitzeVon, takt, kannFliegen, kannStrecke, streckenFarbe, streckenTage, landeGrund, mindestKlasse, bodenzeit, vorfeldZeit, linienAm, flugzeugPreis, verkaufWert, flugzeugVon, freieFlugzeuge,
     rechnung, berechnen, fixkosten, pruefen, vorschau, rat, linieAnlegen, platzWechseln, preisStufe, linieEinstellen, flugzeugVerkaufen, kabineSetzen, grundsatzSetzen, umbenennen,
     einstellen, drehkreuzPreis, drehkreuzMoeglich, drehkreuzKaufen, drehkreuzeVon,
     firmenwert, kurs, anteil, kaufPreis, verkaufErloes, aktienKaufbar, aktienKaufen, aktienVerkaufen, kursTrend, aktie,
