@@ -27,9 +27,12 @@ function botZug(st, opt) {
   const eigene = [...new Set(p.flotte.filter((f) => f.linie).flatMap((f) => [f.linie.a, f.linie.b]))];
   const kont = L.kontinentVonSpieler(st);
   // Ziel 3: aufs Drehkreuz sparen, sobald es in Reichweite ist.
-  let sparen = 0;
+  let sparen = 0, hubZiel = null;
   if (st.ziel === 2) {
-    const kand = eigene.filter((s) => L.STADT[s].k >= 2 && !L.flughafen(st, s).drehkreuz).sort((x, y) => L.drehkreuzPreis(st, P, x) - L.drehkreuzPreis(st, P, y));
+    // Ein Drehkreuz gibt es erst mit drei eigenen Linien am Flughafen: Der Bot sammelt seine Linien an einem großen Flughafen.
+    const gross = eigene.filter((s) => L.STADT[s].k >= 2 && !L.flughafen(st, s).drehkreuz).sort((x, y) => L.linienAm(st, P, y) - L.linienAm(st, P, x) || L.drehkreuzPreis(st, P, x) - L.drehkreuzPreis(st, P, y));
+    hubZiel = gross[0] || null;
+    const kand = gross.filter((s) => L.linienAm(st, P, s) >= L.REGELN.drehkreuzLinien);
     if (kand.length) {
       const preis = L.drehkreuzPreis(st, P, kand[0]);
       if (p.geld >= preis) { L.drehkreuzKaufen(st, P, kand[0]); }
@@ -68,7 +71,8 @@ function botZug(st, opt) {
     for (let i = 0; i < 16; i++) {
       // Meist von den eigenen Flughäfen aus, manchmal ganz woanders (vor allem, wenn dort alles voll ist).
       const heim = L.ALLE.filter((c) => c.r === kont);
-      const von = Math.random() < 0.3 ? heim[Math.floor(Math.random() * heim.length)].id : eigene[Math.floor(Math.random() * eigene.length)];
+      const von = hubZiel && L.linienAm(st, P, hubZiel) < L.REGELN.drehkreuzLinien && Math.random() < 0.7 ? hubZiel
+        : Math.random() < 0.3 ? heim[Math.floor(Math.random() * heim.length)].id : eigene[Math.floor(Math.random() * eigene.length)];
       let pool = Math.random() < (st.ziel >= 5 ? 0.4 : 0.85) ? L.ALLE.filter((c) => c.r === kont) : L.ALLE;
       if (st.ziel === 1 && Math.random() < 0.6) pool = pool.filter((c) => c.k >= 2);       // Ziel 2: ein großer Flughafen
       const nach = pool[Math.floor(Math.random() * pool.length)].id;
@@ -81,7 +85,7 @@ function botZug(st, opt) {
       // Auch ansehen, was noch zu teuer ist: Vielleicht lohnt es sich, darauf zu sparen.
       const typen = typFest ? [typFest] : Object.keys(L.TYPEN).filter((t) => L.TYPEN[t].preis <= Math.max(p.geld, 0) * 2.5 + 1500000);
       for (const typ of typen) {
-        if (!L.kannFliegen(typ, km)) continue;
+        if (!L.kannStrecke(typ, von, nach)) continue;
         const w = L.schnell(st, P, von, nach, typ, pa, pb) - (fid ? 0 : buero);
         kandidaten.push({ von, nach, typ, w, rang: fid ? w : w / L.TYPEN[typ].preis });
       }
@@ -95,7 +99,9 @@ function botZug(st, opt) {
       const netto = r.v.gewinn - (fid ? 0 : buero);
       const rendite = fid ? netto : netto / L.TYPEN[k.typ].preis;
       // Für Ziel 2 (großer Flughafen, 500 Tsd Belohnung) reicht eine Linie, die nichts kostet.
-      const fuersZiel = st.ziel === 1 && netto > 0 && (L.STADT[k.von].k >= 2 || L.STADT[k.nach].k >= 2);
+      const fuersZiel = (st.ziel === 1 && netto > 0 && (L.STADT[k.von].k >= 2 || L.STADT[k.nach].k >= 2))
+        // Fürs Drehkreuz fehlen noch Linien am großen Flughafen: Dann reicht eine, die nichts kostet.
+        || (st.ziel === 2 && hubZiel && netto > 0 && (k.von === hubZiel || k.nach === hubZiel) && L.linienAm(st, P, hubZiel) < L.REGELN.drehkreuzLinien);
       if (fuersZiel && L.TYPEN[k.typ].preis <= p.geld - 50000) return { ...r, rendite: 1, typ: k.typ };
       if (netto > 2000 && (fid || rendite > 1 / 110) && (!best || rendite > best.rendite)) best = { ...r, rendite, typ: k.typ };
     }

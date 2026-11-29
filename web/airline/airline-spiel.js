@@ -214,7 +214,8 @@
   const KLASSE = { 3: "Weltdrehkreuz", 2: "Großer Flughafen", 1: "Kleiner Flughafen" };
   const ART = { gate: "Gate", vorfeld: "Vorfeld" };
   const ART_ICON = { gate: "🚪", vorfeld: "🅿️" };
-  const GRUND = { reichweite: "Zu weit für dieses Flugzeug", geld: "Zu wenig Geld", voll: "Kein Platz frei", gleich: "Start und Ziel sind gleich" };
+  const GRUND = { reichweite: "Zu weit für dieses Flugzeug", geld: "Zu wenig Geld", voll: "Kein Platz frei", gleich: "Start und Ziel sind gleich", gross: "Zu groß für einen kleinen Flughafen", welt: "Der A380 braucht zwei Weltdrehkreuze" };
+  const LANDE_KURZ = { gross: "nur große Flughäfen", welt: "nur Weltdrehkreuze" };
   const STUFE_FARBE = { leicht: "#4ADE80", mittel: "#F2C14E", schwer: "#F87171" };
   const STUFE_TEXT = { leicht: "leicht", mittel: "mittel", schwer: "schwer" };
   const airlineVon = (aid) => st.airlines[aid];
@@ -416,8 +417,8 @@
       if (c.id === z.von) continue;
       const km = L.entfernung(z.von, c.id);
       const pb = platz(c.id);
-      let typ = fest ? fest.typ : typen.find((t) => L.kannFliegen(t, km));
-      if (!pa || !pb || !typ || !L.kannFliegen(typ, km) || km < 150) { werte[c.id] = "grau"; continue; }
+      let typ = fest ? fest.typ : typen.find((t) => L.kannStrecke(t, z.von, c.id));
+      if (!pa || !pb || !typ || !L.kannStrecke(typ, z.von, c.id) || km < 150) { werte[c.id] = "grau"; continue; }
       const g = L.schnell(st, P, z.von, c.id, typ, pa, pb);
       werte[c.id] = g > 6000 ? "gruen" : g > 0 ? "gelb" : "rot";
     }
@@ -645,7 +646,7 @@
     if (!z) return zeigeRang();
     if (z.id === "linie") return ich().flotte.length ? zeigeFlotte() : zielWahlStarten(null, null);
     if (z.id === "gross") return zielWahlStarten(null, null);
-    if (z.id === "drehkreuz") { tippZeigen("Tippe auf einen großen Flughafen, an dem du fliegst. Dort kannst du ihn zu deinem Drehkreuz machen.", hud.ziel, "oben", "OK"); return; }
+    if (z.id === "drehkreuz") { tippZeigen("Ein Drehkreuz gibt es an einem großen Flughafen, an dem du drei Linien hast. Tippe dort auf den Flughafen.", hud.ziel, "oben", "OK"); return; }
     if (z.id === "uebernahme") return zeigeBoerse();
     zeigeRang();
   }
@@ -849,6 +850,7 @@
     if (c.k < 2) dkTeil = el("span", { class: "blass", text: "Drehkreuze gibt es nur an großen Flughäfen." });
     else if (fh.drehkreuz === P) dkTeil = el("span", { class: "plus", text: "🛰️ Dein Drehkreuz: mehr Umsteiger, feste Plätze, weniger Miete." });
     else if (fh.drehkreuz) dkTeil = el("span", {}, "Drehkreuz von ", chipAirline(fh.drehkreuz));
+    else if (dk === "linien") dkTeil = el("span", { class: "blass", text: "🛰️ Drehkreuz ab " + L.REGELN.drehkreuzLinien + " eigenen Linien hier. Du hast " + L.linienAm(st, P, id) + "." });
     else dkTeil = el("button", { class: "nebenknopf", onclick: () => drehkreuzFenster(id) }, "🛰️ Drehkreuz kaufen · " + geld(L.drehkreuzPreis(st, P, id)));
     tafel("flughafen", c.name, KLASSE[c.k] + " · " + L.KONTINENTE[c.r] + (dk === "deins" ? " · dein Drehkreuz" : ""),
       el("div", { class: "fh-oben" }, ansicht.svg),
@@ -921,7 +923,7 @@
     if (h && h[id] === "grau") {
       const km = L.entfernung(z.von, id);
       const f = z.fid && L.flugzeugVon(ich(), z.fid);
-      meldung(!L.frei(st, id, "gate", P) && !L.frei(st, id, "vorfeld", P) ? name(id) + " ist voll." : f && !L.kannFliegen(f.typ, km) ? "Zu weit für die " + L.TYPEN[f.typ].kurz + "." : "Zu weit für jedes Flugzeug.");
+      meldung(!L.frei(st, id, "gate", P) && !L.frei(st, id, "vorfeld", P) ? name(id) + " ist voll." : f && !L.kannFliegen(f.typ, km) ? "Zu weit für die " + L.TYPEN[f.typ].kurz + "." : f && L.landeGrund(f.typ, id) ? name(id) + " ist zu klein für die " + L.TYPEN[f.typ].kurz + "." : "Zu weit für jedes Flugzeug.");
       return;
     }
     const von = z.von, fid = z.fid, pa = z.pa;
@@ -940,7 +942,7 @@
       plan = r ? { ...r.plan } : null;
       if (!plan) {
         const km = L.entfernung(start.a, start.b);
-        const typ = fest ? fest.typ : Object.keys(L.TYPEN).find((t) => L.kannFliegen(t, km)) || "libelle";
+        const typ = fest ? fest.typ : Object.keys(L.TYPEN).find((t) => L.kannStrecke(t, start.a, start.b)) || "libelle";
         const platz = (s) => (L.frei(st, s, "vorfeld", P) ? "vorfeld" : "gate");
         plan = { a: start.a, b: start.b, typ, fid: start.fid || null, pa: platz(start.a), pb: platz(start.b), stufe: "normal" };
       }
@@ -966,6 +968,11 @@
     const fzKarte = (typ, fid) => {
       const t = L.TYPEN[typ], an = plan.typ === typ && (plan.fid || null) === (fid || null);
       const zuTeuer = !fid && p.geld < t.preis;
+      // Große Flugzeuge passen nicht an kleine Flughäfen: ausgegraut, mit kurzem Grund (Florian, 2026-11-29).
+      const lg = L.landeGrund(typ, plan.a) || L.landeGrund(typ, plan.b);
+      if (lg) return el("button", { class: "fz-wahl gesperrt", onclick: () => meldung(t.kurz + ": " + GRUND[lg] + ".") },
+        el("span", { class: "fz-wahl-bild" }, flugzeugBild(typ, "✈️")),
+        el("b", { text: t.kurz }), el("small", { text: t.sitze + " Sitze" }), el("small", { class: "minus", text: LANDE_KURZ[lg] }));
       return el("button", { class: "fz-wahl" + (an ? " an" : "") + (zuTeuer ? " teuer" : ""), onclick: () => { plan.typ = typ; plan.fid = fid || null; neu(); } },
         el("span", { class: "fz-wahl-bild" }, flugzeugBild(typ, "✈️")),
         el("b", { text: t.kurz }), el("small", { text: t.sitze + " Sitze" }),
