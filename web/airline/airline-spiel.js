@@ -178,7 +178,6 @@
   // ---------- Grundlagen ----------
   let einf = lesen(EINFUEHRUNG, { gesehen: {} });
   einf.gesehen = einf.gesehen || {};
-  function gesehen(id) { if (einf.gesehen[id]) return true; einf.gesehen[id] = true; schreiben(EINFUEHRUNG, einf); return false; }
   let speicherWarnung = false;
   function speichern() {
     if (!st || st.ende) return;
@@ -303,6 +302,7 @@
     if (karte.svg.style.transform) karte.svg.style.transform = "";
     karte.g.setAttribute("transform", `translate(${c.x.toFixed(1)} ${c.y.toFixed(1)}) scale(${c.z.toFixed(4)})`);
     karteZeichnen();
+    tippAusrichten();
   }
   // Die Karte zeigt genau einmal die ganze Welt. Über den Pazifik geht es am Rand hinaus und auf der anderen Seite weiter.
   function strecke(a, b) {
@@ -696,6 +696,7 @@
   }
   function tafelZu() {
     if (tafelEl) tafelEl.remove();
+    if (tour && tour.tafel) tourEnde();
     tafelEl = null; ui.tafel = null; ui.stadt = null; ui.fid = null;
     feld.classList.remove("tafel-an");
     karteZeichnen();
@@ -713,6 +714,8 @@
     opt = opt || {};
     const alt = fensterEl && fensterEl.dataset.art === art ? (fensterEl.querySelector(".rumpf") || {}).scrollTop || 0 : 0;
     if (fensterEl) fensterEl.remove();
+    if (tour && tour.fenster !== art) tourEnde();          // eine Tour gehört zu ihrem Fenster (oder zur Karte)
+    else if (!tour && tippEl && ui.fenster !== art) tippWeg();   // dasselbe Fenster neu gezeichnet: der Hinweis bleibt
     ui.fenster = art; ui.modal = true;
     fensterEl = el("div", { class: "fenster" + (opt.klasse ? " " + opt.klasse : "") },
       el("div", { class: "kopf" }, opt.zurueck ? el("button", { class: "zu", text: "◀", onclick: opt.zurueck, "aria-label": "Zurück" }) : null,
@@ -727,6 +730,8 @@
   }
   function fensterZu() {
     if (fensterEl) fensterEl.remove();
+    if (tour && tour.fenster) tourEnde();
+    else if (tippEl && !tour) tippWeg();
     fensterEl = null; ui.fenster = null; ui.modal = false; ui.plan = null;
     if (st) { karteZeichnen(); hudAktualisieren(); }
   }
@@ -870,6 +875,12 @@
         el("span", { class: "mitte" }, el("b", { text: strecke2(f.linie.a, f.linie.b) }), el("span", { text: L.TYPEN[f.typ].kurz + " · " + ART[f.linie.a === id ? f.linie.pa : f.linie.pb] + " hier" })),
         el("span", { class: "wert", style: { color: farbeGewinn(e ? e.gewinn : 0) }, text: geld(e ? e.gewinn : 0, true) })); }),
       el("button", { class: "hauptknopf", disabled: !freiG && !freiV, onclick: () => zielWahlStarten(id, null) }, freiG || freiV ? "+ Neue Linie ab " + c.name : "Voll: keine neue Linie möglich"));
+    tourEreignis("flughafen");
+    if (!tourFlughafen() && c.k >= 2 && meine.length && !fh.drehkreuz) {
+      const n = L.linienAm ? L.linienAm(st, P, id) : meine.length;
+      hinweis("dk-fh", dk === "linien" ? "Hier kannst du später ein Drehkreuz kaufen. Dafür brauchst du " + linienZahl() + " eigene Linien ab " + c.name + ", du hast " + n + "."
+        : "Hier kannst du " + c.name + " zu deinem Drehkreuz machen: mehr Umsteiger, feste Plätze, weniger Miete. Jedes weitere kostet doppelt so viel.", inTafel(".fh-dk"), { seite: "links" });
+    }
   }
 
   function drehkreuzFenster(id) {
@@ -894,6 +905,7 @@
   // ---------- Neue Linie: Start und Ziel auf der Karte ----------
   let wahlEl = null;
   function zielWahlStarten(von, fid, opt) {
+    if (tour) tourEnde(); else tippWeg();
     tafelZu(); fensterZu();
     ui.zielWahl = { von, fid, ziel: null, pa: opt && opt.pa };
     heatCache = null;
@@ -910,6 +922,9 @@
       z.von ? el("span", { class: "legende" }, [["gruen", "lohnt"], ["gelb", "knapp"], ["rot", "Verlust"], ["grau", "geht nicht"]].map(([k, t]) => el("span", {}, el("i", { style: { background: HEAT[k] } }), t))) : null,
       el("button", { class: "nebenknopf", text: "Abbrechen", onclick: zielWahlEnde }));
     feld.append(wahlEl);
+    if (!z.von) hinweis("wahl-start", "Tippe zuerst auf den Flughafen, an dem die Linie starten soll. Am einfachsten einer, an dem du schon fliegst.", () => wahlEl);
+    else hinweis("wahl-farben", "Die Farben zeigen, was eine Linie ab " + name(z.von) + " bringt. Tippe auf ein grünes Ziel.", () => wahlEl && wahlEl.querySelector(".legende"),
+      { bilder: [["🪙", "grün: lohnt"], ["⚠️", "rot: Verlust"], ["✈", "grau: geht nicht"]], dunkel: false });
   }
   function zielWahlEnde() { ui.zielWahl = null; heatCache = null; if (wahlEl) wahlEl.remove(); wahlEl = null; karteZeichnen(); hudAktualisieren(); }
   function zielGetippt(id) {
@@ -1025,12 +1040,26 @@
             fensterZu();
             nachAktion();
             zeigeLinie(r.fid);
-            if (ui.tempo === 0 && !einf.gesehen["erste-linie"]) tempo(1);
-            if (!gesehen("erste-linie")) tippZeigen("Dein Flugzeug fliegt jetzt hin und her, so oft es geht. Die Zahl auf der Linie ist dein Gewinn am Tag. Tippe auf einen Flughafen, um ihn von oben zu sehen.", hud.flotte, "unten", "Verstanden");
+            if (ui.tempo === 0 && !einf.gesehen["karte"]) tempo(1);
+            tourEreignis("linie");
+            tourKarte(r.fid);
           } }, kaufText),
           el("small", { class: "blass mini", text: "Dein Geld: " + geld(p.geld) }))),
     ], { klasse: "fenster-linie", zurueck: start && start.zurueck });
     karteZeichnen();
+    // Neue Regeln, wenn sie das erste Mal eine Rolle spielen.
+    const gross = [plan.a, plan.b].find((s) => L.STADT[s].k >= 2);
+    // Ausgegraute Flugzeuge (zu groß für einen der Flughäfen), aber nur eins, das man auch sieht: die Reihe ist seitlich verschiebbar.
+    const gesperrt = () => {
+      const reihe = fensterEl && fensterEl.querySelector(".fz-reihe");
+      if (!reihe) return null;
+      const r = reihe.getBoundingClientRect();
+      return [...reihe.querySelectorAll(".fz-wahl.gesperrt")].find((e) => { const b = e.getBoundingClientRect(); return b.left >= r.left - 2 && b.right <= r.right + 2; }) || null;
+    };
+    if (gesperrt()) hinweis("grossraum", "Große Langstreckenflugzeuge landen nur an großen Flughäfen, die A380 nur an Weltdrehkreuzen. Was hier nicht landen kann, ist grau.", gesperrt, { imFenster: true });
+    else if (gross && !(start && start.zuerst)) hinweis("gross-fh", name(gross) + " ist ein großer Flughafen: viele Reisende, aber hohe Miete und Landegebühren. Rechts siehst du, ob es sich lohnt.", imFenster(".pl-reihe"), { imFenster: true });
+    else if (L.bodenzeit && L.TYPEN[plan.typ] && (L.TYPEN[plan.typ].boden || 0) >= 1) hinweis("boden", "Große Flugzeuge stehen länger am Boden, bis alle Gäste und Koffer drin sind. Darum schaffen sie weniger Flüge am Tag. Auf langen Strecken fällt das kaum ins Gewicht.", imFenster(".li-rechts .li-zahl"), { imFenster: true });
+    else if (plan.typ && L.TYPEN[plan.typ].sitze >= 150 && (plan.pa === "vorfeld" || plan.pb === "vorfeld")) hinweis("gate-gross", "Ein großes Flugzeug füllt sich am Gate besser: Gäste steigen direkt ein, Business-Gäste zahlen mehr. Dafür ist die Miete höher.", imFenster(".pl-reihe"), { imFenster: true, bilder: [["🅿️", "Vorfeld: Bus"], ["🚪", "Gate: direkt"]] });
   }
   // Sitzklassen, unter "Details" (Florian: Standard nur Strecke, Flugzeug, Preis).
   function detailsKabine(plan, neu) {
@@ -1110,6 +1139,7 @@
       el("div", { class: "anteil-balken" }, el("i", { style: { width: teil1 + "%", background: p.farbe } }, teil1 + " %"), el("i", { style: { width: 100 - teil1 + "%", background: "rgba(160,200,230,.25)" } }, 100 - teil1 + " %")),
       el("div", { class: "hinweis", text: ich2.preis > r.preis * 1.1 ? "Du bist teurer. Mit einem niedrigeren Preis holst du mehr Gäste." : gw(pa1) + gw(pb1) < gw(rl.pa) + gw(rl.pb) ? "Der Rivale steht am Gate und wirkt besser. Ein Gate holt dir Gäste zurück." : ich2.auslastung > 0.95 ? "Du bist voll. Ein Preis höher bringt mehr Geld pro Gast." : "Gleichauf. Preis, Gate und Qualität entscheiden." }),
     ], { klasse: "fenster-klein" });
+    hinweis("vergleich", "Die Gäste wählen nach Preis, Qualität und Platz. Hier siehst du, wer wo besser ist, und unten, wie sich die Gäste aufteilen.", imFenster(".anteil-balken"), { imFenster: true });
   }
 
   // ---------- Flotte ----------
@@ -1180,6 +1210,7 @@
           if (L.auktionBieten(st)) { ton("gebot"); auk.ende = performance.now() + 5000; auk.naechsteKi = performance.now() + 900 + Math.random() * 2200; auktionZeichnen(); }
         } }, A.fuehrer === P ? "Du führst" : p.geld < naechstes ? "Zu wenig Geld" : "Bieten · " + geld(naechstes))));
     fenster("auktion", L.STADT[A.stadt].name + " baut aus", "War " + L.REGELN.ausbauTage + " Tage voll. Neu: 1 Gate und 2 Stellplätze. Das Gate wird versteigert.", inhalt, { klasse: "fenster-auktion", ohneZu: true });
+    if (auk.phase === "bereit") hinweis("auktion", "Deine erste Versteigerung. Wer am meisten bietet, bekommt das neue Gate. Biete nicht mehr, als hier steht, sonst zahlst du drauf.", imFenster(".ag-info .hinweis"), { imFenster: true });
   }
   // Läuft im Bildtakt: Sekunden zählen, Rivalen bieten nach kurzer Zeit.
   function auktionTakt(jetzt) {
@@ -1231,6 +1262,7 @@
         el("span", { class: "bo-trend zahl " + (tr >= 0 ? "plus" : "minus"), text: (tr >= 0 ? "+" : "−") + pz(Math.abs(tr)).replace(" %", " %") }));
     }));
     fenster("boerse", "Börse", "Kurve und Zahl: Kurs der letzten 30 Tage.", [el("div", { class: "bo-spalten" }, links, boerseDetail(ui.boerse.wahl))], { klasse: "fenster-gross" });
+    tourBoerse();
   }
   // Wem gehört die Airline? Ein Balken mit allen Anteilseignern.
   function besitzBalken(ziel) {
@@ -1334,6 +1366,7 @@
         el("div", { class: "rg-rechts" }, el("div", { class: "k", text: "Deine Ziele" }), ziele,
           el("button", { class: "nebenknopf", text: "💹 Zur Börse", onclick: () => zeigeBoerse() }))),
     ], { klasse: "fenster-gross" });
+    hinweis("rang", "Die Rangliste zählt den Firmenwert: Flugzeuge, Geld und Gewinn. Rechts deine sechs Ziele, jedes bringt eine Belohnung.", imFenster(".rg-rechts"), { imFenster: true, seite: "links" });
   }
 
   // ---------- Statistik ----------
@@ -1410,7 +1443,15 @@
     fenster("meine", "Meine Airline", "Jederzeit änderbar", [
       el("div", { class: "segment reiter" }, [["airline", "Airline"], ["team", "Assistenten"], ["kredit", "Geld und Kredit"]].map(([id, t]) => el("button", { class: reiter === id ? "an" : "", text: t, onclick: () => meineAirline(id) }))),
       inhalt,
+      reiter === "airline" ? el("button", { class: "nebenknopf", text: "Einführung von vorn zeigen", onclick: () => {
+        einf = { gesehen: { start: true } }; schreiben(EINFUEHRUNG, einf);
+        fensterZu(); tafelZu();
+        const f = ich().flotte.find((x) => x.linie);
+        if (f) tourKarte(f.id);
+      } }) : null,
     ], { klasse: "fenster-gross" });
+    if (reiter === "airline") hinweis("grundsaetze", "Diese Grundsätze gelten für alle deine Linien. Unter jeder Wahl steht, was sie bewirkt. Am Anfang passt alles so, wie es ist.", imFenster(".gs-zeile"), { imFenster: true });
+    else if (reiter === "team") hinweis("team", "Assistenten kosten Gehalt, helfen aber: Der Analyst schätzt neue Linien genauer und empfiehlt, der Controller zeigt jede Woche, wo es hakt.", imFenster(".assist"), { imFenster: true });
   }
 
   // ---------- Menü ----------
@@ -1519,7 +1560,10 @@
     const dt = letzterRahmen == null ? 0 : Math.min(0.25, (jetzt - letzterRahmen) / 1000);
     letzterRahmen = jetzt;
     auktionTakt(jetzt);
-    if (ui.tempo > 0 && dt > 0 && !ui.modal && !st.auktion) {
+    // Ist irgendetwas über der Karte offen (Fenster, Tafel, Menü, Tipp, Linienwahl), steht die Uhr (Florian, 2026-11-29).
+    const steht = uhrSteht();
+    if (hud.uhr) hud.uhr.classList.toggle("steht", steht && ui.tempo > 0);
+    if (ui.tempo > 0 && dt > 0 && !steht && !st.auktion) {
       const ab = L.vorruecken(st, dt * ui.tempo / SEK_PRO_TAG);
       if (ab.landungen && ab.landungen.length) landungZeigen(ab.landungen);
       if (ab.length) tagEnde(ab);
@@ -1527,10 +1571,13 @@
     }
     if (st.auktion && !auk) wennFingerWeg(auktionPruefen);
     fliegerZeichnen();
-    if (jetzt - letzteHud > 250) { hudAktualisieren(); letzteHud = jetzt; }
+    if (jetzt - letzteHud > 250) { hudAktualisieren(); tippAusrichten(); hinweisePruefen(); letzteHud = jetzt; }
     if (jetzt - letztesSpeichern > 5000) { speichern(); letztesSpeichern = jetzt; }
   }
 
+  function uhrSteht() {
+    return !!(ui.modal || ui.tafel || ui.zielWahl || tippEl || feld.querySelector(".menue, .tonfenster"));
+  }
   function tagEnde(ab) {
     heatCache = null;
     karteZeichnen();
@@ -1552,7 +1599,6 @@
       if (x.ziel) { ton("ziel"); meldung("🎯 Ziel geschafft: " + x.ziel.text + ". Belohnung " + geld(x.ziel.belohnung) + "."); }
       if (x.bericht && ich().assistenten.controller) wennFingerWeg(() => { if (!ui.modal) berichtZeigen(x.bericht); });
     }
-    if (L.tagVon(st) >= 3 && !gesehen("boerse") && ich().flotte.length) tippZeigen("Alle Airlines sind Aktiengesellschaften. An der Börse kaufst du Anteile von Rivalen. Ab 51 % gehört dir die Airline. Pass auf deine eigenen Anteile auf!", hud.boerse, "unten", "OK");
     speichern();
   }
 
@@ -1708,11 +1754,11 @@
             el("button", { class: "hauptknopf", disabled: !ang.length, onclick: () => {
               const o = ang[startWahl.angebot];
               st = s; startSpiel = null;
-              einf = { gesehen: {} }; schreiben(EINFUEHRUNG, einf);
+              einf = { gesehen: {}, aus: einf.aus }; schreiben(EINFUEHRUNG, einf);
               lackMerken();
               spielStarten(o.plan.a);
               linieFenster({ plan: o.plan, zuerst: true });
-              tippZeigen("Willkommen" + (st.manager ? ", " + L.anrede(st.manager) : "") + "! Hier legst du deine erste Linie an. Rechts siehst du sofort, was sie bringt. Tippe unten auf den gelben Knopf.", fensterEl && fensterEl.querySelector(".li-rechts .hauptknopf"), "oben", "Los geht's");
+              tourErsteLinie();
             } }, ang.length ? "Mit " + strecke2(ang[startWahl.angebot].plan.a, ang[startWahl.angebot].plan.b) + " starten ▶" : "Starten"))));
     };
     zeichnen();
@@ -1804,29 +1850,223 @@
     feld.append(seite);
   }
 
-  // ---------- Tipps ----------
-  let tippEl = null;
-  function tippZeigen(text, ziel, seite, knopf) {
-    if (tippEl) tippEl.remove();
-    tippEl = el("div", { class: "tipp pfeil-" + ({ unten: "oben", oben: "unten", links: "rechts", rechts: "links" }[seite] || "oben") }, text,
-      knopf ? el("div", {}, el("button", { text: knopf, onclick: tippWeg })) : null);
+  // ---------- Einführung ----------
+  // Florian (2026-11-29): "noch einführender". Der Spieler wird Schritt für Schritt an die Hand genommen:
+  // - Touren: mehrere kurze Schritte hintereinander (Weiter-Knopf), die Uhr steht so lange.
+  //   Ein Schritt kann auch auf eine Handlung warten ("Tippe auf ..."), dann geht es von selbst weiter.
+  // - Hinweise: einzelne Tipps, wenn eine Funktion zum ersten Mal wichtig wird (erster Rivale auf der Linie, Konto im Minus ...).
+  // Ein heller Rahmen zeigt, wovon die Rede ist, der Rest wird etwas dunkler. Jeder Tipp kommt nur einmal.
+  // Ziele sind Funktionen, weil Fenster und Karte oft neu gebaut werden: der Tipp sucht sein Ziel jedes Mal neu.
+  let tippEl = null, ringEl = null, tippZiel = null, tippSeite = null;
+  let tour = null;   // { id, schritte, i, tempo }
+  const zielVon = (z) => { try { const e = typeof z === "function" ? z() : z; return e && e.isConnected && e.getBoundingClientRect ? e : null; } catch (x) { return null; } };
+  // Kleine Bildreihe im Tipp: Symbol und ein, zwei Wörter darunter (visuell statt Text).
+  const bildReihe = (teile) => el("div", { class: "tipp-bilder" }, teile.map(([ic, t], i) => [i ? el("span", { class: "tipp-pfeil", text: "›" }) : null,
+    el("span", { class: "tipp-bild" }, el("span", { class: "tipp-ic", text: ic }), el("small", { text: t }))]));
+  // text, ziel (Element oder Funktion), opt: { seite, knopf, weiter, nr, bilder, ueberspringen, ohneRing }
+  function tippZeigen(text, ziel, seite, knopf, opt) {
+    opt = opt || {};
+    tippWeg();
+    tippZiel = ziel || null; tippSeite = seite || null;
+    tippEl = el("div", { class: "tipp" + (opt.nr ? " tour" : "") },
+      opt.nr ? el("div", { class: "tipp-nr" }, el("span", { class: "tipp-punkte" }, Array.from({ length: opt.nr[1] }, (_, i) => el("i", { class: i < opt.nr[0] ? "an" : "" })))) : null,
+      el("div", { class: "tipp-text", text }),
+      opt.bilder ? bildReihe(opt.bilder) : null,
+      knopf || opt.ueberspringen ? el("div", { class: "tipp-knoepfe" },
+        opt.ueberspringen ? el("button", { class: "tipp-leise", text: opt.ueberspringen, onclick: opt.beiUeberspringen || tourAus }) : null,
+        knopf ? el("button", { text: knopf, onclick: opt.weiter || tippWeg }) : null) : null);
     feld.append(tippEl);
+    if (!opt.ohneRing && zielVon(ziel)) { ringEl = el("div", { class: "fokus-ring" + (opt.dunkel === false ? " hell" : "") }); feld.append(ringEl); }
+    tippAusrichten();
+  }
+  function tippAusrichten() {
+    if (!tippEl) return;
     const f = feld.getBoundingClientRect();
-    let r;
-    if (ziel && ziel.getBoundingClientRect) {
+    const ziel = zielVon(tippZiel);
+    let r = null;
+    if (ziel) {
       const b = ziel.getBoundingClientRect();
       r = { x: (b.left - f.left) / ui.skala, y: (b.top - f.top) / ui.skala, w: b.width / ui.skala, h: b.height / ui.skala };
-    } else r = { x: FELD_B / 2 - 100, y: 120, w: 200, h: 0 };
+      if (r.w < 1 && r.h < 1) r = null;
+    }
+    if (ringEl) {
+      ringEl.style.display = r ? "" : "none";
+      if (r) { const rand = 4; Object.assign(ringEl.style, { left: r.x - rand + "px", top: r.y - rand + "px", width: r.w + 2 * rand + "px", height: r.h + 2 * rand + "px" }); }
+    }
     const tw = tippEl.offsetWidth, th = tippEl.offsetHeight;
-    let x, y;
-    if (seite === "links") { x = r.x - tw - 10; y = r.y; }
-    else if (seite === "rechts") { x = r.x + r.w + 10; y = r.y; }
-    else if (seite === "oben") { x = r.x; y = r.y - th - 10; }
-    else { x = r.x + r.w / 2 - tw + 28; y = r.y + r.h + 10; }
-    tippEl.style.left = Math.max(6, Math.min(FELD_B - tw - 6, x)) + "px";
-    tippEl.style.top = Math.max(6, Math.min(FELD_H - th - 6, y)) + "px";
+    let x, y, seite = tippSeite;
+    if (!r) { x = FELD_B / 2 - tw / 2; y = FELD_H / 2 - th / 2; seite = "mitte"; }
+    else {
+      // Seite von selbst wählen, wenn keine passt: dort, wo Platz ist.
+      const passt = { unten: r.y + r.h + th + 14 < FELD_H, oben: r.y - th - 14 > 0, links: r.x - tw - 14 > 0, rechts: r.x + r.w + tw + 14 < FELD_B };
+      if (!seite || !passt[seite]) seite = ["unten", "oben", "links", "rechts"].find((s) => passt[s]) || "unten";
+      if (seite === "links") { x = r.x - tw - 12; y = r.y + r.h / 2 - 20; }
+      else if (seite === "rechts") { x = r.x + r.w + 12; y = r.y + r.h / 2 - 20; }
+      else if (seite === "oben") { x = r.x + r.w / 2 - 34; y = r.y - th - 12; }
+      else { x = r.x + r.w / 2 - 34; y = r.y + r.h + 12; }
+    }
+    x = Math.max(6, Math.min(FELD_B - tw - 6, x)); y = Math.max(6, Math.min(FELD_H - th - 6, y));
+    tippEl.className = tippEl.className.replace(/ ?pfeil-\w+/g, "") + (seite === "mitte" ? "" : " pfeil-" + { unten: "oben", oben: "unten", links: "rechts", rechts: "links" }[seite]);
+    // Der Pfeil zeigt auf die Mitte des Ziels, auch wenn der Tipp am Rand anstößt.
+    if (r) tippEl.style.setProperty("--pfeil", (seite === "links" || seite === "rechts" ? Math.max(10, Math.min(th - 18, r.y + r.h / 2 - y - 6)) : Math.max(12, Math.min(tw - 22, r.x + r.w / 2 - x - 6))) + "px");
+    tippEl.style.left = x + "px"; tippEl.style.top = y + "px";
   }
-  function tippWeg() { if (tippEl) { tippEl.remove(); tippEl = null; } }
+  function tippWeg() {
+    if (tippEl) tippEl.remove();
+    if (ringEl) ringEl.remove();
+    tippEl = null; ringEl = null; tippZiel = null;
+  }
+
+  // Touren
+  function tourStarten(id, schritte) {
+    if (einf.aus || tour || einf.gesehen[id]) return false;
+    schritte = schritte.filter((s) => !s.wenn || s.wenn());
+    if (!schritte.length) return false;
+    einf.gesehen[id] = true; schreiben(EINFUEHRUNG, einf);
+    // Die Uhr steht von selbst, solange ein Tipp offen ist (uhrSteht).
+    tour = { id, schritte, i: 0 };
+    tourZeigen();
+    return true;
+  }
+  function tourZeigen() {
+    const s = tour.schritte[tour.i], n = tour.schritte.length, letzter = tour.i === n - 1;
+    if (s.vorher) s.vorher();
+    tippZeigen(typeof s.text === "function" ? s.text() : s.text, s.ziel, s.seite, s.warten ? null : letzter ? s.knopf || "Verstanden" : "Weiter", {
+      nr: n > 1 ? [tour.i + 1, n] : null, bilder: s.bilder, weiter: tourWeiter, dunkel: s.dunkel,
+      // Wer das Spiel kennt, schaltet die Einführung ganz ab. Wartet ein Schritt auf eine Handlung, geht es auch ohne weiter.
+      ueberspringen: tour.i === 0 && tour.id === "start" ? "Ich kenne das Spiel" : s.warten && tour.id !== "start" ? "Später" : null,
+      beiUeberspringen: tour.i === 0 && tour.id === "start" ? tourAus : tourEnde,
+    });
+  }
+  function tourWeiter() {
+    if (!tour) return tippWeg();
+    if (tour.i < tour.schritte.length - 1) { tour.i++; tourZeigen(); } else tourEnde();
+  }
+  function tourEnde() {
+    const t = tour;
+    tour = null; tippWeg();
+    if (t && t.danach) t.danach();
+  }
+  function tourAus() { einf.aus = true; schreiben(EINFUEHRUNG, einf); tourEnde(); }
+  // Etwas ist passiert (Linie angelegt, Flughafen geöffnet ...). Wartet die Tour darauf, geht es weiter.
+  function tourEreignis(art) {
+    if (!tour) return;
+    const j = tour.schritte.findIndex((s, k) => k >= tour.i && s.warten === art);
+    if (j < 0) return;
+    tour.i = j;
+    tourWeiter();
+  }
+  // Ein einzelner Hinweis, wenn eine Funktion zum ersten Mal wichtig wird. Läuft gerade etwas anderes, kommt er später.
+  function hinweis(id, text, ziel, opt) {
+    opt = opt || {};
+    if (einf.aus || einf.gesehen[id] || tour || tippEl || !st || !ich().flotte.some((f) => f.linie)) return false;   // erst nach der ersten Linie
+    if (ui.modal && !opt.imFenster) return false;
+    if (ziel && !zielVon(ziel) && !opt.ohneZiel) return false;
+    einf.gesehen[id] = true; schreiben(EINFUEHRUNG, einf);
+    tippZeigen(text, ziel, opt.seite, opt.knopf || "OK", { bilder: opt.bilder, dunkel: opt.dunkel });
+    return true;
+  }
+
+  // ---------- Die Einführung im Einzelnen ----------
+  const imFenster = (sel, n) => () => fensterEl && (n ? fensterEl.querySelectorAll(sel)[n] : fensterEl.querySelector(sel));
+  const inTafel = (sel) => () => tafelEl && tafelEl.querySelector(sel);
+  const stadtPunkt = (id) => () => karte && karte.staedte.querySelector('[data-stadt="' + id + '"]');
+  const linienZahl = () => (L.REGELN.drehkreuzLinien || 0);
+
+  // 1. Im Fenster der ersten Linie: jeder Teil kurz erklärt, dann der gelbe Knopf.
+  function tourErsteLinie() {
+    const willkommen = "Willkommen" + (st.manager ? ", " + L.anrede(st.manager) : "") + "! Du leitest jetzt eine kleine Airline.";
+    const ok = tourStarten("start", [
+      { text: willkommen + " So geht's: Flugzeug kaufen, an zwei Flughäfen einen Platz mieten, bei jeder Landung Geld verdienen.",
+        bilder: [["✈️", "Flugzeug kaufen"], ["🅿️", "Platz mieten"], ["🪙", "Geld verdienen"]] },
+      { ziel: imFenster(".fz-reihe"), text: "Schritt 1: das Flugzeug. Das kleine, günstige ist schon gewählt. Für den Anfang genau richtig." },
+      { ziel: imFenster(".li-links > .segment"), text: "Schritt 2: der Preis. Billiger holt mehr Gäste, teurer bringt mehr pro Gast. „Normal“ passt fast immer." },
+      { ziel: imFenster(".pl-reihe"), text: "Schritt 3: der Platz. Jedes Flugzeug braucht an beiden Flughäfen einen. Kleine Flugzeuge stehen auf dem billigen Vorfeld.",
+        bilder: [["🅿️", "Vorfeld: billig"], ["🚪", "Gate: teuer"]] },
+      { ziel: imFenster(".li-rechts"), seite: "links", text: "Hier siehst du sofort, was die Linie bringt: Flüge, Gäste und Gewinn am Tag. Grün heißt: lohnt sich." },
+      { ziel: imFenster(".li-rechts .hauptknopf"), seite: "oben", warten: "linie", text: "Jetzt du: Tippe auf den gelben Knopf. Du kaufst das Flugzeug, und die Linie startet." },
+    ]);
+    if (ok) tour.fenster = "linie";
+  }
+  // 2. Nach der ersten Linie: die Karte und die Leiste oben, dann einmal einen Flughafen antippen.
+  function tourKarte(fid) {
+    const f = L.flugzeugVon(ich(), fid);
+    const a = f && f.linie ? f.linie.a : null;
+    tourStarten("karte", [
+      { ziel: () => karte && karte.schilder.querySelector(".preis-schild"), text: "Geschafft! Dein Flugzeug fliegt jetzt hin und her, so oft es geht. Die Zahl auf der Linie ist dein Gewinn am Tag.",
+        bilder: [["🪙", "grün: lohnt"], ["⚠️", "rot: Verlust"]] },
+      { ziel: () => tafelEl, seite: "links", wenn: () => ui.tafel === "linie", text: "Rechts deine Linie: wie voll das Flugzeug ist, der Preis und die Plätze. Alles lässt sich hier jederzeit ändern." },
+      { ziel: () => hud.geldK, vorher: () => { if (ui.tafel) tafelZu(); }, text: "Dein Geld. Bei jeder Landung kommt der Ticketpreis sofort dazu, du siehst den Betrag kurz am Flughafen. Antippen öffnet „Meine Airline“." },
+      { ziel: () => hud.tempo, text: "Die Uhr. Ein Tag dauert 20 Sekunden. Hier hältst du an oder spulst vor. Solange ein Fenster offen ist, steht sie." },
+      { ziel: () => hud.ziel, seite: "oben", text: () => { const z = L.zielStand(st); return "Dein nächstes Ziel" + (z ? ": " + z.text : "") + ". Schaffst du es, gibt es Geld. Antippen zeigt dir den Weg."; } },
+      { ziel: () => hud.flotte, text: "Deine Flotte: alle Flugzeuge und Linien auf einen Blick." },
+      { ziel: a ? stadtPunkt(a) : null, wenn: () => !!a, warten: "flughafen", text: "Tippe jetzt auf " + (a ? name(a) : "einen Flughafen") + ". Du siehst den Flughafen von oben." },
+    ]);
+  }
+  // 3. Der erste Flughafen von oben.
+  function tourFlughafen() {
+    const ok = tourStarten("flughafen", [
+      { ziel: inTafel(".draufsicht"), seite: "links", text: "Der Flughafen von oben. Oben die Gates am Terminal, unten das Vorfeld. Deine Plätze sind gold umrandet. Alle Airlines teilen sich die Plätze.",
+        bilder: [["🚪", "Gate"], ["🅿️", "Vorfeld"]] },
+      { ziel: inTafel(".fh-links"), seite: "links", text: "Wie viele Plätze frei sind und was einer am Tag kostet. An großen Flughäfen ist die Miete viel höher." },
+      { ziel: inTafel(".fh-bau"), seite: "links", text: "Ist ein Flughafen voll, bekommt er einen roten Ring. Bleibt er eine Woche voll, wird ausgebaut, und das neue Gate wird versteigert." },
+      { ziel: inTafel(".fh-rechts"), seite: "links", text: "Wer hier noch fliegt. Ihre Linien siehst du jetzt gestrichelt auf der Karte." },
+      { ziel: () => hud.neu, seite: "oben", knopf: "Los geht's", text: "Das war's fürs Erste. Sammle Geld und eröffne dann mit „+ Neue Linie“ die nächste. Alles Weitere erklärt das Spiel, sobald es wichtig wird." },
+    ]);
+    if (ok) tour.tafel = true;
+    return ok;
+  }
+  // 4. Die Börse, beim ersten Öffnen.
+  function tourBoerse() {
+    const ok = tourStarten("boerse-tour", [
+      { ziel: imFenster(".bo-liste"), seite: "rechts", text: "Jede Airline ist eine Aktiengesellschaft. Links stehen alle, mit dem Kurs der letzten 30 Tage." },
+      { ziel: imFenster(".besitz"), text: "Wem gehört die Airline? Jede Farbe ist ein Besitzer. Wer mehr als " + L.REGELN.mehrheit + " % hat, dem gehört sie.",
+        bilder: [["💹", "Anteile kaufen"], ["🪙", "Dividende jede Woche"], ["🏆", "ab " + L.REGELN.mehrheit + " %: deine"]] },
+      { ziel: imFenster(".bo-detail .regler"), seite: "oben", text: "Hier wählst du, wie viel du kaufst oder verkaufst. Für deine Anteile bekommst du jede Woche einen Teil vom Gewinn." },
+      { ziel: imFenster(".bo-zeile"), seite: "rechts", text: "Deine eigene Aktie. Verkaufen bringt schnell Geld. Aber behalte mehr als " + L.REGELN.mehrheit + " %, sonst kann ein Rivale dich übernehmen." },
+    ]);
+    if (ok) tour.fenster = "boerse";
+  }
+
+  // Hinweise, wenn etwas zum ersten Mal wichtig wird. Läuft im Takt der Anzeige, zeigt höchstens einen auf einmal.
+  function hinweisePruefen() {
+    if (!st || einf.aus || tour || tippEl || ui.modal || ui.zielWahl || finger.size) return;
+    const p = ich(), tag = L.tagVon(st), rg = L.rechnung(st);
+    const linien = p.flotte.filter((f) => f.linie);
+    if (!linien.length) return;
+    const R = L.REGELN;
+    if (st.pleite.stufe && hinweis("minus", "Dein Konto ist im Minus! Bleibt es ein paar Tage so, ist die Airline pleite. Hilfe: einen Kredit nehmen, ein Flugzeug oder Anteile verkaufen.", () => hud.warn.firstChild,
+      { bilder: [["🏦", "Kredit"], ["✈️", "Flugzeug verkaufen"], ["💹", "Anteile verkaufen"]] })) return;
+    const fremd = Object.entries(st.aktien[P].halter).filter(([w]) => w !== P && w !== "boerse").sort((x, y) => y[1] - x[1])[0];
+    if (fremd && fremd[1] >= 30 && hinweis("gefahr", airlineVon(fremd[0]).name + " kauft deine Aktien! Ab " + R.mehrheit + " % gehört ihr deine Airline, dann ist das Spiel aus. Kauf Anteile zurück.", () => hud.warn.firstChild)) return;
+    if (tag >= 2 && st.letzterTag && hinweis("erster-tag", "Der erste Tag ist vorbei. Unter deinem Geld steht, was gestern nach allen Kosten übrig blieb.", () => hud.geldK)) return;
+    const frei = L.freieFlugzeuge(p).length;
+    if (frei && hinweis("frei", "Ein Flugzeug steht ohne Linie. Die Zahl am Knopf zeigt es. Gib ihm in der Flotte eine neue Linie oder verkauf es.", () => hud.flotte)) return;
+    // Rot, voll, Rivale: an der ersten passenden Linie.
+    for (const f of linien) {
+      const e = rg.linien[f.id];
+      if (!e || tag < 3) continue;
+      const s = strecke2(f.linie.a, f.linie.b);
+      if (e.gewinn < -2000 && hinweis("verlust", "Rot heißt Verlust: " + s + " kostet mehr, als sie bringt. Probier einen anderen Preis oder Platz, oder stell die Linie ein.", () => hud.flotte)) return;
+      if (e.auslastung > 0.97 && hinweis("voll", s + " ist immer voll. Ein zweites Flugzeug auf der Strecke oder ein höherer Preis bringt mehr.", () => hud.flotte)) return;
+      const rivalen = (rg.angebote[[f.linie.a, f.linie.b].sort().join("|")] || []).filter((x) => x.aid !== P);
+      if (rivalen.length && hinweis("rivale", airlineVon(rivalen[0].aid).name + " fliegt jetzt auch " + s + ". Die Gäste teilen sich auf. Öffne die Linie und tippe auf „Vergleich“.", () => hud.flotte,
+        { bilder: [["💶", "Preis"], ["⭐", "Qualität"], ["🚪", "Gate"]] })) return;
+    }
+    const billigstes = Math.min(...Object.values(L.TYPEN).map((t) => t.preis));
+    if (linien.length === 1 && tag >= 3 && p.geld >= billigstes && hinweis("zweite-linie", "Du hast genug Geld für ein zweites Flugzeug. Tippe auf „+ Neue Linie“.", () => hud.neu, { seite: "oben" })) return;
+    const z = L.zielStand(st);
+    if (z && z.id === "gross" && linien.length >= 2 && hinweis("ziel-gross", "Nächstes Ziel: ein großer Flughafen. Dort warten viel mehr Reisende, aber Miete und Gebühren sind hoch. Tipp: erst ein etwas größeres Flugzeug.", () => hud.ziel, { seite: "oben" })) return;
+    if (z && z.id === "drehkreuz" && hinweis("ziel-drehkreuz", "Nächstes Ziel: dein erstes Drehkreuz. Das geht nur an großen Flughäfen" + (linienZahl() ? ", an denen du schon " + linienZahl() + " eigene Linien hast" : "") + ". Tippe dort auf den Flughafen.",
+      () => hud.ziel, { seite: "oben", bilder: [["🔁", "mehr Umsteiger"], ["🛡️", "Platz sicher"], ["💶", "weniger Miete"]] })) return;
+    if ((tag >= 12 || (z && z.id === "uebernahme")) && hinweis("boerse", "Alle Airlines sind Aktiengesellschaften. Hier an der Börse kaufst du Anteile von Rivalen, und sie von dir.", () => hud.boerse,
+      { bilder: [["💹", "Anteile kaufen"], ["🪙", "Dividende"], ["🏆", "ab " + R.mehrheit + " %: übernommen"]] })) return;
+    if (linien.length >= 3 && !(p.assistenten && (p.assistenten.analyst || p.assistenten.controller)) && hinweis("assistenten", "Tipp: Unter „Meine Airline“ stellst du Assistenten ein. Ein Analyst schätzt neue Linien genauer, ein Controller sagt dir jede Woche, wo es hakt.", () => hud.geldK)) return;
+    if (st.berichte && st.berichte.length && hinweis("woche", "Die erste Woche ist um. Im Menü findest du den Wochenbericht und die Statistik.", () => hud.menue)) return;
+    const voll = [...new Set(linien.flatMap((f) => [f.linie.a, f.linie.b]))].find((s) => L.istVoll(st, s));
+    if (voll && hinweis("voll-fh", name(voll) + " ist voll, siehst du den roten Ring? Dort geht keine neue Linie. Bleibt es eine Woche so, wird ausgebaut.", stadtPunkt(voll))) return;
+    if (p.flotte.length > R.verwaltungAb && hinweis("verwaltung", "Ab dem " + (R.verwaltungAb + 1) + ". Flugzeug kostet die Verwaltung Geld, und mit jedem weiteren mehr. Prüf, ob jede Linie noch lohnt.", () => hud.flotte)) return;
+  }
 
 
   // ---------- Los ----------
