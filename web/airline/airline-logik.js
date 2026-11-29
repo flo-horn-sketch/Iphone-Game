@@ -34,6 +34,10 @@
     verwaltung: 500, verwaltungAb: 10, // Verwaltung pro Tag: verwaltung × Flugzeuge × (Flugzeuge − verwaltungAb). Große Flotten kosten spürbar.
     drehkreuzPreis: { 1: 0, 2: 2000000, 3: 6000000 }, drehkreuzErstes: 2000000, drehkreuzTeurer: 2, drehkreuzLinien: 3,
     drehkreuzPlaetze: { gate: 2, vorfeld: 2 }, drehkreuzRabatt: 0.4, drehkreuzGaeste: 0.15,
+    // Umsteiger: Am eigenen Drehkreuz bringt jedes weitere Ziel den anderen Linien dort zusätzliche Gäste (je Ziel
+    // umsteigerJe der Nachfrage, höchstens umsteigerMax). Auf Langstrecke voll, auf Kurzstrecke nur umsteigerKurz davon.
+    // Umsteiger zählen nicht zu den Reisenden der Drehkreuz-Stadt: Sie kommen von woanders.
+    umsteigerJe: 0.03, umsteigerMax: 0.5, umsteigerKurz: 0.25,
     startGeld: 1400000, startTage: [40, 70], gruenTage: 38, gelbTage: 80, rufStart: 50,
     verkaufAnteil: 0.6, gewinnWert: 25, mindestWert: 200000,
     kreditZins: 0.002, kreditAnteil: 0.3, kreditMin: 300000, kreditSchritt: 100000,
@@ -680,6 +684,26 @@
     cache.set(st, Object.assign(c, { stand: st.stand, tag, r }));
     return r;
   }
+  // Umsteiger am eigenen Drehkreuz. ziele: wie viele andere Städte die Airline von dort anfliegt.
+  function andereZiele(a, hub, ohne) {
+    const z = new Set();
+    for (const f of a.flotte) if (f.linie && (f.linie.a === hub || f.linie.b === hub)) z.add(f.linie.a === hub ? f.linie.b : f.linie.a);
+    z.delete(ohne);
+    return z.size;
+  }
+  const umsteigerBei = (a, km, ziele) => Math.min(REGELN.umsteigerMax, REGELN.umsteigerJe * ziele) * profil(a).umsteiger
+    * (REGELN.umsteigerKurz + (1 - REGELN.umsteigerKurz) * Math.max(0, Math.min(1, (km - 1500) / 4500)));
+  // Anteil zusätzlicher Gäste (gemessen an der Nachfrage der Strecke) und an welchen Enden das eigene Drehkreuz liegt.
+  function umsteigerVon(st, a, l, mehr) {
+    const km = entfernung(l.a, l.b), hub = { a: flughafen(st, l.a).drehkreuz === a.id, b: flughafen(st, l.b).drehkreuz === a.id };
+    let ziele = 0;
+    if (hub.a) ziele = Math.max(ziele, andereZiele(a, l.a, l.b));
+    if (hub.b) ziele = Math.max(ziele, andereZiele(a, l.b, l.a));
+    return { anteil: hub.a || hub.b ? umsteigerBei(a, km, ziele + (mehr || 0)) : 0, hub, ziele };
+  }
+  // So viele Gäste einer Linie zählen in einer Stadt zu deren Reisenden (Umsteiger am eigenen Drehkreuz nicht).
+  const zaehltIn = (e, c) => e.roh.urlaub + e.roh.geschaeft - ((c === e.a ? e.um.hub.a : e.um.hub.b) ? e.umRoh.urlaub + e.umRoh.geschaeft : 0);
+
   // Das Angebot eines Flugzeugs auf seiner Linie: Plätze, Anziehung, feste Kosten.
   function angebotVon(st, aid, f) {
     const a = st.airlines[aid], l = f.linie;
@@ -692,6 +716,7 @@
       att: { urlaub: anziehung(st, a, l, "urlaub"), geschaeft: anziehung(st, a, l, "geschaeft") },
       zug: { urlaub: zugkraft(a, l, "urlaub"), geschaeft: zugkraft(a, l, "geschaeft") },
       pax: { urlaub: 0, geschaeft: 0 },
+      um: umsteigerVon(st, a, l), umRoh: { urlaub: 0, geschaeft: 0 }, umRest: { urlaub: 0, geschaeft: 0 },
     };
     // Am eigenen Drehkreuz sind auch die Landegebühren billiger.
     const geb = (s2) => REGELN.gebuehr[STADT[s2].k] * (flughafen(st, s2).drehkreuz === aid ? 1 - REGELN.drehkreuzRabatt : 1);
@@ -730,13 +755,35 @@
         }
         rest = neu; markt = uebrig;
       }
+      // Umsteiger: zusätzliche Gäste über das eigene Drehkreuz, solange Plätze frei sind. Je Airline nur einmal.
+      // Was nicht gebraucht wird, bleibt im Topf: Wird die Drehkreuz-Stadt knapp, rücken Umsteiger nach (abrechnen).
+      const eigene = {};
+      for (const e of liste) if (e.um.anteil) eigene[e.aid] = (eigene[e.aid] || 0) + 1;
+      for (const e of liste) {
+        if (!e.um.anteil) continue;
+        const topf = n[gast] * e.um.anteil / eigene[e.aid];
+        const nimmt = Math.max(0, Math.min(topf, e.kap - e.pax.urlaub - e.pax.geschaeft));
+        e.pax[gast] += nimmt; e.umRoh[gast] = nimmt; e.umRest[gast] = topf - nimmt;
+      }
     }
     for (const e of liste) e.roh = { urlaub: e.pax.urlaub, geschaeft: e.pax.geschaeft };
   }
   // Klassen, Geld, Ergebnis eines Flugzeugs. fk: Anteil der Gäste, die die Städte hergeben (1 = alle).
   function abrechnen(st, e, l, fk, tag) {
     const sv = profil(st.airlines[e.aid]);
-    e.pax = { urlaub: e.roh.urlaub * fk, geschaeft: e.roh.geschaeft * fk };
+    // fk(stadt): Anteil der Gäste, den die Stadt hergibt. Umsteiger hängen nur am anderen Ende.
+    const fA = fk(e.a), fB = fk(e.b), alle = Math.min(fA, fB), nurUm = Math.min(e.um.hub.a ? 1 : fA, e.um.hub.b ? 1 : fB);
+    const mit = (g) => (e.roh[g] - e.umRoh[g]) * alle + e.umRoh[g] * nurUm;
+    e.pax = { urlaub: mit("urlaub"), geschaeft: mit("geschaeft") };
+    let um = (e.umRoh.urlaub + e.umRoh.geschaeft) * nurUm;
+    // Gibt die Stadt weniger Reisende her, füllen Umsteiger aus dem Rest des Topfs die frei gewordenen Plätze.
+    const rest = (e.umRest.urlaub + e.umRest.geschaeft) * nurUm, platz = e.kap - e.pax.urlaub - e.pax.geschaeft;
+    if (rest > 0.5 && platz > 0.5) {
+      const dazu = Math.min(rest, platz);
+      for (const g of GAESTE) e.pax[g] += dazu * e.umRest[g] / (e.umRest.urlaub + e.umRest.geschaeft);
+      um += dazu;
+    }
+    e.umsteiger = 2 * um;
     const D = klassenNachfrage({ lokal: e.pax, km: e.km, a: e.a, b: e.b }, sv);
     const S = { first: e.sitze.first * e.takt.rt, business: e.sitze.business * e.takt.rt, eco: e.sitze.eco * e.takt.rt };
     const first = Math.min(D.first, S.first);
@@ -777,16 +824,15 @@
     // Jede Stadt hat nur so viele Reisende. Sind es mehr Plätze als Leute, teilen sich alle den Kuchen.
     const bedient = {};
     for (const e of Object.values(linien)) {
-      const n = e.roh.urlaub + e.roh.geschaeft;
-      bedient[e.a] = (bedient[e.a] || 0) + n;
-      bedient[e.b] = (bedient[e.b] || 0) + n;
+      bedient[e.a] = (bedient[e.a] || 0) + zaehltIn(e, e.a);
+      bedient[e.b] = (bedient[e.b] || 0) + zaehltIn(e, e.b);
     }
     const faktor = {};
     for (const c of Object.keys(bedient)) faktor[c] = Math.min(1, reisende(c) / bedient[c]);
     const airlines = {};
     for (const e of Object.values(linien)) {
       const a = st.airlines[e.aid], l = e.aid === (dazu && dazu.aid) && e.fid === dazu.f.id ? dazu.f.linie : flugzeugVon(a, e.fid).linie;
-      abrechnen(st, e, l, Math.min(faktor[e.a], faktor[e.b]), tag);
+      abrechnen(st, e, l, (c) => faktor[c], tag);
       const x = airlines[e.aid] || (airlines[e.aid] = { einnahmen: 0, kosten: 0, gewinn: 0, gaeste: 0 });
       x.einnahmen += e.einnahmen; x.kosten += e.kostenSumme; x.gewinn += e.gewinn; x.gaeste += e.gaeste;
     }
@@ -800,7 +846,7 @@
     const alt = plan.fid ? flugzeugVon(a, plan.fid) : null;
     const f = { id: plan.fid || "__neu", typ: plan.typ, kabine: plan.kabine || (alt ? alt.kabine : kabineStandard(plan.typ, a)), linie: { a: plan.a, b: plan.b, pa: plan.pa, pb: plan.pb, stufe: plan.stufe || "normal" } };
     const neu = angebotVon(st, aid, f);
-    const kopie = (e) => ({ ...e, pax: { urlaub: 0, geschaeft: 0 }, kosten: { ...e.kosten } });
+    const kopie = (e) => ({ ...e, pax: { urlaub: 0, geschaeft: 0 }, umRoh: { urlaub: 0, geschaeft: 0 }, umRest: { urlaub: 0, geschaeft: 0 }, kosten: { ...e.kosten } });
     const prNeu = paar(plan.a, plan.b), prAlt = alt && alt.linie ? paar(alt.linie.a, alt.linie.b) : null;
     const paare = [{ pr: prNeu, liste: (rg.angebote[prNeu] || []).filter((e) => !(alt && e.aid === aid && e.fid === alt.id)).map(kopie).concat([neu]) }];
     if (prAlt && prAlt !== prNeu) paare.push({ pr: prAlt, liste: (rg.angebote[prAlt] || []).filter((e) => !(e.aid === aid && e.fid === alt.id)).map(kopie) });
@@ -808,21 +854,19 @@
     let vorher = 0;
     for (const p of paare) {
       for (const e of rg.angebote[p.pr] || []) {
-        const n = e.roh.urlaub + e.roh.geschaeft;
-        dB[e.a] = (dB[e.a] || 0) - n; dB[e.b] = (dB[e.b] || 0) - n;
+        dB[e.a] = (dB[e.a] || 0) - zaehltIn(e, e.a); dB[e.b] = (dB[e.b] || 0) - zaehltIn(e, e.b);
         if (e.aid === aid) vorher += e.gewinn;
       }
       if (p.liste.length) verteilen(st, p.liste, tag);
       for (const e of p.liste) {
-        const n = e.roh.urlaub + e.roh.geschaeft;
-        dB[e.a] = (dB[e.a] || 0) + n; dB[e.b] = (dB[e.b] || 0) + n;
+        dB[e.a] = (dB[e.a] || 0) + zaehltIn(e, e.a); dB[e.b] = (dB[e.b] || 0) + zaehltIn(e, e.b);
       }
     }
     const fk = (c) => { const b = (rg.bedient[c] || 0) + (dB[c] || 0); return b > 0 ? Math.min(1, reisende(c) / b) : 1; };
     let nachher = 0;
     for (const p of paare) for (const e of p.liste) {
       if (e.aid !== aid) continue;
-      abrechnen(st, e, e === neu ? f.linie : flugzeugVon(a, e.fid).linie, Math.min(fk(e.a), fk(e.b)), tag);
+      abrechnen(st, e, e === neu ? f.linie : flugzeugVon(a, e.fid).linie, fk, tag);
       nachher += e.gewinn;
     }
     // Wird eine Stadt enger, verlieren auch die eigenen anderen Linien dort Gäste.
@@ -835,6 +879,18 @@
         const e = g.linie && rg.linien[g.id];
         if (!e || betroffen.has(paar(e.a, e.b)) || (e.a !== c && e.b !== c)) continue;
         rest += e.einnahmen * (neuFk / altFk - 1) * 0.8;
+      }
+    }
+    // Zubringer: Ein neues Ziel am eigenen Drehkreuz bringt den anderen Linien dort mehr Umsteiger.
+    for (const [hub, ziel] of [[plan.a, plan.b], [plan.b, plan.a]]) {
+      if (flughafen(st, hub).drehkreuz !== aid) continue;
+      if (a.flotte.some((g) => g !== alt && g.linie && ((g.linie.a === hub && g.linie.b === ziel) || (g.linie.b === hub && g.linie.a === ziel)))) continue;
+      for (const g of a.flotte) {
+        const e = g !== alt && g.linie && rg.linien[g.id];
+        if (!e || betroffen.has(paar(e.a, e.b)) || (e.a !== hub && e.b !== hub) || !e.gaeste) continue;
+        const mehr = umsteigerVon(st, a, g.linie, 1).anteil - e.um.anteil;
+        const plus = Math.min(2 * e.kap - e.gaeste, 2 * e.nachfrage * mehr);
+        if (plus > 0) rest += plus * (e.einnahmen / e.gaeste) * 0.8;
       }
     }
     return { delta: nachher - vorher + rest, e: neu };
@@ -892,6 +948,7 @@
       fluege: e.fluege, gaeste: e.gaeste, auslastung: e.auslastung, gewinn: e.gewinn, einnahmen: e.einnahmen, kosten: e.kostenSumme,
       spanne: [e.gewinn - d, e.gewinn + d], preis: e.preis, km: e.km, takt: e.takt, fehler: pruefen(st, aid, plan),
       kaufpreis: plan.fid ? 0 : flugzeugPreis(plan.typ), klassen: e.klassen, sitze: e.sitze,
+      umsteiger: e.umsteiger || 0, umAnteil: e.um.anteil, umHub: e.um.hub.a ? plan.a : e.um.hub.b ? plan.b : null, umZiele: e.um.ziele,
       posten: e.kosten, kap: e.kap, nachfrage: e.nachfrage, faktor: { a: r.faktor[plan.a] ?? 1, b: r.faktor[plan.b] ?? 1 },
       rivalen: (r.angebote[paar(plan.a, plan.b)] || []).filter((x) => x.aid !== aid),
       buero: plan.fid ? 0 : verwaltung(a.flotte.length + 1) - verwaltung(a.flotte.length),     // so viel mehr Verwaltung kostet ein weiteres Flugzeug am Tag
@@ -963,14 +1020,18 @@
     const kand = [];
     const dazu = (art, gut, text, warum, wucht) => kand.push({ art, gut, text, warum, wucht });
     // 1. Reisende im Verhältnis zu den Sitzen des Flugzeugs (pro Richtung und Tag).
-    const r = v.nachfrage / Math.max(1, v.kap);
+    const r = v.nachfrage * (1 + (v.umAnteil || 0)) / Math.max(1, v.kap);
+    const fern = km >= 4000 && !v.umHub ? " Lange Strecken füllt am besten ein eigenes Drehkreuz mit vielen Linien: Dort steigen Gäste um." : "";
     if (r >= 1.3) dazu("reisende", true, "Viele Reisende", "Mehr Reisende als Sitze: Das Flugzeug wird voll, auch zu einem höheren Preis.", Math.min(1, 0.35 + Math.log(r) / 2));
-    else if (r < 0.6) dazu("reisende", false, "Wenig Reisende", "Zu wenige Reisende für so viele Sitze: Viele Plätze bleiben leer. Ein kleineres Flugzeug passt besser.", Math.min(1, 0.4 + (0.6 - r)));
+    else if (r < 0.6) dazu("reisende", false, "Wenig Reisende", "Zu wenige Reisende für so viele Sitze: Viele Plätze bleiben leer. Ein kleineres Flugzeug passt besser." + fern, Math.min(1, 0.4 + (0.6 - r)));
     // 2. Rivalen auf derselben Strecke.
     const namen = [...new Set(v.rivalen.map((x) => x.aid))];
     const fremdKap = v.rivalen.reduce((x, e) => x + e.kap, 0);
     if (!namen.length) dazu("konkurrenz", true, "Keine Rivalen", "Niemand sonst fliegt diese Strecke: Alle Reisenden kommen zu dir.", 0.3);
     else dazu("konkurrenz", false, namen.length === 1 ? "1 Rivale" : namen.length + " Rivalen", (namen.length === 1 ? "Ein Rivale fliegt" : namen.length + " Rivalen fliegen") + " diese Strecke schon: Ihr teilt euch die Reisenden.", Math.min(1, 0.3 + fremdKap / (fremdKap + v.kap)));
+    // 2b. Umsteiger über das eigene Drehkreuz.
+    if (v.umHub && v.gaeste > 0 && v.umsteiger / v.gaeste >= 0.1) dazu("umsteiger", true, "Umsteiger", "Über dein Drehkreuz " + STADT[v.umHub].name + " steigen etwa " + Math.round(v.umsteiger / 10) * 10
+      + " Gäste am Tag um. Jede weitere Linie dort bringt mehr Umsteiger, am meisten auf langen Strecken.", Math.min(1, 0.3 + v.umsteiger / v.gaeste));
     // 3. Zu kurz: Viele nehmen den Zug, und das Ticket ist billig.
     if (km < 600) dazu("zug", false, "Zu kurz", "Unter 600 km nehmen viele den Zug, und das Ticket bringt wenig.", 0.3 + 0.7 * (600 - km) / 350);
     // 4. Miete und Landegebühren gemessen an den Einnahmen.
@@ -1448,7 +1509,7 @@
     const air = st.airlines[aid], sv = profil(air), t = TYPEN[typ];
     const km = entfernung(a, b), tk = takt(air, typ, km, (pa === "vorfeld") + (pb === "vorfeld"));
     const n = grundNachfrage(st, a, b, tagVon(st));
-    const D = n.urlaub * sv.gast.urlaub + n.geschaeft * sv.gast.geschaeft;
+    const D = (n.urlaub * sv.gast.urlaub + n.geschaeft * sv.gast.geschaeft) * (1 + umsteigerVon(st, air, { a, b }).anteil);
     const rg = rechnung(st);
     const fremde = (rg.angebote[paar(a, b)] || []).filter((e) => e.aid !== aid);
     const fremdKap = fremde.reduce((x, e) => x + e.kap, 0);
@@ -1586,7 +1647,7 @@
       if (!e || (e.a !== stadt && e.b !== stadt)) continue;
       const art = e.a === stadt ? f.linie.pa : f.linie.pb;
       nutzen += REGELN.drehkreuzRabatt * (REGELN.miete[art][STADT[stadt].k] + e.takt.rt * REGELN.gebuehr[STADT[stadt].k] * TYPEN[f.typ].groesse);
-      if (e.auslastung < 0.95) nutzen += e.einnahmen * REGELN.drehkreuzGaeste * 0.6;
+      if (e.auslastung < 0.95) nutzen += e.einnahmen * (REGELN.drehkreuzGaeste * 0.6 + 0.5 * umsteigerBei(a, e.km, andereZiele(a, stadt, e.a === stadt ? e.b : e.a)));
       gewinne.push(e.gewinn);
     }
     // Ist der Flughafen voll, sind die vier festen Plätze Gold wert: Dort passen noch zwei Linien hin.
@@ -2170,7 +2231,7 @@
     neuesSpiel, laden, istAlterStand, klonen, entfernung, tagVon, saison, ticket, grundNachfrage, reisende, staedte, profil,
     flughafen, plaetzeGesamt, belegung, frei, platzListe, istVoll, miete,
     zielBewertung, gruende,
-    kabineGrenzen, kabineStandard, sitzeVon, takt, kannFliegen, kannStrecke, streckenFarbe, streckenTage, landeGrund, mindestKlasse, bodenzeit, vorfeldZeit, linienAm, flugzeugPreis, verkaufWert, flugzeugVon, freieFlugzeuge,
+    kabineGrenzen, kabineStandard, sitzeVon, umsteigerVon, takt, kannFliegen, kannStrecke, streckenFarbe, streckenTage, landeGrund, mindestKlasse, bodenzeit, vorfeldZeit, linienAm, flugzeugPreis, verkaufWert, flugzeugVon, freieFlugzeuge,
     rechnung, berechnen, fixkosten, pruefen, vorschau, rat, linieAnlegen, platzWechseln, preisStufe, linieEinstellen, flugzeugVerkaufen, kabineSetzen, grundsatzSetzen, umbenennen,
     einstellen, drehkreuzPreis, drehkreuzMoeglich, drehkreuzKaufen, drehkreuzeVon,
     firmenwert, kurs, anteil, kaufPreis, verkaufErloes, aktienKaufbar, aktienKaufen, aktienVerkaufen, kursTrend, aktie,

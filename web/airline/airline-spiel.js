@@ -849,7 +849,7 @@
     const dk = L.drehkreuzMoeglich(st, P, id);
     let dkTeil;
     if (c.k < 2) dkTeil = el("span", { class: "blass", text: "Drehkreuze gibt es nur an großen Flughäfen." });
-    else if (fh.drehkreuz === P) dkTeil = el("span", { class: "plus", text: "🛰️ Dein Drehkreuz: mehr Umsteiger, feste Plätze, weniger Miete." });
+    else if (fh.drehkreuz === P) dkTeil = el("span", { class: "plus", text: "🛰️ Dein Drehkreuz: Gäste steigen hier um. Jede weitere Linie füllt deine anderen Linien, vor allem lange Strecken." });
     else if (fh.drehkreuz) dkTeil = el("span", {}, "Drehkreuz von ", chipAirline(fh.drehkreuz));
     else if (dk === "linien") dkTeil = el("span", { class: "blass", text: "🛰️ Drehkreuz ab " + L.REGELN.drehkreuzLinien + " eigenen Linien hier. Du hast " + L.linienAm(st, P, id) + "." });
     else dkTeil = el("button", { class: "nebenknopf", onclick: () => drehkreuzFenster(id) }, "🛰️ Drehkreuz kaufen · " + geld(L.drehkreuzPreis(st, P, id)));
@@ -885,7 +885,7 @@
     const karte2 = (ic, titel, gross, text) => el("div", { class: "dk-karte" }, el("span", { class: "gross-icon", text: ic }), el("b", { text: titel }), el("div", { class: "dk-gross", text: gross }), el("small", { class: "blass", text }));
     fenster("drehkreuz", c.name + " wird dein Drehkreuz", "Pro Flughafen gibt es nur ein Drehkreuz. Wer zuerst kauft, hat es.", [
       el("div", { class: "dk-reihe" },
-        karte2("🔁", "Umsteiger", "+" + Math.round(R.drehkreuzGaeste * 100) + " %", "mehr Gäste auf allen deinen Linien ab " + c.name),
+        karte2("🔁", "Umsteiger", "+" + Math.round(R.drehkreuzGaeste * 100) + " %", "mehr Gäste ab " + c.name + ". Jede weitere Linie dort bringt den anderen noch mehr, vor allem langen Strecken"),
         karte2("🛡️", "Platz sicher", R.drehkreuzPlaetze.gate + " + " + R.drehkreuzPlaetze.vorfeld, "Gates und Vorfeld nur für dich, auch wenn " + c.name + " voll ist"),
         karte2("💶", "Weniger Kosten", "−" + Math.round(R.drehkreuzRabatt * 100) + " %", "Miete und Landegebühren in " + c.name)),
       el("div", { class: "blass mini", text: "Einmal zahlen, keine laufenden Kosten. Dein erstes Drehkreuz kostet überall " + geld(R.drehkreuzErstes) + ", jedes weitere mehr." }),
@@ -1063,7 +1063,7 @@
   }
   // Warum lohnt sich die Linie? Dieselbe Farbe wie der Kreis auf der Karte und die zwei, drei wichtigsten Gründe.
   // Ändert man Flugzeug, Preis oder Platz, ändern sich Farbe und Gründe sofort mit (Florian, 2026-11-29).
-  const GRUND_ICON = { tage: "⏱", reisende: "🧳", konkurrenz: "⚔", zug: "🚆", flughafen: "🪙", voll: "👥", kerosin: "⛽" };
+  const GRUND_ICON = { tage: "⏱", reisende: "🧳", konkurrenz: "⚔", zug: "🚆", flughafen: "🪙", voll: "👥", kerosin: "⛽", umsteiger: "🔁" };
   function gruendeBox(plan, v) {
     const liste = L.gruende(st, P, plan, v);
     if (!liste.length) return null;
@@ -1112,7 +1112,7 @@
         el("div", {}, el("small", { class: "blass", text: "Gewinn am Tag" }), el("b", { class: "gross zahl", style: { color: farbeGewinn(e.gewinn || 0) }, text: geld(e.gewinn || 0, true) })),
         kurve((f.verlauf || []).slice(-14), 90, 30, null, { null: true })),
       el("div", { class: "auslastung" }, el("i", { style: { width: Math.round(Math.min(1, e.auslastung || 0) * 100) + "%", background: (e.auslastung || 0) > 0.9 ? "#4ADE80" : (e.auslastung || 0) > 0.6 ? "#FACC15" : "#F87171" } })),
-      el("small", { class: "blass", text: Math.round((e.auslastung || 0) * 100) + " % besetzt · " + Math.round(e.gaeste || 0) + " Gäste · " + (Math.round((e.fluege || 0) * 10) / 10).toLocaleString("de-DE") + " Flüge am Tag" }),
+      el("small", { class: "blass", text: Math.round((e.auslastung || 0) * 100) + " % besetzt · " + Math.round(e.gaeste || 0) + " Gäste" + (e.umsteiger >= 10 ? " (davon " + Math.round(e.umsteiger) + " Umsteiger)" : "") + " · " + (Math.round((e.fluege || 0) * 10) / 10).toLocaleString("de-DE") + " Flüge am Tag" }),
       el("div", { class: "spaltentitel", text: "Preis" }),
       el("div", { class: "segment" }, ["angreifen", "normal", "abschoepfen"].map((k) =>
         el("button", { class: l.stufe === k ? "an" : "", onclick: () => { L.preisStufe(st, P, fid, k); nachAktion(); zeigeLinie(fid); } },
