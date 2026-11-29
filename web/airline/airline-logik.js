@@ -880,6 +880,8 @@
       fluege: e.fluege, gaeste: e.gaeste, auslastung: e.auslastung, gewinn: e.gewinn, einnahmen: e.einnahmen, kosten: e.kostenSumme,
       spanne: [e.gewinn - d, e.gewinn + d], preis: e.preis, km: e.km, takt: e.takt, fehler: pruefen(st, aid, plan),
       kaufpreis: plan.fid ? 0 : flugzeugPreis(plan.typ), klassen: e.klassen, sitze: e.sitze,
+      posten: e.kosten, kap: e.kap, nachfrage: e.nachfrage, faktor: { a: r.faktor[plan.a] ?? 1, b: r.faktor[plan.b] ?? 1 },
+      rivalen: (r.angebote[paar(plan.a, plan.b)] || []).filter((x) => x.aid !== aid),
       buero: plan.fid ? 0 : verwaltung(a.flotte.length + 1) - verwaltung(a.flotte.length),     // so viel mehr Verwaltung kostet ein weiteres Flugzeug am Tag
     };
   }
@@ -905,6 +907,79 @@
     }
     if (best) best.v = vorschau(st, aid, best.plan);
     return best;
+  }
+
+  // ---------- Warum eine Strecke lohnt (Florian, 2026-11-29: "nachvollziehen, warum Strecken besser sind") ----------
+  // Farbe eines Ziels auf der Karte. Sie rechnet mit dem Flugzeug, das man dort wirklich nehmen würde: ein freies eigenes
+  // oder das beste, das man sich leisten kann. Früher nahm sie immer das kleinste passende Flugzeug, deshalb waren
+  // große Ziele wie London oft rot, obwohl die Linie im Fenster danach grün war.
+  function zielBewertung(st, aid, von, nach, fid) {
+    const air = st.airlines[aid], km = entfernung(von, nach);
+    const arten = (s) => ARTEN.filter((art) => frei(st, s, art, aid) > 0);
+    const pas = arten(von), pbs = arten(nach);
+    if (!pas.length || !pbs.length) return { farbe: "grau", grund: "voll" };
+    if (km < 150) return { farbe: "grau", grund: "nah" };
+    const fest = fid ? flugzeugVon(air, fid) : null;
+    let wahl = [];
+    if (fest) {
+      if (kannFliegen(fest.typ, km) && landeGrund(fest.typ, von)) return { farbe: "grau", grund: "klein", stadt: von, typ: fest.typ };
+      if (kannFliegen(fest.typ, km) && landeGrund(fest.typ, nach)) return { farbe: "grau", grund: "klein", stadt: nach, typ: fest.typ };
+      wahl = kannStrecke(fest.typ, von, nach) ? [{ typ: fest.typ, fid: fest.id }] : [];
+    }
+    else {
+      for (const f of freieFlugzeuge(air)) if (kannStrecke(f.typ, von, nach) && !wahl.some((w) => w.fid && w.typ === f.typ)) wahl.push({ typ: f.typ, fid: f.id });
+      for (const t of Object.keys(TYPEN)) if (kannStrecke(t, von, nach) && TYPEN[t].preis <= air.geld) wahl.push({ typ: t, fid: null });
+    }
+    // Grau heißt: geht gerade nicht. Auch, wenn das Geld für kein passendes Flugzeug reicht.
+    if (!wahl.length) {
+      const t = Object.keys(TYPEN).find((x) => kannStrecke(x, von, nach));
+      return t ? { farbe: "grau", grund: "geld", typ: t } : { farbe: "grau", grund: "reichweite" };
+    }
+    // Genau die Rechnung des Rats im Linien-Fenster: Flugzeug, Platz und Preis wie dort empfohlen.
+    const r = rat(st, aid, von, nach, fest ? { fid: fest.id, typ: fest.typ } : null);
+    if (!r) return { farbe: "grau", grund: "voll" };
+    return { farbe: streckenFarbe(r.v.gewinn, r.plan.typ), typ: r.plan.typ, fid: r.plan.fid, gewinn: r.v.gewinn, plan: r.plan };
+  }
+
+  // Die zwei oder drei wichtigsten Gründe für eine geplante Linie, wichtigste zuerst. Keine Formel, keine Zahlenflut:
+  // jeder Grund ist ein Bild, zwei, drei Wörter und gut oder schlecht.
+  //   art: reisende | konkurrenz | zug | flughafen | voll | kerosin
+  function gruende(st, aid, plan, v) {
+    v = v || vorschau(st, aid, plan);
+    if (v.fehler === "reichweite" || v.fehler === "gleich") return [];
+    const km = entfernung(plan.a, plan.b);
+    const kand = [];
+    const dazu = (art, gut, text, warum, wucht) => kand.push({ art, gut, text, warum, wucht });
+    // 1. Reisende im Verhältnis zu den Sitzen des Flugzeugs (pro Richtung und Tag).
+    const r = v.nachfrage / Math.max(1, v.kap);
+    if (r >= 1.3) dazu("reisende", true, "Viele Reisende", "Mehr Reisende als Sitze: Das Flugzeug wird voll, auch zu einem höheren Preis.", Math.min(1, 0.35 + Math.log(r) / 2));
+    else if (r < 0.6) dazu("reisende", false, "Wenig Reisende", "Zu wenige Reisende für so viele Sitze: Viele Plätze bleiben leer. Ein kleineres Flugzeug passt besser.", Math.min(1, 0.4 + (0.6 - r)));
+    // 2. Rivalen auf derselben Strecke.
+    const namen = [...new Set(v.rivalen.map((x) => x.aid))];
+    const fremdKap = v.rivalen.reduce((x, e) => x + e.kap, 0);
+    if (!namen.length) dazu("konkurrenz", true, "Keine Rivalen", "Niemand sonst fliegt diese Strecke: Alle Reisenden kommen zu dir.", 0.3);
+    else dazu("konkurrenz", false, namen.length === 1 ? "1 Rivale" : namen.length + " Rivalen", (namen.length === 1 ? "Ein Rivale fliegt" : namen.length + " Rivalen fliegen") + " diese Strecke schon: Ihr teilt euch die Reisenden.", Math.min(1, 0.3 + fremdKap / (fremdKap + v.kap)));
+    // 3. Zu kurz: Viele nehmen den Zug, und das Ticket ist billig.
+    if (km < 600) dazu("zug", false, "Zu kurz", "Unter 600 km nehmen viele den Zug, und das Ticket bringt wenig.", 0.3 + 0.7 * (600 - km) / 350);
+    // 4. Miete und Landegebühren gemessen an den Einnahmen.
+    const ein = Math.max(1, v.einnahmen);
+    const fh = (v.posten.miete + v.posten.gebuehr) / ein;
+    if (fh > 0.3) dazu("flughafen", false, "Hohe Gebühren", "Landegebühren und Miete fressen viel von den Einnahmen. Große Flughäfen sind teuer, besonders für viele kurze Flüge.", Math.min(1, fh));
+    else if (fh < 0.1 && v.gewinn > 0) dazu("flughafen", true, "Wenig Gebühren", "Landegebühren und Miete sind hier klein im Vergleich zu den Einnahmen.", 0.2);
+    // 5. Die Städte sind schon voll bedient: Alle Linien teilen sich die Reisenden.
+    const fk = Math.min(v.faktor.a, v.faktor.b);
+    if (fk < 0.9) dazu("voll", false, "Viel Andrang", "In " + (v.faktor.a <= v.faktor.b ? STADT[plan.a].name : STADT[plan.b].name) + " fliegen schon so viele Linien ab, dass es nicht genug Reisende für alle gibt.", Math.min(1, 0.3 + (1 - fk)));
+    // 6. Kerosin frisst die Einnahmen (lange Strecke mit kleinem oder durstigem Flugzeug).
+    const ker = v.posten.kerosin / ein;
+    if (ker > 0.5) dazu("kerosin", false, "Viel Kerosin", "Die Strecke ist lang und das Flugzeug durstig: Kerosin kostet einen großen Teil der Einnahmen.", Math.min(1, ker - 0.1));
+    // Zur Farbe passende Gründe zuerst: Bei einer grünen Linie das Gute, bei einer roten das Schlechte.
+    // 7. Wie schnell sich das Flugzeug bezahlt macht (danach richtet sich auch die Farbe).
+    const farbe = streckenFarbe(v.gewinn, plan.typ), tage = streckenTage(v.gewinn, plan.typ);
+    if (v.gewinn > 0 && farbe === "gruen") dazu("tage", true, "Schnell bezahlt", "Das Flugzeug hat sich nach etwa " + Math.round(tage) + " Tagen bezahlt gemacht.", 0.25);
+    else if (v.gewinn > 0) dazu("tage", false, "Lange Abzahlung", "Die Linie bringt Gewinn, aber das Flugzeug ist erst nach etwa " + Math.round(tage) + " Tagen bezahlt.", farbe === "rot" ? 0.9 : 0.5);
+    const ton = farbe === "gruen" ? 1 : farbe === "rot" ? -1 : 0;
+    const rang = (x) => x.wucht + (ton === 0 ? 0 : (x.gut === (ton > 0)) ? 1 : 0);
+    return kand.sort((x, y) => rang(y) - rang(x)).slice(0, 3);
   }
 
   // ---------- Linie anlegen, ändern, einstellen ----------
@@ -2074,6 +2149,7 @@
     GESCHLECHTER, AUSSEHEN, aussehenFuer, managerPruefen, managerSetzen, anrede,
     neuesSpiel, laden, istAlterStand, klonen, entfernung, tagVon, saison, ticket, grundNachfrage, reisende, staedte, profil,
     flughafen, plaetzeGesamt, belegung, frei, platzListe, istVoll, miete,
+    zielBewertung, gruende,
     kabineGrenzen, kabineStandard, sitzeVon, takt, kannFliegen, kannStrecke, streckenFarbe, streckenTage, landeGrund, mindestKlasse, bodenzeit, linienAm, flugzeugPreis, verkaufWert, flugzeugVon, freieFlugzeuge,
     rechnung, berechnen, fixkosten, pruefen, vorschau, rat, linieAnlegen, platzWechseln, preisStufe, linieEinstellen, flugzeugVerkaufen, kabineSetzen, grundsatzSetzen, umbenennen,
     einstellen, drehkreuzPreis, drehkreuzMoeglich, drehkreuzKaufen, drehkreuzeVon,
