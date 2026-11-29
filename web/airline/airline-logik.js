@@ -32,7 +32,7 @@
     verwaltung: 500, verwaltungAb: 10, // Verwaltung pro Tag: verwaltung × Flugzeuge × (Flugzeuge − verwaltungAb). Große Flotten kosten spürbar.
     drehkreuzPreis: { 1: 0, 2: 2000000, 3: 6000000 }, drehkreuzTeurer: 2, drehkreuzLinien: 3,
     drehkreuzPlaetze: { gate: 2, vorfeld: 2 }, drehkreuzRabatt: 0.4, drehkreuzGaeste: 0.15,
-    startGeld: 1400000, startTage: [40, 70], gruenTage: 35, gelbTage: 80, rufStart: 50,
+    startGeld: 1400000, startTage: [40, 70], gruenTage: 38, gelbTage: 80, rufStart: 50,
     verkaufAnteil: 0.6, gewinnWert: 25, mindestWert: 200000,
     kreditZins: 0.002, kreditAnteil: 0.3, kreditMin: 300000, kreditSchritt: 100000,
     mahnTage: 2, letzteChanceTage: 3, rivalenPleiteTage: 6,
@@ -152,11 +152,13 @@
 
   // Erfundene Flugzeugtypen.
   // Echte Flugzeugtypen mit gerundeten echten Eckdaten (Sitze, Reichweite, Reisegeschwindigkeit).
+  // Die kleinen Flugzeuge bilden eine Leiter (Florian, 2026-11-29): ATR für kurze, dünne Strecken, Dash 8 für etwas längere
+  // oder vollere, CRJ900 für längere dünne, E195 für volle. Keins soll überall das beste sein.
   // Preise und Kosten sind fürs Spiel vereinfacht. Die internen Namen (libelle …) bleiben, damit Spielstände passen.
   const TYPEN = {
-    libelle: { name: "ATR 72", kurz: "ATR 72", gruppe: "propeller", sitze: 70, max: 78, kmh: 510, reichweite: 1500, preis: 900000, verbrauch: 2.0, groesse: 0.5, crew: 2800, boden: 0.5, stufe: 1 },
-    dash8: { name: "Dash 8-400", kurz: "Dash 8", gruppe: "propeller", sitze: 78, max: 90, kmh: 660, reichweite: 2000, preis: 1100000, verbrauch: 2.4, groesse: 0.55, crew: 3000, boden: 0.5, stufe: 1 },
-    crj900: { name: "Bombardier CRJ900", kurz: "CRJ900", gruppe: "regional", sitze: 90, max: 90, kmh: 830, reichweite: 2900, preis: 1350000, verbrauch: 2.8, groesse: 0.7, crew: 3800, boden: 0.5, stufe: 1 },
+    libelle: { name: "ATR 72", kurz: "ATR 72", gruppe: "propeller", sitze: 70, max: 78, kmh: 510, reichweite: 1500, preis: 750000, verbrauch: 2.0, groesse: 0.5, crew: 2800, boden: 0.5, stufe: 1 },
+    dash8: { name: "Dash 8-400", kurz: "Dash 8", gruppe: "propeller", sitze: 78, max: 90, kmh: 660, reichweite: 2000, preis: 1050000, verbrauch: 2.9, groesse: 0.58, crew: 3500, boden: 0.5, stufe: 1 },
+    crj900: { name: "Bombardier CRJ900", kurz: "CRJ900", gruppe: "regional", sitze: 90, max: 90, kmh: 830, reichweite: 2900, preis: 1450000, verbrauch: 3.3, groesse: 0.7, crew: 4200, boden: 0.5, stufe: 1 },
     falke: { name: "Embraer E195", kurz: "E195", gruppe: "regional", sitze: 132, max: 146, kmh: 830, reichweite: 4800, preis: 2100000, verbrauch: 3.6, groesse: 1.0, crew: 5500, boden: 0.5, stufe: 1 },
     a220: { name: "Airbus A220-300", kurz: "A220", gruppe: "regional", sitze: 140, max: 160, kmh: 830, reichweite: 6300, preis: 2500000, verbrauch: 3.5, groesse: 1.05, crew: 5800, boden: 0.75, stufe: 2 },
     b737: { name: "Boeing 737 MAX 8", kurz: "737 MAX", gruppe: "mittel", sitze: 178, max: 210, kmh: 840, reichweite: 6500, preis: 3100000, verbrauch: 4.6, groesse: 1.25, crew: 7000, boden: 0.75, stufe: 2 },
@@ -1372,7 +1374,7 @@
   }
 
   // Drei Startlinien auf einem Kontinent: zwei kleine Flughäfen, mit einem kleinen Flugzeug (Florian: klein anfangen).
-  // Farbe einer Strecke auf der Karte, gemessen daran, nach wie vielen Tagen das Flugzeug bezahlt ist: Grün bis 35 Tage,
+  // Farbe einer Strecke auf der Karte, gemessen daran, nach wie vielen Tagen das Flugzeug bezahlt ist: Grün bis 38 Tage,
   // Gelb bis 80 Tage, Rot bei Verlust oder noch länger. So ist am Start nur etwa ein Drittel der Ziele in Europa grün
   // und die erste Linie eine echte Wahl (Florian, 2026-11-29).
   const streckenTage = (gewinn, typ) => (gewinn > 0 ? TYPEN[typ].preis / gewinn : Infinity);
