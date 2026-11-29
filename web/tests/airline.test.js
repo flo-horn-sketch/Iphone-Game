@@ -624,3 +624,36 @@ test("Gate oder Vorfeld: Das Gate bringt kaum mehr Gäste, große Flugzeuge steh
   assert.ok(L.vorfeldZeit("falke") < L.vorfeldZeit("a320") && L.vorfeldZeit("a320") < L.vorfeldZeit("albatros") && L.vorfeldZeit("albatros") < L.vorfeldZeit("a380"));
   assert.ok(L.bodenzeit(p, "a320", 2) > L.bodenzeit(p, "a320", 0));
 });
+
+test("Umsteiger: Am eigenen Drehkreuz füllen Zubringer die Langstrecke, ohne Drehkreuz nicht", () => {
+  const plan = { a: "frankfurt", b: "bangalore", typ: "a350", pa: "gate", pb: "gate", stufe: "normal" };
+  const bau = (hub, zubringer) => {
+    const st = neu();
+    st.airlines[P].geld = 1e9;
+    if (hub) L.flughafen(st, "frankfurt").drehkreuz = P;
+    L.flughafen(st, "frankfurt").ausbau = 6;
+    for (const b of zubringer) assert.ok(L.linieAnlegen(st, P, { a: "frankfurt", b, typ: "falke", pa: "vorfeld", pb: "vorfeld", stufe: "normal" }).ok, b);
+    st.airlines[P].geld = 1e9;
+    return st;
+  };
+  const ziele = ["madrid", "rom", "stockholm", "lissabon", "athen", "wien", "warschau", "dublin"];
+  const ohne = L.vorschau(bau(false, ziele), P, plan);
+  const leer = L.vorschau(bau(true, []), P, plan);
+  const wenig = L.vorschau(bau(true, ziele.slice(0, 3)), P, plan);
+  const viel = L.vorschau(bau(true, ziele), P, plan);
+  // Ohne Drehkreuz und ohne Zubringer gibt es keine Umsteiger.
+  assert.equal(ohne.umsteiger, 0);
+  assert.equal(leer.umsteiger, 0);
+  // Jeder Zubringer bringt mehr Umsteiger und mehr Gewinn.
+  assert.ok(wenig.umsteiger > 0 && viel.umsteiger > wenig.umsteiger, wenig.umsteiger + " -> " + viel.umsteiger);
+  assert.ok(viel.gewinn > wenig.gewinn && wenig.gewinn > leer.gewinn);
+  // Aber nicht maßlos: höchstens die Hälfte der Nachfrage kommt als Umsteiger dazu.
+  assert.ok(viel.umAnteil <= L.REGELN.umsteigerMax * 1.5 + 1e-9);
+  assert.ok(viel.umsteiger <= viel.gaeste);
+  // Auf kurzen Strecken zählen Umsteiger viel weniger als auf langen.
+  const st = bau(true, ziele);
+  const kurz = L.umsteigerVon(st, st.airlines[P], { a: "frankfurt", b: "london" }).anteil;
+  assert.ok(kurz > 0 && kurz < viel.umAnteil / 2, kurz + " gegen " + viel.umAnteil);
+  // Der Grund steht im Linien-Fenster.
+  assert.ok(L.gruende(st, P, plan).some((g) => g.art === "umsteiger" && g.gut));
+});

@@ -73,7 +73,10 @@ function botZug(st, opt) {
     for (let i = 0; i < 16; i++) {
       // Meist von den eigenen Flughäfen aus, manchmal ganz woanders (vor allem, wenn dort alles voll ist).
       const heim = L.ALLE.filter((c) => c.r === kont);
+      // Wer ein Drehkreuz hat, baut gern von dort aus: Jede Linie mehr bringt den anderen Umsteiger.
+      const meineHubs = eigene.filter((c) => L.flughafen(st, c).drehkreuz === P);
       const von = hubZiel && L.linienAm(st, P, hubZiel) < L.REGELN.drehkreuzLinien && Math.random() < 0.7 ? hubZiel
+        : meineHubs.length && Math.random() < 0.5 ? meineHubs[Math.floor(Math.random() * meineHubs.length)]
         : Math.random() < 0.3 ? heim[Math.floor(Math.random() * heim.length)].id : eigene[Math.floor(Math.random() * eigene.length)];
       let pool = Math.random() < (st.ziel >= 5 ? 0.4 : 0.85) ? L.ALLE.filter((c) => c.r === kont) : L.ALLE;
       if (st.ziel === 1 && Math.random() < 0.6) pool = pool.filter((c) => c.k >= 2);       // Ziel 2: ein großer Flughafen
