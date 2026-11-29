@@ -22,26 +22,26 @@
     zoegern: 0.6, preisGefuehl: 1,                           // je kleiner, desto mehr Gäste steigen bei wenig Angebot trotzdem ein
     plaetze: { 1: { gate: 2, vorfeld: 4 }, 2: { gate: 4, vorfeld: 6 }, 3: { gate: 6, vorfeld: 8 } },
     ausbau: { gate: 1, vorfeld: 2 }, ausbauMax: 2, ausbauTage: 7,
-    miete: { gate: { 1: 4000, 2: 9000, 3: 18000 }, vorfeld: { 1: 500, 2: 1500, 3: 3500 } },   // pro Tag
-    gateEco: 0.02, gateVorne: 0.12,  // am Gate zahlt jeder Gast etwas mehr, in Business und First deutlich mehr (je Ende)
+    miete: { gate: { 1: 5000, 2: 9000, 3: 18000 }, vorfeld: { 1: 500, 2: 1500, 3: 3500 } },   // pro Tag
+    gateEco: 0.01, gateVorne: 0.12,  // am Gate zahlt jeder Gast etwas mehr, in Business und First deutlich mehr (je Ende)
     gateAnziehung: 1.08,             // auf geteilten Linien gewinnt das Gate gegen das Vorfeld (je Ende)
     gateRuf: 15,                     // wer viel am Gate steht, hat einen besseren Ruf
     gebuehr: { 1: 1200, 2: 3600, 3: 8000 },  // pro Landung, mal Flugzeuggröße
     qualitaet: 0.05, mitteBonus: 0.45,
     technik: 6500,                   // Wartung, Abschreibung, Bodendienst: pro Flugstunde mal Flugzeuggröße
     verwaltung: 500, verwaltungAb: 10, // Verwaltung pro Tag: verwaltung × Flugzeuge × (Flugzeuge − verwaltungAb). Große Flotten kosten spürbar.
-    drehkreuzPreis: { 1: 0, 2: 2000000, 3: 6000000 }, drehkreuzTeurer: 2,
+    drehkreuzPreis: { 1: 0, 2: 2000000, 3: 6000000 }, drehkreuzTeurer: 2, drehkreuzLinien: 3,
     drehkreuzPlaetze: { gate: 2, vorfeld: 2 }, drehkreuzRabatt: 0.4, drehkreuzGaeste: 0.15,
-    startGeld: 1300000, rufStart: 50,
+    startGeld: 1400000, startTage: [40, 70], gruenTage: 35, gelbTage: 80, rufStart: 50,
     verkaufAnteil: 0.6, gewinnWert: 25, mindestWert: 200000,
     kreditZins: 0.002, kreditAnteil: 0.3, kreditMin: 300000, kreditSchritt: 100000,
     mahnTage: 2, letzteChanceTage: 3, rivalenPleiteTage: 6,
-    kursDruck: 0.012, rueckkaufAufschlag: 0.3, mehrheit: 51, dividende: 0.25, kursTage: 60,
+    kursDruck: 0.012, boersenGebuehr: 0.005, rueckkaufAufschlag: 0.3, mehrheit: 51, dividende: 0.25, kursTage: 60,
     spanne: { 0: 0.45, 1: 0.25, 2: 0.14, 3: 0.06 },   // so ungenau ist die Schätzung ohne und mit Analyst (Sterne)
     auktionStart: { 1: 200000, 2: 600000, 3: 1500000 }, auktionSchritt: { 1: 50000, 2: 100000, 3: 250000 },
     auktionWert: { 1: 500000, 2: 1500000, 3: 4000000 },
     saisonTage: 7,
-    zielBelohnung: [200000, 500000, 1000000, 2000000, 5000000, 10000000],
+    zielBelohnung: [500000, 700000, 1000000, 2000000, 5000000, 10000000],
   };
   // ---------- Grundsätze der Airline ----------
   // Statt fester Service-Stufen legt man einzelne Grundsätze fest. Daraus ergibt sich, wen man anlockt.
@@ -66,8 +66,8 @@
       inklusive: { name: "Inklusive", text: "", fakt: "Bringt kein Geld, kostet keine Gäste.", komfort: 0 },
       gebuehr: { name: "Gebühr", text: "+9 € pro Gast", fakt: "Bringt dir 9 € pro Gast. Gäste mögen es weniger.", komfort: -0.7, extra: 9 } } },
     boarding: { name: "Boarding", icon: "⏱️", optionen: {
-      schnell: { name: "Schnell", text: "30 Min am Boden", fakt: "Flugzeuge stehen nur 30 Minuten am Boden: Es passen mehr Flüge in den Tag. Gäste fühlen sich gehetzt.", komfort: -0.3, wende: 0.5 },
-      gruendlich: { name: "Gründlich", text: "45 Min am Boden", fakt: "Flugzeuge stehen 45 Minuten am Boden.", komfort: 0, wende: 0.75 } } },
+      schnell: { name: "Schnell", text: "kurz am Boden", fakt: "Flugzeuge stehen so kurz wie möglich am Boden: Es passen mehr Flüge in den Tag. Gäste fühlen sich gehetzt.", komfort: -0.3, wende: 0 },
+      gruendlich: { name: "Gründlich", text: "15 Min länger am Boden", fakt: "Flugzeuge stehen 15 Minuten länger am Boden. Gäste steigen in Ruhe ein.", komfort: 0, wende: 0.25 } } },
   };
   const VORLAGEN = {
     billig: { sitz: "eng", essen: "keins", essenZahlen: "aufpreis", platzwahl: "gebuehr", koffer: "gebuehr", boarding: "schnell" },
@@ -154,18 +154,18 @@
   // Echte Flugzeugtypen mit gerundeten echten Eckdaten (Sitze, Reichweite, Reisegeschwindigkeit).
   // Preise und Kosten sind fürs Spiel vereinfacht. Die internen Namen (libelle …) bleiben, damit Spielstände passen.
   const TYPEN = {
-    libelle: { name: "ATR 72", kurz: "ATR 72", gruppe: "propeller", sitze: 70, kmh: 510, reichweite: 1500, preis: 900000, verbrauch: 2.0, groesse: 0.5, crew: 2800, stufe: 1 },
-    dash8: { name: "Dash 8-400", kurz: "Dash 8", gruppe: "propeller", sitze: 78, kmh: 660, reichweite: 2000, preis: 1100000, verbrauch: 2.4, groesse: 0.55, crew: 3000, stufe: 1 },
-    crj900: { name: "Bombardier CRJ900", kurz: "CRJ900", gruppe: "regional", sitze: 90, kmh: 830, reichweite: 2900, preis: 1350000, verbrauch: 2.8, groesse: 0.7, crew: 3800, stufe: 1 },
-    falke: { name: "Embraer E195", kurz: "E195", gruppe: "regional", sitze: 132, kmh: 830, reichweite: 4800, preis: 2100000, verbrauch: 3.6, groesse: 1.0, crew: 5500, stufe: 1 },
-    a220: { name: "Airbus A220-300", kurz: "A220", gruppe: "regional", sitze: 140, kmh: 830, reichweite: 6300, preis: 2500000, verbrauch: 3.5, groesse: 1.05, crew: 5800, stufe: 2 },
-    b737: { name: "Boeing 737 MAX 8", kurz: "737 MAX", gruppe: "mittel", sitze: 178, kmh: 840, reichweite: 6500, preis: 3100000, verbrauch: 4.6, groesse: 1.25, crew: 7000, stufe: 2 },
-    a320: { name: "Airbus A320neo", kurz: "A320", gruppe: "mittel", sitze: 180, kmh: 840, reichweite: 6300, preis: 3200000, verbrauch: 4.5, groesse: 1.25, crew: 7000, stufe: 2 },
-    kranich: { name: "Airbus A321neo", kurz: "A321", gruppe: "mittel", sitze: 200, kmh: 840, reichweite: 7400, preis: 3600000, verbrauch: 5.0, groesse: 1.35, crew: 7500, stufe: 2 },
-    albatros: { name: "Boeing 787-9", kurz: "787", gruppe: "lang", sitze: 290, kmh: 900, reichweite: 14000, preis: 6200000, verbrauch: 7.6, groesse: 2.0, crew: 12000, stufe: 3 },
-    a350: { name: "Airbus A350-900", kurz: "A350", gruppe: "lang", sitze: 315, kmh: 910, reichweite: 15000, preis: 7000000, verbrauch: 8.0, groesse: 2.1, crew: 13000, stufe: 3 },
-    b777: { name: "Boeing 777-300ER", kurz: "777", gruppe: "lang", sitze: 396, kmh: 900, reichweite: 13600, preis: 8500000, verbrauch: 10.6, groesse: 2.6, crew: 15500, stufe: 3 },
-    a380: { name: "Airbus A380", kurz: "A380", gruppe: "lang", sitze: 575, kmh: 900, reichweite: 15000, preis: 13500000, verbrauch: 16.5, groesse: 3.6, crew: 22000, stufe: 4 },
+    libelle: { name: "ATR 72", kurz: "ATR 72", gruppe: "propeller", sitze: 70, max: 78, kmh: 510, reichweite: 1500, preis: 900000, verbrauch: 2.0, groesse: 0.5, crew: 2800, boden: 0.5, stufe: 1 },
+    dash8: { name: "Dash 8-400", kurz: "Dash 8", gruppe: "propeller", sitze: 78, max: 90, kmh: 660, reichweite: 2000, preis: 1100000, verbrauch: 2.4, groesse: 0.55, crew: 3000, boden: 0.5, stufe: 1 },
+    crj900: { name: "Bombardier CRJ900", kurz: "CRJ900", gruppe: "regional", sitze: 90, max: 90, kmh: 830, reichweite: 2900, preis: 1350000, verbrauch: 2.8, groesse: 0.7, crew: 3800, boden: 0.5, stufe: 1 },
+    falke: { name: "Embraer E195", kurz: "E195", gruppe: "regional", sitze: 132, max: 146, kmh: 830, reichweite: 4800, preis: 2100000, verbrauch: 3.6, groesse: 1.0, crew: 5500, boden: 0.5, stufe: 1 },
+    a220: { name: "Airbus A220-300", kurz: "A220", gruppe: "regional", sitze: 140, max: 160, kmh: 830, reichweite: 6300, preis: 2500000, verbrauch: 3.5, groesse: 1.05, crew: 5800, boden: 0.75, stufe: 2 },
+    b737: { name: "Boeing 737 MAX 8", kurz: "737 MAX", gruppe: "mittel", sitze: 178, max: 210, kmh: 840, reichweite: 6500, preis: 3100000, verbrauch: 4.6, groesse: 1.25, crew: 7000, boden: 0.75, stufe: 2 },
+    a320: { name: "Airbus A320neo", kurz: "A320", gruppe: "mittel", sitze: 180, max: 194, kmh: 840, reichweite: 6300, preis: 3200000, verbrauch: 4.5, groesse: 1.25, crew: 7000, boden: 0.75, stufe: 2 },
+    kranich: { name: "Airbus A321neo", kurz: "A321", gruppe: "mittel", sitze: 200, max: 244, kmh: 840, reichweite: 7400, preis: 3600000, verbrauch: 5.0, groesse: 1.35, crew: 7500, boden: 0.75, stufe: 2 },
+    albatros: { name: "Boeing 787-9", kurz: "787", gruppe: "lang", sitze: 290, max: 420, kmh: 900, reichweite: 14000, preis: 6200000, verbrauch: 7.6, groesse: 2.0, crew: 12000, boden: 1, stufe: 3 },
+    a350: { name: "Airbus A350-900", kurz: "A350", gruppe: "lang", sitze: 315, max: 440, kmh: 910, reichweite: 15000, preis: 7000000, verbrauch: 8.0, groesse: 2.1, crew: 13000, boden: 1, stufe: 3 },
+    b777: { name: "Boeing 777-300ER", kurz: "777", gruppe: "lang", sitze: 396, max: 550, kmh: 900, reichweite: 13600, preis: 8500000, verbrauch: 10.6, groesse: 2.6, crew: 15500, boden: 1, stufe: 3 },
+    a380: { name: "Airbus A380", kurz: "A380", gruppe: "lang", sitze: 575, max: 853, kmh: 900, reichweite: 15000, preis: 13500000, verbrauch: 16.5, groesse: 3.6, crew: 22000, boden: 1.5, stufe: 4 },
   };
   const GRUPPEN = { propeller: "Propeller", regional: "Regionaljets", mittel: "Mittelstrecke", lang: "Langstrecke" };
 
@@ -279,10 +279,10 @@
     { id: "daressalaam", name: "Daressalam", lon: 39.2, lat: -6.88, g: 2.5, w: 0.3, k: 1 },
     { id: "luanda", name: "Luanda", lon: 13.23, lat: -8.86, g: 2.5, w: 0.35, k: 1 },
     { id: "dubai", name: "Dubai", lon: 55.36, lat: 25.25, g: 11, w: 0.45, k: 3 },
-    { id: "doha", name: "Doha", lon: 51.61, lat: 25.27, g: 5, w: 0.45, k: 1 },
+    { id: "doha", name: "Doha", lon: 51.61, lat: 25.27, g: 6, w: 0.45, k: 2 },
     { id: "telaviv", name: "Tel Aviv", lon: 34.89, lat: 32.01, g: 4.5, w: 0.45, k: 1 },
     { id: "riad", name: "Riad", lon: 46.7, lat: 24.96, g: 5, w: 0.45, k: 2 },
-    { id: "abudhabi", name: "Abu Dhabi", lon: 54.65, lat: 24.43, g: 5, w: 0.45, k: 1 },
+    { id: "abudhabi", name: "Abu Dhabi", lon: 54.65, lat: 24.43, g: 5, w: 0.45, k: 2 },
     { id: "dschidda", name: "Dschidda", lon: 39.16, lat: 21.68, g: 4, w: 0.3, k: 1 },
     { id: "amman", name: "Amman", lon: 35.99, lat: 31.72, g: 3, w: 0.35, k: 1 },
     { id: "maskat", name: "Maskat", lon: 58.28, lat: 23.59, g: 2.5, w: 0.35, k: 1 },
@@ -315,13 +315,13 @@
     { id: "colombo", name: "Colombo", lon: 79.88, lat: 7.18, g: 3, w: 0.2, k: 1, t: "tropen" },
     { id: "sydney", name: "Sydney", lon: 151.18, lat: -33.95, g: 8, w: 0.4, k: 3, t: "sued" },
     { id: "melbourne", name: "Melbourne", lon: 144.84, lat: -37.67, g: 6, w: 0.4, k: 2 },
-    { id: "perth", name: "Perth", lon: 115.97, lat: -31.94, g: 3.5, w: 0.4, k: 1, t: "sued" },
-    { id: "auckland", name: "Auckland", lon: 174.79, lat: -37.01, g: 4, w: 0.35, k: 2, t: "sued" },
+    { id: "perth", name: "Perth", lon: 115.97, lat: -31.94, g: 4, w: 0.4, k: 1, t: "sued" },
+    { id: "auckland", name: "Auckland", lon: 174.79, lat: -37.01, g: 5, w: 0.35, k: 2, t: "sued" },
     { id: "brisbane", name: "Brisbane", lon: 153.12, lat: -27.38, g: 5, w: 0.4, k: 2, t: "sued" },
-    { id: "adelaide", name: "Adelaide", lon: 138.53, lat: -34.95, g: 2.5, w: 0.35, k: 1, t: "sued" },
+    { id: "adelaide", name: "Adelaide", lon: 138.53, lat: -34.95, g: 3.5, w: 0.35, k: 1, t: "sued" },
     { id: "cairns", name: "Cairns", lon: 145.75, lat: -16.88, g: 2.5, w: 0.05, k: 1, t: "tropen" },
-    { id: "wellington", name: "Wellington", lon: 174.81, lat: -41.33, g: 2.5, w: 0.45, k: 1, t: "sued" },
-    { id: "christchurch", name: "Christchurch", lon: 172.53, lat: -43.49, g: 2, w: 0.3, k: 1, t: "sued" },
+    { id: "wellington", name: "Wellington", lon: 174.81, lat: -41.33, g: 3, w: 0.45, k: 1, t: "sued" },
+    { id: "christchurch", name: "Christchurch", lon: 172.53, lat: -43.49, g: 3, w: 0.3, k: 1, t: "sued" },
     { id: "sotschi", name: "Sotschi", lon: 39.95, lat: 43.45, g: 2.5, w: 0.1, k: 1, t: "sonne", r: "europa" },
     { id: "jekaterinburg", name: "Jekaterinburg", lon: 60.8, lat: 56.74, g: 3, w: 0.4, k: 1, r: "asien" },
     { id: "nowosibirsk", name: "Nowosibirsk", lon: 82.65, lat: 55.01, g: 3, w: 0.4, k: 1, t: "schnee", r: "asien" },
@@ -339,8 +339,13 @@
     { id: "cusco", name: "Cusco", lon: -71.94, lat: -13.54, g: 1.5, w: 0.05, k: 1 },
     { id: "cebu", name: "Cebu", lon: 123.98, lat: 10.31, g: 2.5, w: 0.15, k: 1, t: "tropen" },
     { id: "danang", name: "Da Nang", lon: 108.2, lat: 16.04, g: 2, w: 0.1, k: 1, t: "tropen" },
-    { id: "hobart", name: "Hobart", lon: 147.51, lat: -42.84, g: 1.5, w: 0.3, k: 1, t: "sued" },
-    { id: "nadi", name: "Fidschi", lon: 177.44, lat: -17.76, g: 1.5, w: 0.02, k: 1, t: "tropen" },
+    { id: "hobart", name: "Hobart", lon: 147.51, lat: -42.84, g: 2, w: 0.3, k: 1, t: "sued" },
+    { id: "canberra", name: "Canberra", lon: 149.19, lat: -35.31, g: 2, w: 0.6, k: 1, t: "sued" },
+    { id: "goldcoast", name: "Gold Coast", lon: 153.51, lat: -28.16, g: 2.5, w: 0.05, k: 1, t: "sued" },
+    { id: "darwin", name: "Darwin", lon: 130.88, lat: -12.41, g: 1.5, w: 0.3, k: 1, t: "tropen" },
+    { id: "queenstown", name: "Queenstown", lon: 168.74, lat: -45.02, g: 2, w: 0.02, k: 1, t: "sued" },
+    { id: "noumea", name: "Nouméa", lon: 166.21, lat: -22.01, g: 1.5, w: 0.1, k: 1, t: "tropen" },
+    { id: "nadi", name: "Fidschi", lon: 177.44, lat: -17.76, g: 2.5, w: 0.02, k: 1, t: "tropen" },
   ];
   // Kontinent, grob nach Lage.
   function kontinentVon(c, europa) {
@@ -607,24 +612,34 @@
     return { business: b, first: art === "premium" ? Math.min(g.first, 0.1) : 0 };
   }
   // Sitze je Klasse: Business braucht doppelt so viel Platz, First dreimal so viel.
+  // Enge Bestuhlung bringt mehr Sitze, aber nie mehr, als der Hersteller für den Typ zulässt.
+  const sitzPlaetze = (t, sv) => Math.min(Math.round(t.sitze * sv.sitze), t.max || Infinity);
   function sitzeVon(a, f) {
     const t = TYPEN[f.typ], sv = profil(a);
-    const plaetze = Math.round(t.sitze * sv.sitze);
+    const plaetze = sitzPlaetze(t, sv);
     const k = f.kabine || { business: 0, first: 0 };
     const first = plaetze * k.first / KLASSEN.first.platz, business = plaetze * k.business / KLASSEN.business.platz;
     const eco = plaetze * (1 - k.first - k.business);
     return { first, business, eco, gesamt: first + business + eco };
   }
   // Wie oft pendelt ein Flugzeug am Tag? Kurzstrecke oft, Langstrecke selten (Florian, 2026-11-29).
+  // Am Boden: kleine Flugzeuge 30 Minuten, Mittelstrecke 45, Großraum 60, A380 90. "Gründlich" einsteigen kostet 15 Minuten mehr.
+  const bodenzeit = (a, typ) => TYPEN[typ].boden + profil(a).wende;
   function takt(a, typ, km) {
     const t = TYPEN[typ];
     const flug = km / t.kmh + REGELN.rollen;
-    const umlauf = 2 * (flug + profil(a).wende);
-    const stunden = km > 3000 ? REGELN.stundenLang : REGELN.stunden;
+    const umlauf = 2 * (flug + bodenzeit(a, typ));
+    // Zwischen 2.500 und 4.000 km steigt die Zeit in der Luft gleichmäßig von 17 auf 20 Stunden (kein Sprung mehr bei 3.000 km).
+    const stunden = REGELN.stunden + (REGELN.stundenLang - REGELN.stunden) * Math.max(0, Math.min(1, (km - 2500) / 1500));
     const rt = Math.min(REGELN.maxUmlaeufe, stunden / umlauf);
     return { flug, umlauf, rt, fluege: 2 * rt };
   }
   const kannFliegen = (typ, km) => TYPEN[typ].reichweite >= km;
+  // Große Flugzeuge brauchen große Flughäfen: Großraum (787, A350, 777) nur Großflughafen oder Weltdrehkreuz, der A380 nur
+  // Weltdrehkreuz (Florian, 2026-11-29). Liefert null oder den Grund.
+  const mindestKlasse = (typ) => (TYPEN[typ].stufe >= 4 ? 3 : TYPEN[typ].stufe >= 3 ? 2 : 1);
+  const landeGrund = (typ, stadt) => (STADT[stadt].k >= mindestKlasse(typ) ? null : TYPEN[typ].stufe >= 4 ? "welt" : "gross");
+  const kannStrecke = (typ, a, b) => kannFliegen(typ, entfernung(a, b)) && !landeGrund(typ, a) && !landeGrund(typ, b);
   const flugzeugPreis = (typ) => TYPEN[typ].preis;
   const verkaufWert = (f) => Math.round(TYPEN[f.typ].preis * REGELN.verkaufAnteil);
 
@@ -833,6 +848,8 @@
     if (!plan.a || !plan.b || plan.a === plan.b) return "gleich";
     const km = entfernung(plan.a, plan.b);
     if (!kannFliegen(plan.typ, km)) return "reichweite";
+    const lg = landeGrund(plan.typ, plan.a) || landeGrund(plan.typ, plan.b);
+    if (lg) return lg;
     const alt = plan.fid ? flugzeugVon(a, plan.fid) : null;
     for (const [s, art, altArt] of [[plan.a, plan.pa, alt && alt.linie && alt.linie.a === plan.a ? alt.linie.pa : alt && alt.linie && alt.linie.b === plan.a ? alt.linie.pb : null],
       [plan.b, plan.pb, alt && alt.linie && alt.linie.a === plan.b ? alt.linie.pa : alt && alt.linie && alt.linie.b === plan.b ? alt.linie.pb : null]]) {
@@ -869,12 +886,10 @@
     const air = st.airlines[aid];
     const km = entfernung(a, b);
     const typen = [];
-    for (const f of freieFlugzeuge(air)) if (kannFliegen(f.typ, km)) typen.push({ typ: f.typ, fid: f.id });
+    for (const f of freieFlugzeuge(air)) if (kannStrecke(f.typ, a, b)) typen.push({ typ: f.typ, fid: f.id });
     if (fest && fest.fid) { const f = flugzeugVon(air, fest.fid); if (f && !typen.some((x) => x.fid === f.id)) typen.push({ typ: f.typ, fid: f.id }); }
-    const kaufbar = Object.keys(TYPEN).filter((t) => kannFliegen(t, km) && TYPEN[t].preis <= air.geld);
-    // Nicht alle durchrechnen: die drei kleinsten passenden und die zwei größten bezahlbaren.
-    const auswahl = [...new Set([...kaufbar.slice(0, 3), ...kaufbar.slice(-2)])];
-    for (const t of auswahl) typen.push({ typ: t, fid: null });
+    // Alle bezahlbaren Typen ansehen (mit der schnellen Rechnung geht das), nicht nur die kleinsten und größten.
+    for (const t of Object.keys(TYPEN)) if (kannStrecke(t, a, b) && TYPEN[t].preis <= air.geld) typen.push({ typ: t, fid: null });
     let best = null;
     const platzWahl = (s) => ARTEN.filter((art) => frei(st, s, art, aid) > 0 || (fest && fest.fid && (() => { const f = flugzeugVon(air, fest.fid); return f && f.linie && ((f.linie.a === s && f.linie.pa === art) || (f.linie.b === s && f.linie.pb === art)); })()));
     const pas = fest && fest.pa ? [fest.pa] : platzWahl(a), pbs = fest && fest.pb ? [fest.pb] : platzWahl(b);
@@ -882,11 +897,11 @@
     for (const t of typWahl) for (const pa of pas) for (const pb of pbs) for (const stufe of (fest && fest.stufe ? [fest.stufe] : Object.keys(STUFEN))) {
       const plan = { a, b, typ: t.typ, fid: t.fid, pa, pb, stufe };
       if (pruefen(st, aid, plan)) continue;
-      const v = vorschau(st, aid, plan);
       // Ein neues Flugzeug muss sich lohnen: der Kaufpreis zählt mit (verteilt auf 120 Tage).
-      const wert = v.gewinn - (t.fid ? 0 : flugzeugPreis(t.typ) / 120);
-      if (!best || wert > best.wert) best = { wert, plan, v };
+      const wert = wirkung(st, aid, plan).delta - (t.fid ? 0 : flugzeugPreis(t.typ) / 120);
+      if (!best || wert > best.wert) best = { wert, plan };
     }
+    if (best) best.v = vorschau(st, aid, best.plan);
     return best;
   }
 
@@ -911,7 +926,7 @@
       if (i >= 0) fh.reserviert.splice(i, 1);
     }
     geaendert(st);
-    if (aid === SPIELER) kiAergern(st, plan.a, plan.b);
+    if (aid === SPIELER) { if (!st.heimat) st.heimat = STADT[plan.a].r; kiAergern(st, plan.a, plan.b); }
     return { ok: true, fid: f.id };
   }
   // Platz an einem Ende wechseln (Gate oder Vorfeld), wenn frei.
@@ -993,10 +1008,12 @@
     const schon = Object.values(st.flughaefen).filter((f) => f.drehkreuz === aid).length;
     return REGELN.drehkreuzPreis[k] * Math.pow(REGELN.drehkreuzTeurer, schon);
   }
+  const linienAm = (st, aid, stadt) => st.airlines[aid].flotte.filter((f) => f.linie && (f.linie.a === stadt || f.linie.b === stadt)).length;
   function drehkreuzMoeglich(st, aid, stadt) {
     if (STADT[stadt].k < 2) return "klein";
     const f = flughafen(st, stadt);
     if (f.drehkreuz) return f.drehkreuz === aid ? "deins" : "vergeben";
+    if (linienAm(st, aid, stadt) < REGELN.drehkreuzLinien) return "linien";
     if (st.airlines[aid].geld < drehkreuzPreis(st, aid, stadt)) return "geld";
     return null;
   }
@@ -1031,8 +1048,11 @@
   const anteil = (st, besitzer, ziel) => (st.aktien[ziel] && st.aktien[ziel].halter[besitzer]) || 0;
   const r2 = (x) => Math.round(x * 100) / 100;
   // Was kosten x % (große Käufe treiben den Preis)?
-  const kaufPreis = (st, ziel, pct) => kurs(st, ziel) * pct * (1 + pct * REGELN.kursDruck);
-  const verkaufErloes = (st, ziel, pct) => kurs(st, ziel) * pct * (1 - pct * REGELN.kursDruck * 0.7);
+  // Jeder gekaufte Anteil hebt den Kurs ein wenig, jeder verkaufte senkt ihn genauso. Gerechnet wird stufenlos, damit es
+  // egal ist, ob man in einem Stück oder in vielen kleinen kauft: Hin und zurück kostet immer nur die Gebühr, nie bringt es Geld.
+  const kursNach = (pct) => Math.exp(pct * REGELN.kursDruck);
+  const kaufPreis = (st, ziel, pct) => kurs(st, ziel) * (kursNach(pct) - 1) / REGELN.kursDruck * (1 + REGELN.boersenGebuehr);
+  const verkaufErloes = (st, ziel, pct) => kurs(st, ziel) * (1 - kursNach(-pct)) / REGELN.kursDruck * (1 - REGELN.boersenGebuehr);
   function halterSetzen(st, ziel, wer, delta) {
     const h = st.aktien[ziel].halter;
     h[wer] = r2((h[wer] || 0) + delta);
@@ -1075,7 +1095,7 @@
     if (vonBoerse > 0) halterSetzen(st, ziel, "boerse", -vonBoerse);
     for (const [w, n] of vonRivalen) { halterSetzen(st, ziel, w, -n); st.airlines[w].geld += kurs(st, ziel) * n * (1 + REGELN.rueckkaufAufschlag); }
     halterSetzen(st, ziel, kaeufer, pct);
-    st.aktien[ziel].kurs *= 1 + pct * REGELN.kursDruck;
+    st.aktien[ziel].kurs *= kursNach(vonBoerse);
     geaendert(st);
     uebernahmePruefen(st, ziel);
     return { ok: true, kosten, pct };
@@ -1087,7 +1107,7 @@
     st.airlines[verkaeufer].geld += erloes;
     halterSetzen(st, ziel, verkaeufer, -pct);
     halterSetzen(st, ziel, "boerse", pct);
-    st.aktien[ziel].kurs *= 1 - pct * REGELN.kursDruck * 0.7;
+    st.aktien[ziel].kurs *= kursNach(-pct);
     geaendert(st);
     return { ok: true, erloes, pct };
   }
@@ -1152,16 +1172,12 @@
     a.letzteDividende = raus;
     return raus;
   }
-  // Rivalen mit übervoller Kasse schütten aus. Was an die Gründer geht, ist weg, der Rest geht an die Anteilseigner.
+  // Rivalen mit übervoller Kasse legen das Geld zurück (Gründer, Rücklagen). Es zählt nicht mehr zum Firmenwert und geht
+  // nicht an die Anteilseigner: Sonst würde reich, wer nur Aktien hält und andere fliegen lässt.
   function sonderDividende(st, aid, betrag) {
     const a = st.airlines[aid];
-    for (const [wer, p] of Object.entries(st.aktien[aid].halter)) {
-      if (wer === "boerse" || wer === aid || !st.airlines[wer] || st.airlines[wer].weg) continue;
-      st.airlines[wer].geld += betrag * p / 100;
-      st.airlines[wer].dividenden = (st.airlines[wer].dividenden || 0) + betrag * p / 100;
-    }
     a.geld -= betrag;
-    a.sonder = Math.round(betrag);
+    a.ruecklage = Math.round((a.ruecklage || 0) + betrag);
   }
   function kurseTag(st) {
     for (const aid of st.reihenfolge) {
@@ -1281,36 +1297,47 @@
   }
 
   // Drei Startlinien auf einem Kontinent: zwei kleine Flughäfen, mit einem kleinen Flugzeug (Florian: klein anfangen).
+  // Farbe einer Strecke auf der Karte, gemessen daran, nach wie vielen Tagen das Flugzeug bezahlt ist: Grün bis 35 Tage,
+  // Gelb bis 80 Tage, Rot bei Verlust oder noch länger. So ist am Start nur etwa ein Drittel der Ziele in Europa grün
+  // und die erste Linie eine echte Wahl (Florian, 2026-11-29).
+  const streckenTage = (gewinn, typ) => (gewinn > 0 ? TYPEN[typ].preis / gewinn : Infinity);
+  const streckenFarbe = (gewinn, typ) => { const t = streckenTage(gewinn, typ); return t <= REGELN.gruenTage ? "gruen" : t <= REGELN.gelbTage ? "gelb" : "rot"; };
   function angebote(st, kontinent) {
     const orte = ALLE.filter((c) => c.r === kontinent && c.k <= 2);
-    const typ = "libelle";
-    const out = [], genutzt = new Set();
-    // Erst zwei kleine Flughäfen und lauter verschiedene. Wo das nicht reicht (Ozeanien), darf ein Ende ein großer Flughafen
-    // sein oder sich ein Flughafen wiederholen.
-    for (const [maxK, streng] of [[2, true], [3, true], [3, false]]) {
-      if (out.length === 3) break;
-      const liste = [];
-      for (let i = 0; i < orte.length; i++) for (let j = i + 1; j < orte.length; j++) {
-        if (orte[i].k + orte[j].k > maxK) continue;
-        const a = orte[i].k <= orte[j].k ? orte[i].id : orte[j].id, b = a === orte[i].id ? orte[j].id : orte[i].id, km = entfernung(a, b);
-        if (km < 250 || km > 1450) continue;
-        if (out.some((o) => o.plan.a === a && o.plan.b === b)) continue;
-        const pa = frei(st, a, "vorfeld", SPIELER) ? "vorfeld" : "gate", pb = frei(st, b, "vorfeld", SPIELER) ? "vorfeld" : "gate";
-        const plan = { a, b, typ, pa, pb, stufe: "normal" };
+    const geld = st.airlines[SPIELER].geld;
+    const typen = ["libelle", "dash8"].filter((t) => TYPEN[t].preis <= geld);
+    // Alle kurzen Strecken genau durchrechnen (mit der schnellen Rechnung geht das): beide kleinen Flugzeuge, alle drei
+    // Preise. So zeigt das Angebot dieselbe Zahl wie später das Linien-Fenster.
+    const alle = [];
+    for (let i = 0; i < orte.length; i++) for (let j = i + 1; j < orte.length; j++) {
+      const a = orte[i].k <= orte[j].k ? orte[i].id : orte[j].id, b = a === orte[i].id ? orte[j].id : orte[i].id, km = entfernung(a, b);
+      if (km < 250) continue;
+      const pa = frei(st, a, "vorfeld", SPIELER) ? "vorfeld" : "gate", pb = frei(st, b, "vorfeld", SPIELER) ? "vorfeld" : "gate";
+      let best = null;
+      for (const typ of typen) for (const stufe of Object.keys(STUFEN)) {
+        const plan = { a, b, typ, pa, pb, stufe };
         if (pruefen(st, SPIELER, plan)) continue;
-        liste.push({ plan, schnell: schnell(st, SPIELER, a, b, typ, pa, pb) });
+        const gewinn = wirkung(st, SPIELER, plan).delta, tage = gewinn > 0 ? TYPEN[typ].preis / gewinn : Infinity;
+        if (!best || tage < best.tage) best = { plan, gewinn, tage, gross: orte[i].k + orte[j].k > 2 };
       }
-      liste.sort((x, y) => y.schnell - x.schnell);
-      for (const x of liste.slice(0, 40)) {
+      if (best && best.gewinn > 0) alle.push(best);
+    }
+    alle.sort((x, y) => x.tage - y.tage);
+    // Drei ordentliche Angebote: nicht die allerbesten (langsamer Start), aber keins, das kaum etwas abwirft. Gemessen wird,
+    // nach wie vielen Tagen das Flugzeug bezahlt ist. Am liebsten zwei kleine Flughäfen und lauter verschiedene. Wo das
+    // nicht reicht (Ozeanien), darf ein Ende ein großer Flughafen sein oder sich ein Flughafen wiederholen.
+    const out = [], genutzt = new Set();
+    const nimm = (x) => { const v = vorschau(st, SPIELER, x.plan); out.push({ plan: x.plan, gewinn: v.gewinn, spanne: v.spanne }); genutzt.add(x.plan.a); genutzt.add(x.plan.b); };
+    const [schnellste, langsamste] = REGELN.startTage;
+    for (const [gross, streng, grenze] of [[false, true, langsamste], [true, true, langsamste], [true, false, langsamste], [true, true, Infinity], [true, false, Infinity]]) {
+      for (const x of alle) {
         if (out.length === 3) break;
+        if (x.tage > grenze || x.tage < schnellste || (x.gross && !gross) || out.some((o) => o.plan === x.plan)) continue;
         if (streng && (genutzt.has(x.plan.a) || genutzt.has(x.plan.b))) continue;
-        const v = vorschau(st, SPIELER, x.plan);
-        if (v.gewinn <= 0) continue;
-        out.push({ plan: x.plan, gewinn: v.gewinn, spanne: v.spanne });
-        genutzt.add(x.plan.a); genutzt.add(x.plan.b);
+        nimm(x);
       }
     }
-    return out;
+    return out.sort((x, y) => y.gewinn - x.gewinn);
   }
 
   // ---------- Rivalen ----------
@@ -1333,7 +1360,7 @@
     const rg = rechnung(st);
     const fremde = (rg.angebote[paar(a, b)] || []).filter((e) => e.aid !== aid);
     const fremdKap = fremde.reduce((x, e) => x + e.kap, 0);
-    const kap = Math.round(t.sitze * sv.sitze) * tk.rt;
+    const kap = sitzPlaetze(t, sv) * tk.rt;
     const pax = Math.max(0, Math.min(kap, D * 0.68 / (1 + fremde.length), Math.max(D * 0.12, D * 0.68 - fremdKap * 0.8)))
       * Math.min(1, (rg.faktor[a] ?? 1) + 0.1, (rg.faktor[b] ?? 1) + 0.1);
     const erloes = 2 * pax * (ticket(km) * sv.preis * (1 + (n.geschaeft / (n.urlaub + n.geschaeft)) * 0.25) + sv.extra);
@@ -1341,7 +1368,7 @@
       + t.crew * Math.max(1, tk.fluege * tk.flug / 12) + tk.fluege * tk.flug * t.groesse * REGELN.technik + miete(st, a, pa, aid) + miete(st, b, pb, aid) + 2 * pax * sv.kosten;
     return erloes - kosten;
   }
-  const KI_TYPEN = ["libelle", "dash8", "crj900", "falke", "a220", "a320", "kranich", "albatros", "a350", "b777", "a380"];
+  const KI_TYPEN = ["libelle", "dash8", "crj900", "falke", "a220", "b737", "a320", "kranich", "albatros", "a350", "b777", "a380"];
   // So genau schaut ein Rivale hin: Wer wenig kann, sieht die Zahlen nur ungefähr.
   const kiIrrtum = (st, typ, staerke) => (zufall(st) - 0.5) * 2 * staerke * 40000 * TYPEN[typ].groesse;
   // Für eine Strecke und ein Flugzeug: Gate oder Vorfeld an jedem Ende, welche Preisstufe? Alle Möglichkeiten werden
@@ -1372,12 +1399,13 @@
   // an, rechnet die besten genauer durch und liefert die mit dem größten Nutzen: { plan, delta (pro Tag), preis }.
   function kiLinieSuchen(st, aid, opt) {
     opt = opt || {};
-    const a = st.airlines[aid], g = GEGNER[st.gegner], C = charakter(a);
+    // Die Startflotten werden auf allen Stufen gleich sorgfältig ausgesucht: Die Stufe wirkt erst im Spiel.
+    const a = st.airlines[aid], g = opt.start ? GEGNER.mittel : GEGNER[st.gegner], C = charakter(a);
     const eigeneOrte = [...new Set(a.flotte.filter((f) => f.linie).flatMap((f) => [f.linie.a, f.linie.b]))];
     const starts = [...new Set([a.basis, ...drehkreuzeVon(st, aid), ...eigeneOrte])].filter((s) => frei(st, s, "vorfeld", aid) + frei(st, s, "gate", aid) > 0);
     if (!starts.length) return null;
     const heim = ALLE.filter((c) => c.r === a.r);
-    const fehler = opt.start ? g.fehler * 0.5 : g.fehler;
+    const fehler = g.fehler;
     const n = a.flotte.length;
     const mehrBuero = opt.fid ? 0 : verwaltung(n + 1) - verwaltung(n);
     const budget = opt.budget ?? a.geld - 100000;
@@ -1398,7 +1426,7 @@
       const pa = platz(von), pb = platz(nach);
       if (!pa || !pb) continue;
       for (const typ of fest ? [fest] : KI_TYPEN) {
-        if (!kannFliegen(typ, km) || (!fest && TYPEN[typ].preis > budget)) continue;
+        if (!kannStrecke(typ, von, nach) || (!fest && TYPEN[typ].preis > budget)) continue;
         const w = schnell(st, aid, von, nach, typ, pa, pb) + kiIrrtum(st, typ, fehler);
         // Erster Blick: Was bringt es im Verhältnis zum Preis?
         kandidaten.push({ a: von, b: nach, typ, w, rang: fest ? w : (w - mehrBuero) / TYPEN[typ].preis });
@@ -1488,7 +1516,9 @@
     const flotte = z.flotte.reduce((x, f) => x + verkaufWert(f), 0);
     const gewinn = Math.max(0, wochenSchnitt(z));
     // Ein Schnäppchen ist es auch, wenn Kasse und Flugzeuge allein schon mehr wert sind als der Kaufpreis.
-    const nutzen = gewinn + Math.max(0, kasse + flotte - kosten) / 60;
+    // Auch ihre Beteiligungen sind etwas wert (vorsichtig gerechnet: 80 % vom Kurs).
+    const beteiligt = Object.entries(z.anteile || {}).reduce((x, [w, p]) => x + (st.airlines[w] && !st.airlines[w].weg ? kurs(st, w) * p * 0.8 : 0), 0);
+    const nutzen = gewinn + Math.max(0, kasse + flotte + beteiligt - kosten) / 60;
     return { kosten: Math.max(100000, kosten - kasse), nutzen, fehlt };
   }
   // In einem Satz, für die Börse: So sieht man, was ein Rivale vorhat.
@@ -1568,17 +1598,21 @@
     for (const f of voll) {
       const i = KI_TYPEN.indexOf(f.typ);
       for (const typ of [f.typ, KI_TYPEN[i + 1]]) {
-        if (!typ || !kannFliegen(typ, entfernung(f.linie.a, f.linie.b))) continue;
+        if (!typ || !kannStrecke(typ, f.linie.a, f.linie.b)) continue;
         const r = kiBesteEinstellung(st, aid, { a: f.linie.a, b: f.linie.b, typ }, zufall(st) < g.klug);
         if (r && r.delta - mehrBuero > 0 && !pruefen(st, aid, { ...r.plan, fid: "x" })) sehen({ art: "zweit", kosten: TYPEN[typ].preis, nutzen: r.delta - mehrBuero + kiIrrtum(st, typ, g.fehler * 0.5), plan: r.plan });
       }
     }
     // Drehkreuz: dort, wo viele eigene Linien zusammenlaufen.
     const hubs = drehkreuzeVon(st, aid).length;
-    if (hubs < 3) {
+    // Höchstens zwei Drehkreuze je Rivale. Und solange der Spieler noch keins hat, bleibt auf jedem Kontinent ein großer
+    // Flughafen frei, sonst wäre sein Ziel "erstes Drehkreuz" dort nicht mehr zu schaffen (in Ozeanien gibt es nur vier).
+    const spielerOhne = !drehkreuzeVon(st, SPIELER).length;
+    const letzter = (s) => spielerOhne && ALLE.filter((c) => c.r === STADT[s].r && c.k >= 2 && !flughafen(st, c.id).drehkreuz).length <= 1;
+    if (hubs < 2) {
       const zahl = {};
       for (const f of a.flotte) if (f.linie) for (const s of [f.linie.a, f.linie.b]) zahl[s] = (zahl[s] || 0) + 1;
-      const orte = Object.keys(zahl).filter((s) => zahl[s] >= 3 && STADT[s].k >= 2 && !flughafen(st, s).drehkreuz).sort((x, y) => zahl[y] - zahl[x]).slice(0, 2);
+      const orte = Object.keys(zahl).filter((s) => zahl[s] >= REGELN.drehkreuzLinien && STADT[s].k >= 2 && !flughafen(st, s).drehkreuz && !letzter(s)).sort((x, y) => zahl[y] - zahl[x]).slice(0, 2);
       for (const s of orte) sehen({ art: "drehkreuz", kosten: drehkreuzPreis(st, aid, s), nutzen: kiDrehkreuzNutzen(st, aid, s), stadt: s, sparen: { art: "drehkreuz", stadt: s } });
     }
     // Übernahme: kleinere Airlines vom eigenen Kontinent, oder eine, an der man schon beteiligt ist.
@@ -1594,14 +1628,17 @@
         // Wer schon dabei ist, bleibt eher dabei.
         if (r && r.nutzen > 0) sehen({ art: "aktien", kosten: r.kosten, nutzen: r.nutzen * (z === dran ? 1.3 : 1), ziel: z, fehlt: r.fehlt });
       }
-      // Anteile am Spieler: als Geldanlage wegen der Dividende, und als Drohung. Nur wer angriffslustig ist.
-      const frei2 = st.aktien[SPIELER].halter.boerse || 0;
-      if (frei2 > 0 && (dran === SPIELER || zufall(st) < g.jagd)) {
-        const p = st.airlines[SPIELER];
-        const habe = anteil(st, aid, SPIELER), fehlt = REGELN.mehrheit - habe;
-        const greifbar = frei2 >= fehlt;
-        const div = Math.max(0, wochenSchnitt(p)) * REGELN.dividende / 100;        // pro Prozent und Tag
-        sehen({ art: "aktien", kosten: kurs(st, SPIELER) * (greifbar ? fehlt * 1.3 : 1), nutzen: greifbar ? Math.max(0, wochenSchnitt(p)) * 1.2 : div * 2.5, ziel: SPIELER, fehlt });
+    }
+    // Anteile am Spieler. Liegt die Mehrheit an der Börse, wird er bewertet wie jede andere Airline, auch wenn er gar nicht
+    // fliegt und nur Geld und Beteiligungen hat. Sonst sind seine Anteile eine Geldanlage wegen der Dividende.
+    const frei2 = st.aktien[SPIELER].halter.boerse || 0;
+    if (frei2 > 0 && g.jagd > 0 && (dran === SPIELER || zufall(st) < g.jagd * (C.aktien + 0.25))) {
+      const p = st.airlines[SPIELER];
+      const r = kiUebernahmeRechnen(st, aid, SPIELER);
+      if (r && r.nutzen > 0) sehen({ art: "aktien", kosten: r.kosten, nutzen: r.nutzen * (dran === SPIELER ? 1.3 : 1), ziel: SPIELER, fehlt: r.fehlt });
+      else if (!r) {
+        const div = (Math.max(0, wochenSchnitt(p)) * REGELN.dividende) / 100;        // pro Prozent und Tag
+        sehen({ art: "aktien", kosten: kurs(st, SPIELER), nutzen: div * 2.5, ziel: SPIELER, fehlt: Math.min(frei2, 5) });
       }
     }
     // Schulden tilgen: spart Zinsen. Vorsichtigen ist das mehr wert, als es rechnerisch bringt.
@@ -1744,7 +1781,7 @@
       // Das neue Gate wird versteigert, die neuen Stellplätze sind sofort frei zu mieten.
       const teilnehmer = [...new Set(belegung(st, s).gate.concat(belegung(st, s).vorfeld).map((x) => x.aid))].filter((aid) => !st.airlines[aid].weg);
       const max = {};
-      for (const aid of teilnehmer) if (aid !== SPIELER) max[aid] = Math.round(REGELN.auktionWert[k] * (0.5 + zufall(st)) * (0.7 + 0.6 * GEGNER[st.gegner].klug) * (0.6 + 0.6 * charakter(st.airlines[aid]).mut) / REGELN.auktionSchritt[k]) * REGELN.auktionSchritt[k];
+      for (const aid of teilnehmer) if (aid !== SPIELER && kiGateMehr(st, aid, s).delta > 0) max[aid] = Math.round(Math.min(60 * kiGateMehr(st, aid, s).delta, REGELN.auktionWert[k] * (0.5 + zufall(st)) * (0.7 + 0.6 * GEGNER[st.gegner].klug) * (0.6 + 0.6 * charakter(st.airlines[aid]).mut)) / REGELN.auktionSchritt[k]) * REGELN.auktionSchritt[k];
       // Ein reservierter Platz zählt bis zur Versteigerung als belegt.
       f.reserviert.push({ aid: "__auktion", art: "gate", bis: tag + 2 });
       st.auktion = { stadt: s, art: "gate", stand: REGELN.auktionStart[k], fuehrer: null, schritt: REGELN.auktionSchritt[k], max, teilnehmer, spieler: teilnehmer.includes(SPIELER), phase: "bereit", tag };
@@ -1791,10 +1828,23 @@
     geaendert(st);
     return { sieger: A.fuehrer, preis: A.stand, stadt: A.stadt };
   }
-  // Ein Rivale, der ein Gate gewonnen hat, stellt gleich eine Linie darauf.
-  function kiGateNutzen(st, aid, stadt) {
+  // Was bringt einem Rivalen ein Gate an diesem Flughafen am Tag? Er rechnet für jede Linie, die dort auf dem Vorfeld steht,
+  // den Umzug durch. Bringt keiner etwas, bietet er nicht mit.
+  function kiGateMehr(st, aid, stadt) {
     const a = st.airlines[aid];
-    const f = a.flotte.find((x) => x.linie && ((x.linie.a === stadt && x.linie.pa === "vorfeld") || (x.linie.b === stadt && x.linie.pb === "vorfeld")));
+    let best = { delta: 0, f: null };
+    for (const f of a.flotte) {
+      if (!f.linie) continue;
+      const seite = f.linie.a === stadt && f.linie.pa === "vorfeld" ? "pa" : f.linie.b === stadt && f.linie.pb === "vorfeld" ? "pb" : null;
+      if (!seite) continue;
+      const d = wirkung(st, aid, { a: f.linie.a, b: f.linie.b, typ: f.typ, fid: f.id, pa: f.linie.pa, pb: f.linie.pb, stufe: f.linie.stufe, [seite]: "gate" }).delta;
+      if (d > best.delta) best = { delta: d, f };
+    }
+    return best;
+  }
+  // Ein Rivale, der ein Gate gewonnen hat, stellt gleich die Linie darauf, der es am meisten bringt.
+  function kiGateNutzen(st, aid, stadt) {
+    const f = kiGateMehr(st, aid, stadt).f;
     const fh = flughafen(st, stadt);
     if (f) {
       if (f.linie.a === stadt) f.linie.pa = "gate"; else f.linie.pb = "gate";
@@ -1828,6 +1878,8 @@
 
   // ---------- Rangliste ----------
   function kontinentVonSpieler(st) {
+    // Der Kontinent der ersten Linie bleibt die Heimat, auch wenn man später vor allem woanders fliegt.
+    if (st.heimat) return st.heimat;
     const p = st.airlines[SPIELER];
     const n = {};
     for (const f of p.flotte) if (f.linie) for (const s of [f.linie.a, f.linie.b]) n[STADT[s].r] = (n[STADT[s].r] || 0) + 1;
@@ -1870,12 +1922,6 @@
 
   // ---------- Pleite ----------
   function pleitePruefen(st) {
-    const p = st.airlines[SPIELER];
-    if (p.geld >= 0) { st.pleite = { stufe: 0, tage: 0 }; return; }
-    st.pleite.tage++;
-    if (st.pleite.stufe === 0) { st.pleite.stufe = 1; melden(st, { art: "mahnung", text: "Deine Kasse ist im Minus. Nimm einen Kredit, verkaufe ein Flugzeug oder Anteile." }); }
-    else if (st.pleite.stufe === 1 && st.pleite.tage > REGELN.mahnTage) { st.pleite.stufe = 2; st.pleite.tage = 0; melden(st, { art: "letzte", text: "Letzte Chance: Noch drei Tage im Minus, dann ist deine Airline pleite." }); }
-    else if (st.pleite.stufe === 2 && st.pleite.tage >= REGELN.letzteChanceTage) { st.ende = { grund: "pleite", tag: tagVon(st) }; }
     for (const aid of st.reihenfolge) {
       if (aid === SPIELER) continue;
       const a = st.airlines[aid];
@@ -1883,6 +1929,12 @@
       a.pleiteTage = a.geld < 0 ? a.pleiteTage + 1 : 0;
       if (a.pleiteTage >= REGELN.rivalenPleiteTage) rivalePleite(st, aid);
     }
+    const p = st.airlines[SPIELER];
+    if (p.geld >= 0) { st.pleite = { stufe: 0, tage: 0 }; return; }
+    st.pleite.tage++;
+    if (st.pleite.stufe === 0) { st.pleite.stufe = 1; melden(st, { art: "mahnung", text: "Deine Kasse ist im Minus. Nimm einen Kredit, verkaufe ein Flugzeug oder Anteile." }); }
+    else if (st.pleite.stufe === 1 && st.pleite.tage > REGELN.mahnTage) { st.pleite.stufe = 2; st.pleite.tage = 0; melden(st, { art: "letzte", text: "Letzte Chance: Noch drei Tage im Minus, dann ist deine Airline pleite." }); }
+    else if (st.pleite.stufe === 2 && st.pleite.tage >= REGELN.letzteChanceTage) { st.ende = { grund: "pleite", tag: tagVon(st) }; }
   }
   function rivalePleite(st, aid) {
     const a = st.airlines[aid];
@@ -1898,6 +1950,7 @@
   // ---------- Ein Tag ist um ----------
   function tagesAbschluss(st) {
     const tag = tagVon(st) - 1;      // der Tag, der gerade zu Ende ging
+    if (!st.heimat && st.airlines[SPIELER].flotte.some((f) => f.linie)) st.heimat = kontinentVonSpieler(st);     // ältere Spielstände
     const rg = rechnung(st);
     let spielerTag = null;
     for (const aid of st.reihenfolge) {
@@ -1906,7 +1959,10 @@
       const x = rg.airlines[aid] || { einnahmen: 0, kosten: 0, gewinn: 0, gaeste: 0 };
       const fix = fixkosten(st, a);
       const g = x.gewinn - fix;
-      a.geld += g;
+      // Die Einnahmen kamen schon bei jeder Landung (siehe landungen). Hier gehen die Kosten ab, und der Rest wird
+      // ausgeglichen, sodass der Tag in Summe genau den Tagesgewinn bringt.
+      a.geld += g - (a.vorab || 0);
+      a.vorab = 0;
       a.woche += g;
       let gates = 0, ende = 0;
       for (const f of a.flotte) {
@@ -1943,12 +1999,38 @@
     return { tag, spieler: spielerTag, bericht, ziel };
   }
   // Zeit läuft (in Tagen). Liefert die Tagesabschlüsse, die dabei passiert sind.
+  // Geld gibt es sofort, wenn ein Flugzeug landet, nicht erst am Tagesende (Florian, 2026-11-29). Gilt für alle Airlines.
+  // Jede Landung bringt die Einnahmen eines Flugs. Liefert die Landungen des Spielers (für die Anzeige).
+  function landungen(st, von, bis, out) {
+    const rg = rechnung(st);
+    for (const aid of st.reihenfolge) {
+      const a = st.airlines[aid];
+      if (a.weg) continue;
+      for (const f of a.flotte) {
+        const e = f.linie && rg.linien[f.id];
+        if (!e || !(e.einnahmen > 0)) continue;
+        const tk = e.takt, h = hash(f.id), u0 = von * tk.rt + h, u1 = bis * tk.rt + h;
+        const p1 = tk.flug / tk.umlauf, p2 = (2 * tk.flug + bodenzeit(a, f.typ)) / tk.umlauf;
+        const n1 = Math.floor(u1 - p1) - Math.floor(u0 - p1), n2 = Math.floor(u1 - p2) - Math.floor(u0 - p2);
+        if (n1 + n2 <= 0) continue;
+        const jeFlug = e.einnahmen / tk.fluege, betrag = (n1 + n2) * jeFlug;
+        a.geld += betrag;
+        a.vorab = (a.vorab || 0) + betrag;
+        if (aid === SPIELER && out) {
+          if (n1) out.push({ fid: f.id, stadt: f.linie.b, betrag: n1 * jeFlug });
+          if (n2) out.push({ fid: f.id, stadt: f.linie.a, betrag: n2 * jeFlug });
+        }
+      }
+    }
+  }
   function vorruecken(st, tage) {
     const out = [];
+    out.landungen = [];
     if (st.ende || st.auktion) return out;
     let rest = tage;
     while (rest > 0 && !st.ende && !st.auktion) {
       const bisTag = Math.floor(st.zeit) + 1 - st.zeit;
+      landungen(st, st.zeit, st.zeit + Math.min(rest, bisTag), out.landungen);
       if (rest < bisTag) { st.zeit += rest; break; }
       st.zeit = Math.floor(st.zeit) + 1;
       rest -= bisTag;
@@ -1965,7 +2047,7 @@
     const km = entfernung(f.linie.a, f.linie.b);
     const tk = takt(a, f.typ, km);
     const phase = ((st.zeit * tk.rt + hash(f.id)) % 1) * tk.umlauf;
-    const w = profil(a).wende;
+    const w = bodenzeit(a, f.typ);
     if (phase < tk.flug) return { a: f.linie.a, b: f.linie.b, anteil: phase / tk.flug, hin: true, amBoden: false };
     if (phase < tk.flug + w) return { a: f.linie.a, b: f.linie.b, anteil: 1, hin: true, amBoden: true };
     if (phase < 2 * tk.flug + w) return { a: f.linie.a, b: f.linie.b, anteil: 1 - (phase - tk.flug - w) / tk.flug, hin: false, amBoden: false };
@@ -1990,7 +2072,7 @@
     GESCHLECHTER, AUSSEHEN, aussehenFuer, managerPruefen, managerSetzen, anrede,
     neuesSpiel, laden, istAlterStand, klonen, entfernung, tagVon, saison, ticket, grundNachfrage, reisende, staedte, profil,
     flughafen, plaetzeGesamt, belegung, frei, platzListe, istVoll, miete,
-    kabineGrenzen, kabineStandard, sitzeVon, takt, kannFliegen, flugzeugPreis, verkaufWert, flugzeugVon, freieFlugzeuge,
+    kabineGrenzen, kabineStandard, sitzeVon, takt, kannFliegen, kannStrecke, streckenFarbe, streckenTage, landeGrund, mindestKlasse, bodenzeit, linienAm, flugzeugPreis, verkaufWert, flugzeugVon, freieFlugzeuge,
     rechnung, berechnen, fixkosten, pruefen, vorschau, rat, linieAnlegen, platzWechseln, preisStufe, linieEinstellen, flugzeugVerkaufen, kabineSetzen, grundsatzSetzen, umbenennen,
     einstellen, drehkreuzPreis, drehkreuzMoeglich, drehkreuzKaufen, drehkreuzeVon,
     firmenwert, kurs, anteil, kaufPreis, verkaufErloes, aktienKaufbar, aktienKaufen, aktienVerkaufen, kursTrend, aktie,
