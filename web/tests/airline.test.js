@@ -291,7 +291,7 @@ test("Langsamer Start: Das Startgeld reicht für genau ein kleines Flugzeug, und
   const st = neu();
   assert.ok(L.REGELN.startGeld >= L.TYPEN.libelle.preis && L.REGELN.startGeld < 2 * L.TYPEN.libelle.preis);
   for (const o of L.angebote(st, "europa")) {
-    const tageBisBezahlt = L.TYPEN.libelle.preis / o.gewinn;
+    const tageBisBezahlt = L.TYPEN[o.plan.typ].preis / o.gewinn;
     assert.ok(tageBisBezahlt > 30 && tageBisBezahlt < 120, "bezahlt nach " + Math.round(tageBisBezahlt) + " Tagen");
   }
 });
@@ -529,4 +529,23 @@ test("Farben der Strecken: Am Start ist in Europa nur ein Teil grün", () => {
   }
   assert.ok(n.gruen / m < 0.5 && n.gruen > 0, JSON.stringify(n));
   assert.ok(n.gelb / m > 0.2 && n.rot > 0, JSON.stringify(n));
+});
+
+test("ATR und Dash 8: Die ATR gewinnt auf kurzen, dünnen Strecken, die Dash 8 auf längeren, keins ist überall das beste", () => {
+  const st = neu();
+  st.airlines[P].geld = 5e6;
+  const tage = (a, b, typ) => Math.min(...Object.keys(L.STUFEN).map((stufe) => L.streckenTage(L.wirkung(st, P, { a, b, typ, pa: "vorfeld", pb: "vorfeld", stufe }).delta, typ)));
+  const orte = L.ALLE.filter((c) => c.r === "europa");
+  const n = { kurz: [0, 0], lang: [0, 0] };
+  for (const x of orte) for (const y of orte) {
+    const km = L.entfernung(x.id, y.id);
+    if (x.id >= y.id || km < 250 || km > 1450) continue;
+    const A = tage(x.id, y.id, "libelle"), D = tage(x.id, y.id, "dash8");
+    if (!isFinite(A) && !isFinite(D)) continue;
+    const nachfrage = L.grundNachfrage(st, x.id, y.id, L.tagVon(st));
+    const gruppe = km < 800 && nachfrage.urlaub + nachfrage.geschaeft < 350 ? "kurz" : km > 1000 && nachfrage.urlaub + nachfrage.geschaeft > 350 ? "lang" : null;
+    if (gruppe) n[gruppe][D < A ? 1 : 0]++;
+  }
+  assert.ok(n.kurz[0] > 3 * n.kurz[1], "kurz und dünn: ATR " + n.kurz);
+  assert.ok(n.lang[1] > n.lang[0], "lang und voll: Dash " + n.lang);
 });
