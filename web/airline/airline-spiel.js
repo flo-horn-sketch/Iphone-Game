@@ -918,7 +918,7 @@
     feld.append(wahlEl);
     if (!z.von) hinweis("wahl-start", "Tippe zuerst auf den Flughafen, an dem die Linie starten soll. Am einfachsten einer, an dem du schon fliegst.", () => wahlEl);
     else hinweis("wahl-farben", "Die Farben zeigen, was eine Linie ab " + name(z.von) + " bringt. Tippe auf ein grünes Ziel.", () => wahlEl && wahlEl.querySelector(".legende"),
-      { bilder: [["🪙", "grün: lohnt"], ["⚠️", "rot: Verlust"], ["✈", "grau: geht nicht"]], dunkel: false });
+      { bilder: [["🪙", "grün: lohnt"], ["⚠️", "rot: lohnt kaum"], ["✈", "grau: geht nicht"]], dunkel: false });
   }
   function zielWahlEnde() { ui.zielWahl = null; heatCache = null; if (wahlEl) wahlEl.remove(); wahlEl = null; karteZeichnen(); hudAktualisieren(); }
   function zielGetippt(id) {
