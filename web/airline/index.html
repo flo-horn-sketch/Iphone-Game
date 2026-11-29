@@ -419,6 +419,22 @@ body.anleitung-an > :not(.anleitung) { display: none !important; }
 .fenster-klein { left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%); width: 520px; max-height: 360px; }
 .fenster-auktion { left: 50%; right: auto; transform: translateX(-50%); width: 640px; }
 .fenster .hauptknopf { padding: 10px; font-size: 14px; }
+/* Spielstände: drei feste Reihen, feste Höhe, damit lange Namen nichts verschieben */
+.fenster-plaetze { left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%); width: 600px; max-height: 340px; }
+.sp-liste { display: flex; flex-direction: column; gap: 7px; width: 600px; max-width: 100%; }
+.seite .sp-liste { width: 620px; }
+.sp-reihe { display: flex; align-items: center; gap: 10px; height: 62px; box-sizing: border-box; padding: 0 10px; border-radius: 12px; background: rgba(255,255,255,.06); border: 2px solid transparent; }
+.sp-reihe.an { border-color: var(--gold); }
+.sp-reihe.leer { background: rgba(255,255,255,.03); border: 2px dashed rgba(160,200,230,.22); }
+.sp-nr { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.08); font-weight: 800; font-size: 13px; flex: none; }
+.sp-farbe { width: 8px; height: 38px; border-radius: 4px; flex: none; }
+.sp-mitte { flex: 1; min-width: 0; text-align: left; }
+.sp-mitte b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-mitte small { display: block; font-size: 11px; color: var(--blass); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-zeit { font-size: 10.5px; color: var(--blass); flex: none; white-space: nowrap; }
+.sp-knopf, .sp-jetzt { width: 118px !important; flex: none; padding: 9px 6px !important; font-size: 13px !important; text-align: center; }
+.sp-jetzt { color: var(--gold); font-weight: 800; }
+.sp-weg { flex: none; width: auto; font-size: 11px; padding: 7px 9px; color: var(--blass); }
 
 /* Flughafen von oben */
 .tafel.tafel-breit { width: 420px; }

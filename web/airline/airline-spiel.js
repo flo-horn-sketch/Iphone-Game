@@ -9,7 +9,13 @@
   const L = window.AirLogik;
   const K = window.AirKarte;
   const P = L.SPIELER;
-  const SPEICHER = "luftlinie-v4";
+  // Drei Spielstände (Florian, 2026-11-29). Platz 1 nutzt den alten Schlüssel, so läuft ein bestehendes Spiel einfach weiter.
+  const PLAETZE = 3;
+  const PLATZ_KEY = "luftlinie-platz", INFO_KEY = "luftlinie-plaetze";
+  const speicherName = (n) => (n === 1 ? "luftlinie-v4" : "luftlinie-v4-" + n);
+  let platz = 1;
+  try { const n = +localStorage.getItem(PLATZ_KEY); if (n >= 1 && n <= PLAETZE) platz = n; } catch (e) { /* egal */ }
+  let SPEICHER = speicherName(platz);
   const SPEICHER_ALT = ["luftlinie-v3", "luftlinie-v2"];
   const EINFUEHRUNG = "luftlinie-einfuehrung-v4";
   let FELD_B = 844, FELD_H = 390;    // wächst mit dem Bildschirm; die Bedienung bleibt im sicheren Bereich 844 × 390
@@ -80,7 +86,7 @@
     try { const roh = localStorage.getItem(schluessel); return roh ? JSON.parse(roh) : ersatz; } catch (e) { return ersatz; }
   }
   function schreiben(schluessel, wert) {
-    try { localStorage.setItem(schluessel, JSON.stringify(wert)); } catch (e) { /* ohne Speicher spielbar */ }
+    try { localStorage.setItem(schluessel, JSON.stringify(wert)); return true; } catch (e) { return false; /* ohne Speicher spielbar */ }
   }
   // Geld kurz und lesbar: 1,2 Mio · 85 Tsd · 900
   function geld(x, vorzeichen) {
@@ -132,7 +138,7 @@
     "🏆": "pokal", "⏱": "stoppuhr", "📋": "bericht", "🎯": "ziel", "🎁": "geschenk", "💶": "preis", "🪙": "muenze", "🏦": "bank", "🍽": "essen", "🥂": "premium",
     "🧳": "koffer", "💺": "sitz", "🔁": "umsteiger", "🔄": "neu", "⭐": "stern", "★": "stern", "🏗": "ausbau", "🛡": "sicher", "✨": "beste", "⚠": "warnung",
     "🌍": "welt", "📰": "zeitung", "📊": "statistik", "📤": "teilen", "📲": "homescreen", "🔊": "ton-an", "🔇": "ton-aus", "🎵": "musik", "🚪": "gate", "🅿": "vorfeld",
-    "💹": "aktie", "🛰": "drehkreuz", "🔀": "wechsel",
+    "💹": "aktie", "🛰": "drehkreuz", "🔀": "wechsel", "💾": "spielstand",
   };
   const ICON_RE = new RegExp("(" + Object.keys(ICONS).join("|") + ")[\\uFE0F\\u200D\\u2708]*", "gu");
   function icon(zeichen) {
@@ -173,7 +179,32 @@
   let einf = lesen(EINFUEHRUNG, { gesehen: {} });
   einf.gesehen = einf.gesehen || {};
   function gesehen(id) { if (einf.gesehen[id]) return true; einf.gesehen[id] = true; schreiben(EINFUEHRUNG, einf); return false; }
-  function speichern() { if (st && !st.ende) schreiben(SPEICHER, st); }
+  let speicherWarnung = false;
+  function speichern() {
+    if (!st || st.ende) return;
+    if (schreiben(SPEICHER, st)) { infoSetzen(platz, kurzInfo(st)); return; }
+    if (!speicherWarnung) { speicherWarnung = true; meldung("⚠️ Der Speicher ist voll. Lösche unter Menü › Spielstände ein altes Spiel, sonst geht dieses verloren."); }
+  }
+  // Kurzinfo je Spielstand, damit die Liste nicht drei große Stände lesen muss.
+  function kurzInfo(s) {
+    const p = s.airlines[P];
+    return { name: p.name, farbe: p.farbe, tag: L.tagVon(s), wert: Math.round(L.firmenwert(s, P)), flugzeuge: p.flotte.length, gegner: s.gegner, zeit: Date.now() };
+  }
+  function infos() { return lesen(INFO_KEY, {}) || {}; }
+  function infoSetzen(n, info) { const i = infos(); if (info) i[n] = info; else delete i[n]; schreiben(INFO_KEY, i); }
+  function platzInfo(n) {
+    const i = infos()[n];
+    let roh = null;
+    try { roh = localStorage.getItem(speicherName(n)); } catch (e) { /* egal */ }
+    if (!roh) return null;
+    if (i) return i;
+    const s = L.laden(roh);   // alter Stand ohne Kurzinfo: einmal lesen
+    if (!s || s.ende) return null;
+    const neu = kurzInfo(s);
+    neu.zeit = 0;
+    infoSetzen(n, neu);
+    return neu;
+  }
   const ich = () => st.airlines[P];
   const ton = (name) => { if (window.Ton) window.Ton.spielen(name); };
   // Prozent immer mit zwei Nachkommastellen (Florian, 2026-11-29).
@@ -1384,7 +1415,7 @@
       punkt("✈️", "Meine Airline", () => meineAirline("airline")),
       punkt("📊", "Statistik", statistikZeigen),
       punkt("📋", "Letzter Wochenbericht", () => berichtZeigen(st.berichte[st.berichte.length - 1])),
-      punkt("🔄", "Neues Spiel", neuStartFragen));
+      punkt("💾", "Spielstände", plaetzeFenster));
     feld.append(m);
     const weg = (e) => {
       if (m.isConnected && !m.contains(e.target) && !hud.menue.contains(e.target)) m.remove();
@@ -1392,11 +1423,67 @@
     };
     document.addEventListener("pointerdown", weg, true);
   }
-  function neuStartFragen() {
-    fenster("neu", "Neues Spiel?", "Dein jetziges Spiel ist dann weg. Dein Manager-Profil bleibt.", [
-      el("div", { class: "knopfreihe" }, el("button", { class: "nebenknopf", text: "Weiterspielen", onclick: fensterZu }),
-        sicherKnopf("Neues Spiel starten", () => { fensterZu(); neuStart(); }, "hauptknopf")),
-    ], { klasse: "fenster-klein" });
+  // ---------- Spielstände ----------
+  // Drei Plätze. Jedes Spiel speichert sich selbst. Antippen wechselt, das jetzige Spiel ist vorher gesichert.
+  function zuletzt(t) {
+    if (!t) return "";
+    const d = new Date(t), h = new Date();
+    const uhr = d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    if (d.toDateString() === h.toDateString()) return "heute " + uhr;
+    h.setDate(h.getDate() - 1);
+    if (d.toDateString() === h.toDateString()) return "gestern " + uhr;
+    return d.toLocaleDateString("de-DE", { day: "numeric", month: "numeric" });
+  }
+  function plaetzeListe(neuZeichnen) {
+    if (st && !st.ende) speichern();
+    const reihen = [];
+    for (let n = 1; n <= PLAETZE; n++) {
+      const i = platzInfo(n);
+      const jetzt = n === platz && st && !st.ende;
+      const g = i && L.GEGNER[i.gegner];
+      reihen.push(el("div", { class: "sp-reihe" + (jetzt ? " an" : "") + (i ? "" : " leer") },
+        el("span", { class: "sp-nr", text: String(n) }),
+        i ? el("span", { class: "sp-farbe", style: { background: i.farbe } }) : null,
+        el("span", { class: "sp-mitte" },
+          el("b", { text: i ? i.name : "Freier Platz" }),
+          el("small", { text: i ? "Tag " + i.tag + " · " + i.flugzeuge + (i.flugzeuge === 1 ? " Flugzeug" : " Flugzeuge") + " · Wert " + geld(i.wert) + (g ? " · Rivalen " + g.name.toLowerCase() : "") : "Hier kannst du ein neues Spiel beginnen." })),
+        i && !jetzt ? el("small", { class: "sp-zeit", text: zuletzt(i.zeit) }) : null,
+        i ? sicherKnopf("Löschen", () => { platzLoeschen(n); neuZeichnen(); }, "nebenknopf sp-weg") : null,
+        jetzt ? el("span", { class: "sp-jetzt", text: "Läuft gerade" })
+          : el("button", { class: i ? "hauptknopf sp-knopf" : "nebenknopf sp-knopf", text: i ? "Spielen ▶" : "Neues Spiel", onclick: () => platzWechseln(n) })));
+    }
+    return el("div", { class: "sp-liste" }, reihen);
+  }
+  function plaetzeFenster() {
+    tippWeg();
+    fenster("plaetze", "Spielstände", "Bis zu drei Spiele nebeneinander. Jedes speichert sich von selbst.", [plaetzeListe(plaetzeFenster)], { klasse: "fenster-plaetze" });
+  }
+  function platzLoeschen(n) {
+    try { localStorage.removeItem(speicherName(n)); } catch (e) { /* egal */ }
+    infoSetzen(n, null);
+    if (n === platz && st) { fensterZu(); st = null; startSeite(); }
+  }
+  function platzWechseln(n) {
+    if (st && !st.ende) speichern();
+    fensterZu();
+    platz = n; SPEICHER = speicherName(n); speicherWarnung = false;
+    try { localStorage.setItem(PLATZ_KEY, String(n)); } catch (e) { /* egal */ }
+    const roh = lesen(SPEICHER, null);
+    st = roh ? L.laden(roh) : null;
+    heatCache = null; startSpiel = null;
+    if (st && !st.ende) { spielStarten(); lackMerken(); }
+    else { st = null; startSeite(); }
+  }
+  // Startseite: Gibt es schon Spiele, zeigt ein Knopf die Liste.
+  function plaetzeSeite() {
+    leeren();
+    const seite = el("div", { class: "seite" });
+    const zeichnen = () => seite.replaceChildren(
+      el("button", { class: "kachel rundknopf zurueck-knopf", onclick: startSeite, "aria-label": "Zurück", text: "◀" }),
+      el("h1", {}, "Spielstände", el("small", { text: "Bis zu drei Spiele nebeneinander. Jedes speichert sich von selbst." })),
+      plaetzeListe(zeichnen));
+    zeichnen();
+    feld.append(seite);
   }
 
   // ---------- Wochenbericht ----------
@@ -1503,6 +1590,7 @@
 
   function endeSeite() {
     try { localStorage.removeItem(SPEICHER); } catch (e) { /* egal */ }
+    infoSetzen(platz, null);
     fensterZu();
     ui.modal = false;
     const p = ich(), e = st.ende;
@@ -1511,12 +1599,15 @@
     feld.append(el("div", { class: "seite" },
       bild("air-ende") ? el("img", { class: "bg", src: bild("air-ende"), alt: "" }) : null,
       el("h1", {}, titel, el("small", { text: text + (st.manager ? st.manager.name + " und " : "") + p.name + (st.manager ? " haben " : " hat ") + (e.tag - 1) + " Tage durchgehalten." })),
-      el("button", { class: "hauptknopf", text: "Neues Spiel", onclick: neuStart })));
+      el("button", { class: "hauptknopf", text: "Neues Spiel", onclick: neuStart }),
+      andereSpiele() ? el("button", { class: "nebenknopf", text: "💾 Anderes Spiel weiterspielen", onclick: () => { st = null; plaetzeSeite(); } }) : null));
   }
 
   // ---------- Start ----------
+  const andereSpiele = () => { let z = 0; for (let n = 1; n <= PLAETZE; n++) if (n !== platz && platzInfo(n)) z++; return z; };
   function neuStart() {
     try { localStorage.removeItem(SPEICHER); } catch (e) { /* egal */ }
+    infoSetzen(platz, null);
     st = null;
     startSeite();
   }
@@ -1553,7 +1644,8 @@
           altHinweis = false;
           try { for (const k of SPEICHER_ALT) localStorage.removeItem(k); } catch (e) { /* egal */ }
           profilSeite(() => airlineWahl(), startSeite, "Weiter ▶");
-        } })].filter(Boolean));
+        } }),
+        andereSpiele() ? el("button", { class: "nebenknopf", onclick: plaetzeSeite }, "💾 Gespeicherte Spiele (" + andereSpiele() + ")") : null].filter(Boolean));
     }
     zeichnen();
     feld.append(seite);
@@ -1889,5 +1981,5 @@
   });
 
   // Für Tests im Browser.
-  window.luftlinie = { get st() { return st; }, set st(x) { st = x; }, ui, tempo, zeigeRang, zeigeBoerse, zeigeFlotte, zeigeFlughafen, zeigeLinie, linieFenster, meineAirline, statistikZeigen, berichtZeigen, drehkreuzFenster, auktionPruefen, spielStarten, startortWahl, airlineWahl, zielWahlStarten, zoomAuf: (id) => { kameraPassend(gegend(id)); kameraSetzen(); } };
+  window.luftlinie = { get st() { return st; }, set st(x) { st = x; }, ui, tempo, zeigeRang, zeigeBoerse, zeigeFlotte, zeigeFlughafen, zeigeLinie, linieFenster, plaetzeFenster, platzWechseln, get platz() { return platz; }, meineAirline, statistikZeigen, berichtZeigen, drehkreuzFenster, auktionPruefen, spielStarten, startortWahl, airlineWahl, zielWahlStarten, zoomAuf: (id) => { kameraPassend(gegend(id)); kameraSetzen(); } };
 })();
