@@ -420,7 +420,7 @@
       let typ = fest ? fest.typ : typen.find((t) => L.kannStrecke(t, z.von, c.id));
       if (!pa || !pb || !typ || !L.kannStrecke(typ, z.von, c.id) || km < 150) { werte[c.id] = "grau"; continue; }
       const g = L.schnell(st, P, z.von, c.id, typ, pa, pb);
-      werte[c.id] = g > 6000 ? "gruen" : g > 0 ? "gelb" : "rot";
+      werte[c.id] = L.streckenFarbe(g, typ);
     }
     heatCache = { key, werte };
     return werte;
@@ -1521,6 +1521,7 @@
     auktionTakt(jetzt);
     if (ui.tempo > 0 && dt > 0 && !ui.modal && !st.auktion) {
       const ab = L.vorruecken(st, dt * ui.tempo / SEK_PRO_TAG);
+      if (ab.landungen && ab.landungen.length) landungZeigen(ab.landungen);
       if (ab.length) tagEnde(ab);
       if (st.ende) { endeSeite(); return; }
     }
@@ -1539,7 +1540,6 @@
     if (lt && lt.tag !== ui.letzterAbschluss) {
       ui.letzterAbschluss = lt.tag;
       if (ich().flotte.some((f) => f.linie)) {
-        muenzenFliegen();
         const alt = feld.querySelector(".abschluss");
         if (alt) alt.remove();
         const box = el("div", { class: "abschluss" },
@@ -1556,20 +1556,19 @@
     speichern();
   }
 
-  // Münzen fliegen von den Linien ins Geld.
-  function muenzenFliegen() {
-    if (document.hidden || !karte) return;
-    const ziel = hud.geldK.getBoundingClientRect(), f = feld.getBoundingClientRect();
-    const zx = (ziel.left - f.left) / ui.skala + 40, zy = (ziel.top - f.top) / ui.skala + 18;
-    meineStrecken().filter((x) => x.gewinn > 0).slice(0, 8).forEach((r, i) => {
-      const [mx, my] = mitteVon(r.a, r.b);
-      const x = mx * ui.kamera.z + ui.kamera.x, y = my * ui.kamera.z + ui.kamera.y;
-      const m = el("div", { class: "muenze", text: "🪙", style: { left: x + "px", top: y + "px", animationDelay: i * 70 + "ms" } });
-      m.style.setProperty("--dx", zx - x + "px");
-      m.style.setProperty("--dy", zy - y + "px");
+  // Geld kommt sofort, wenn ein Flugzeug landet (Florian, 2026-11-29): Am Flughafen steigt kurz der Betrag auf, und der
+  // Kontostand oben zählt gleich mit. Die Münzen am Tagesende gibt es nicht mehr.
+  function landungZeigen(liste) {
+    hudAktualisieren();
+    if (document.hidden || !karte || ui.modal) return;
+    for (const l of liste.slice(0, 4)) {
+      if (feld.querySelectorAll(".landegeld").length >= 8) break;
+      const [x, y] = bildschirm(l.stadt);
+      if (!(x > 0 && y > 40 && x < feld.clientWidth && y < feld.clientHeight)) continue;
+      const m = el("div", { class: "landegeld zahl", text: geld(l.betrag, true), style: { left: x + "px", top: y + "px" } });
       feld.append(m);
-      setTimeout(() => m.remove(), 1400 + i * 70);
-    });
+      setTimeout(() => m.remove(), 1300);
+    }
   }
 
   // Meldungen: nur, was dich betrifft (sonst wären es bei 25 Rivalen viel zu viele).

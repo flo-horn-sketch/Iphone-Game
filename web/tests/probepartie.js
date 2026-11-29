@@ -6,6 +6,8 @@
 // Kein Test (läuft nicht in "node --test"), nur ein Messwerkzeug.
 const L = require("../airline/airline-logik.js");
 const P = L.SPIELER;
+// Zum Ausprobieren: REGELN='{"startGeld":1600000}' node web/tests/probepartie.js …
+if (process.env.REGELN) Object.assign(L.REGELN, JSON.parse(process.env.REGELN));
 
 // Der Bot schaut alle zwei Tage hin. Er rechnet nicht alles durch, sondern prüft ein paar Strecken wie ein Mensch am Handy.
 function botZug(st, opt) {

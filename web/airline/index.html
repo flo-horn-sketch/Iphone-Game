@@ -267,6 +267,8 @@ button:disabled { opacity: .4; cursor: default; }
 .ergebnis-karte .hauptknopf { align-self: center; width: auto; padding: 9px 30px; }
 
 /* Bewegung */
+.landegeld { position: absolute; z-index: 9; font-size: 11px; font-weight: 700; color: var(--gruen); text-shadow: 0 1px 3px rgba(0,0,0,.8); transform: translate(-50%, -100%); pointer-events: none; white-space: nowrap; animation: landegeld 1.2s ease-out both; }
+@keyframes landegeld { 0% { opacity: 0; margin-top: -6px; } 15% { opacity: 1; } 100% { opacity: 0; margin-top: -30px; } }
 .muenze { position: absolute; z-index: 9; font-size: 16px; margin: -9px 0 0 -9px; pointer-events: none; animation: muenze 1.2s cubic-bezier(.5,0,.8,.6) both; }
 @keyframes muenze { 0% { transform: translate(0,0) scale(.4); opacity: 0; } 15% { transform: translate(0,-14px) scale(1.1); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(.7); opacity: .9; } }
 @keyframes pling { 40% { transform: scale(1.08); border-color: var(--gold); box-shadow: 0 0 16px rgba(242,193,78,.6); } }
