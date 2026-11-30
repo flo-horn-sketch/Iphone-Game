@@ -143,7 +143,12 @@ test("Drehkreuz: nur an großen Flughäfen, eins pro Flughafen, feste Plätze, w
   assert.ok(L.miete(st, ort, "gate", P) < miete);
   assert.equal(L.drehkreuzMoeglich(st, "r1", ort), "vergeben");
   const zweiter = L.ALLE.find((c) => c.k === 2 && !L.flughafen(st, c.id).drehkreuz).id;
-  assert.equal(L.drehkreuzPreis(st, P, zweiter), preis * L.REGELN.drehkreuzTeurer);
+  assert.equal(L.drehkreuzPreis(st, P, zweiter), 4000000);
+  // Ab dem dritten nur ein kleiner Aufschlag, nicht mehr jedes Mal doppelt (Florian, 2026-11-30).
+  L.flughafen(st, zweiter).drehkreuz = P;
+  const dritter = L.ALLE.find((c) => c.k === 2 && !L.flughafen(st, c.id).drehkreuz).id;
+  assert.equal(L.drehkreuzPreis(st, P, dritter), 4000000 * (1 + L.REGELN.drehkreuzAufschlag));
+  L.flughafen(st, zweiter).drehkreuz = null;
   // Das erste Drehkreuz kostet überall 2 Mio, auch an einem Weltdrehkreuz. Das zweite kostet dort deutlich mehr.
   const st2 = neu();
   for (const c of L.ALLE.filter((x) => x.k >= 2)) assert.equal(L.drehkreuzPreis(st2, P, c.id), 2000000, c.id);
