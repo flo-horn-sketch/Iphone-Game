@@ -12,7 +12,7 @@ const med = (a) => { const s = a.filter((x) => x != null && !isNaN(x)).sort((x, 
 const pc = (x, n) => (n ? Math.round(1000 * x / n) / 10 : 0);
 for (const stufe of stufen) {
   const Z = { sp: { n: 0, teuer: 0, billig: 0, konk: 0, voll: 0, last: 0 }, ri: { n: 0, teuer: 0, billig: 0, konk: 0, voll: 0, last: 0 } };
-  const kl = { kurz: [], mittel: [], lang: [] }, ziel = [[], [], [], [], [], []], div = [], geld = [], wert = [], rang = [], rivalen = [], ende = [];
+  const kl = { kurz: [], mittel: [], lang: [] }, ziel = L.ZIELE.map(() => []), div = [], geld = [], wert = [], rang = [], rivalen = [], ende = [];
   const t0 = Date.now();
   for (let i = 0; i < partien; i++) {
     const r = partie(stufe, 100 + i * 7, tage, kontinent), st = r.st, rg = L.rechnung(st);

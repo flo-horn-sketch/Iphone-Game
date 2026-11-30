@@ -41,7 +41,7 @@
     // vollen Flugzeugen gehen direkte Gäste vor (umsteigerRang: so viel zählt ein Umsteiger beim Buchen).
     // Bieten mehrere Drehkreuze dieselbe Verbindung an, teilen sie sich diese Reisenden: Niemand wird doppelt gezählt.
     umsteigerAnteil: 0.5, umsteigerAbKm: 700, umsteigerUmweg: 0.6, umsteigerDirekt: 0.25, umsteigerPreis: 0.92, umsteigerRang: 0.3,
-    startGeld: 1400000, startTage: [40, 70], gruenTage: 38, gelbTage: 80, rufStart: 50,
+    startGeld: 1100000, startTage: [40, 70], gruenTage: 38, gelbTage: 80, rufStart: 50,
     verkaufAnteil: 0.6, gewinnWert: 25, mindestWert: 200000,
     kreditZins: 0.002, kreditAnteil: 0.3, kreditMin: 300000, kreditSchritt: 100000,
     mahnTage: 2, letzteChanceTage: 3, rivalenPleiteTage: 6,
@@ -69,11 +69,19 @@
     // einstiegSpitze: Wer oben steht, wird angegriffen. Mit dieser Chance (mal reaktion der Stufe) gilt der erste Blick eines
     // Rivalen der einträglichsten Strecke einer der fünf wertvollsten Airlines, die einen seiner eigenen Flughäfen berührt.
     // Das trifft den Spieler genauso wie einen führenden Rivalen. Ob er wirklich einsteigt, entscheidet wie immer die Rechnung.
+    // Revier verteidigen (Florian, 2026-11-30): Verdient ein anderer an einem Flughafen, der einem Rivalen wichtig ist
+    // (Basis, Drehkreuz oder mindestens revierLinien eigene Linien), nimmt der Rivale die geteilte Strecke bewusst in Kauf,
+    // auch wenn eine leere Strecke mehr brächte. Es reicht, dass er dabei nichts verliert (revierGewinn). revier: Chance je
+    // Blick (mal reaktion der Stufe und Streitlust des Charakters), revierPause: Tage bis zum nächsten Mal, revierAbTag:
+    // vorher bleibt der Start, wie er ist. Angekündigt wird wie jeder Einstieg (einstiegVorlauf), es gilt auch unter Rivalen.
+    revier: 1, revierPause: 15, revierAbTag: 30, revierLinien: 3, revierGewinn: 1000,
     einstiegBlicke: 3, einstiegGewinn: 5000, einstiegTage: 120, einstiegVorlauf: 3, einstiegSpitze: 0,
     // einstiegDick: so stark zieht es Rivalen auf Strecken mit vielen Geschäftsreisenden und Genießern (0 = egal).
     // einstiegGedraenge: so viele Airlines fliegen höchstens dieselbe Strecke, bevor ein Rivale die Finger davon lässt.
     einstiegDick: 3, einstiegGedraenge: { leicht: 2, mittel: 3, schwer: 4 },
-    zielBelohnung: [500000, 800000, 900000, 2000000, 5000000, 10000000],
+    // Florian, 2026-11-30: am Anfang weniger Startgeld, dafür mehr Ziele mit Prämien. zielGewinn: Tagesgewinn für das Ziel "gewinn".
+    zielBelohnung: { linie: 500000, zwei: 400000, gewinn: 400000, gross: 600000, fuenf: 600000, drehkreuz: 900000, uebernahme: 2000000, fern: 2000000, kontinent: 5000000, welt: 10000000 },
+    zielGewinn: 40000,
   };
   // ---------- Grundsätze der Airline ----------
   // Statt fester Service-Stufen legt man einzelne Grundsätze fest. Daraus ergibt sich, wen man anlockt.
@@ -1870,7 +1878,7 @@
     const st = {
       version: 4, zeit: 0, rng: (opt.seed ?? Math.floor(Math.random() * 2 ** 31)) | 0, schaetz: opt.seed != null ? (opt.seed * 7919 + 13) | 0 : Math.floor(Math.random() * 1e9), kerosin: 1,
       airlines: {}, reihenfolge: [SPIELER], flughaefen: {}, aktien: {}, auktion: null, meldungen: [], berichte: [],
-      ziel: 0, pleite: { stufe: 0, tage: 0 }, ende: null, stand: 0, platz: null,
+      ziel: 0, zielFassung: 2, pleite: { stufe: 0, tage: 0 }, ende: null, stand: 0, platz: null,
       gegner: GEGNER[opt.gegner] ? opt.gegner : "mittel",
     };
     st.saat = st.rng;
@@ -2146,13 +2154,51 @@
   const streckenName = (a, b) => `${STADT[a].name}–${STADT[b].name}`;
   const fliegtDort = (st, aid, a, b) => st.airlines[aid].flotte.some((f) => f.linie && paar(f.linie.a, f.linie.b) === paar(a, b));
   // Ein Einstieg wird angekündigt. Die Plätze an beiden Enden sind so lange vorgemerkt.
-  function kiEinstiegPlanen(st, aid, plan, tag) {
+  function kiEinstiegPlanen(st, aid, plan, tag, revier) {
     const a = st.airlines[aid], ki = kiVon(a), ab = tag + REGELN.einstiegVorlauf;
-    ki.einstieg = { plan, ab, seit: tag };
+    ki.einstieg = { plan, ab, seit: tag, revier: revier || null };
     flughafen(st, plan.a).reserviert.push({ aid, art: plan.pa, bis: ab + 1, einstieg: true });
     flughafen(st, plan.b).reserviert.push({ aid, art: plan.pb, bis: ab + 1, einstieg: true });
     geaendert(st);
-    if (fliegtDort(st, SPIELER, plan.a, plan.b)) melden(st, { art: "einstieg", aid, a: plan.a, b: plan.b, text: `${a.name} will in ${REGELN.einstiegVorlauf} Tagen auch ${streckenName(plan.a, plan.b)} fliegen. Dort verdienst du gut. Ein niedrigerer Preis oder mehr Plätze können sie abhalten.` });
+    if (fliegtDort(st, SPIELER, plan.a, plan.b)) melden(st, { art: "einstieg", aid, a: plan.a, b: plan.b, text: revier
+      ? `${a.name} verteidigt ihr Revier in ${STADT[revier].name} und will in ${REGELN.einstiegVorlauf} Tagen auch ${streckenName(plan.a, plan.b)} fliegen. Ein niedrigerer Preis oder mehr Plätze können sie abhalten.`
+      : `${a.name} will in ${REGELN.einstiegVorlauf} Tagen auch ${streckenName(plan.a, plan.b)} fliegen. Dort verdienst du gut. Ein niedrigerer Preis oder mehr Plätze können sie abhalten.` });
+  }
+  // Revier verteidigen: die einträglichste fremde Strecke an einem Flughafen, der mir wichtig ist. Ich steige ein, wenn
+  // ich dabei nichts verliere, auch wenn es anderswo mehr zu holen gäbe.
+  function kiRevier(st, aid, tag) {
+    const R = REGELN, a = st.airlines[aid], ki = kiVon(a), g = GEGNER[st.gegner], C = charakter(a);
+    if (!R.revier || tag <= R.revierAbTag || ki.einstieg || a.geld < 0 || (ki.revier && tag - ki.revier < R.revierPause)) return false;
+    if (zufall(st) >= R.revier * g.reaktion * (0.5 + C.streit)) return false;
+    const zahl = {}, eigene = new Set();
+    for (const f of a.flotte) if (f.linie) { eigene.add(paar(f.linie.a, f.linie.b)); for (const s of [f.linie.a, f.linie.b]) zahl[s] = (zahl[s] || 0) + 1; }
+    const revier = new Set([...drehkreuzeVon(st, aid), ...Object.keys(zahl).filter((s) => zahl[s] >= R.revierLinien)]);
+    if (zahl[a.basis]) revier.add(a.basis);
+    if (!revier.size) return false;
+    const rg = rechnung(st), kann = (s) => frei(st, s, "vorfeld", aid) + frei(st, s, "gate", aid) > 0;
+    const liste = [];
+    for (const [pr, angebote] of Object.entries(rg.angebote)) {
+      const e0 = angebote[0];
+      if (eigene.has(pr) || !(revier.has(e0.a) || revier.has(e0.b)) || !kann(e0.a) || !kann(e0.b)) continue;
+      const gewinn = angebote.reduce((x, e) => x + Math.max(0, e.gewinn), 0);
+      if (gewinn > 0) liste.push({ a: e0.a, b: e0.b, ort: revier.has(e0.a) ? e0.a : e0.b, typ: angebote.slice().sort((x, y) => y.kap - x.kap)[0].typ, gewinn });
+    }
+    liste.sort((x, y) => y.gewinn - x.gewinn);
+    const n = a.flotte.length, mehrBuero = verwaltung(n + 1) - verwaltung(n);
+    const budget = a.geld + Math.max(0, kreditRahmen(st, aid) - a.kredit) * 0.5;
+    for (const k of liste.slice(0, 2)) {
+      const i = KI_TYPEN.indexOf(k.typ);
+      for (const typ of [KI_TYPEN[i], KI_TYPEN[i - 1], KI_TYPEN[i - 2]]) {
+        if (!typ || TYPEN[typ].preis > budget || !kannStrecke(typ, k.a, k.b)) continue;
+        const r = kiBesteEinstellung(st, aid, { a: k.a, b: k.b, typ }, true);
+        if (!r || pruefen(st, aid, r.plan) === "voll") continue;
+        if (r.delta - mehrBuero + kiIrrtum(st, typ, g.fehler * 0.5) < R.revierGewinn) continue;
+        kiEinstiegPlanen(st, aid, r.plan, tag, k.ort);
+        ki.revier = tag;
+        return true;
+      }
+    }
+    return false;
   }
   // Wer hat für diese Strecke einen Einstieg angekündigt?
   function einstiegeAuf(st, a, b) {
@@ -2173,7 +2219,8 @@
     const n = a.flotte.length, mehrBuero = verwaltung(n + 1) - verwaltung(n);
     const r = kiBesteEinstellung(st, aid, { a: x.plan.a, b: x.plan.b, typ: x.plan.typ }, true);
     const preis = TYPEN[x.plan.typ].preis;
-    let ok = r && r.delta - mehrBuero >= REGELN.einstiegGewinn * 0.6 && preis / (r.delta - mehrBuero) <= REGELN.einstiegTage * 1.5 && a.geld >= 0;
+    let ok = r && a.geld >= 0 && (x.revier ? r.delta - mehrBuero >= REGELN.revierGewinn * 0.6
+      : r.delta - mehrBuero >= REGELN.einstiegGewinn * 0.6 && preis / (r.delta - mehrBuero) <= REGELN.einstiegTage * 1.5);
     if (ok && a.geld < preis) kreditAufnehmen(st, aid, runde(preis - a.geld, REGELN.kreditSchritt) + REGELN.kreditSchritt);
     ok = ok && linieAnlegen(st, aid, r.plan).ok;
     for (const s of [x.plan.a, x.plan.b]) { const fh = flughafen(st, s), i = fh.reserviert.findIndex((y) => y.aid === aid && y.einstieg); if (i >= 0) fh.reserviert.splice(i, 1); }
@@ -2269,7 +2316,7 @@
     if (!a || a.weg || aid === SPIELER) return "";
     const ki = kiVon(a), p = ki.plan;
     if (a.geld < 0) return "Ist knapp bei Kasse.";
-    if (ki.einstieg) return "Will ab Tag " + ki.einstieg.ab + " " + streckenName(ki.einstieg.plan.a, ki.einstieg.plan.b) + " fliegen.";
+    if (ki.einstieg) return (ki.einstieg.revier ? "Verteidigt ihr Revier in " + STADT[ki.einstieg.revier].name + ": will" : "Will") + " ab Tag " + ki.einstieg.ab + " " + streckenName(ki.einstieg.plan.a, ki.einstieg.plan.b) + " fliegen.";
     if (ki.laune === "schlecht") return "Macht Verlust und räumt auf.";
     if (p && p.art === "drehkreuz") return "Spart auf ein Drehkreuz in " + STADT[p.stadt].name + ".";
     if (p && p.art === "uebernahme" && st.airlines[p.ziel] && !st.airlines[p.ziel].weg) return p.ziel === SPIELER ? "Kauft Anteile an deiner Airline." : "Kauft Anteile an " + st.airlines[p.ziel].name + ".";
@@ -2433,6 +2480,8 @@
         }
       }
     }
+    // 2b. Revier verteidigen: Wer an meinen wichtigen Flughäfen gut verdient, bekommt Konkurrenz.
+    kiRevier(st, aid, tag);
     // 3. Abwehr: Hält jemand viele meiner Anteile, kaufe ich zurück. Aber nie so viel, dass eine Übernahme unmöglich wird.
     const h = st.aktien[aid].halter;
     const fremde = Object.entries(h).filter(([w]) => w !== aid && w !== "boerse").sort((x, y) => y[1] - x[1]);
@@ -2613,22 +2662,36 @@
 
   // ---------- Ziele ----------
   // Sechs Ziele nacheinander (Florian, 2026-11-29). Danach geht das Spiel endlos weiter.
+  const linienZahl = (p) => p.flotte.filter((f) => f.linie).length;
   const ZIELE = [
-    { id: "linie", text: "Eröffne deine erste Linie", pruefen: (st, p) => p.flotte.some((f) => f.linie) },
+    { id: "linie", text: "Eröffne deine erste Linie", pruefen: (st, p) => linienZahl(p) >= 1 },
+    { id: "zwei", text: "Lass zwei Flugzeuge fliegen", pruefen: (st, p) => linienZahl(p) >= 2 },
+    { id: "gewinn", text: "Verdiene 40 Tsd an einem Tag", pruefen: (st, p) => p.verlauf.length > 0 && p.verlauf[p.verlauf.length - 1].gewinn >= REGELN.zielGewinn },
     { id: "gross", text: "Fliege einen großen Flughafen an", pruefen: (st, p) => p.flotte.some((f) => f.linie && (STADT[f.linie.a].k >= 2 || STADT[f.linie.b].k >= 2)) },
+    { id: "fuenf", text: "Lass fünf Flugzeuge fliegen", pruefen: (st, p) => linienZahl(p) >= 5 },
     { id: "drehkreuz", text: "Kaufe dein erstes Drehkreuz", pruefen: (st) => drehkreuzeVon(st, SPIELER).length > 0 },
     { id: "uebernahme", text: "Übernimm eine andere Airline", pruefen: (st, p) => (p.uebernahmen || 0) > 0 },
+    { id: "fern", text: "Fliege auf einen anderen Kontinent", pruefen: (st, p) => p.flotte.some((f) => f.linie && STADT[f.linie.a].r !== STADT[f.linie.b].r) },
     { id: "kontinent", text: "Werde die größte Airline deines Kontinents", pruefen: (st) => platz(st, kontinentVonSpieler(st)) === 1 },
     { id: "welt", text: "Werde die größte Airline der Welt", pruefen: (st) => platz(st) === 1 },
   ];
-  function zielStand(st) { return st.ziel < ZIELE.length ? { ...ZIELE[st.ziel], nr: st.ziel + 1, von: ZIELE.length, belohnung: REGELN.zielBelohnung[st.ziel] } : null; }
+  const zielGeld = (i) => REGELN.zielBelohnung[ZIELE[i].id] || 0;
+  // Stände von vor den neuen Zielen zählen ihre Ziele in der alten Reihenfolge: auf die neue umrechnen.
+  const ZIELE_ALT = ["linie", "gross", "drehkreuz", "uebernahme", "kontinent", "welt"];
+  function zieleUmrechnen(st) {
+    if (st.zielFassung === 2) return;
+    const alt = ZIELE_ALT[st.ziel || 0];
+    st.ziel = alt ? ZIELE.findIndex((z) => z.id === alt) : ZIELE.length;
+    st.zielFassung = 2;
+  }
+  function zielStand(st) { return st.ziel < ZIELE.length ? { ...ZIELE[st.ziel], nr: st.ziel + 1, von: ZIELE.length, belohnung: zielGeld(st.ziel) } : null; }
   function zielPruefen(st) {
     const p = st.airlines[SPIELER];
     let erreicht = null;
     while (st.ziel < ZIELE.length && ZIELE[st.ziel].pruefen(st, p)) {
-      p.geld += REGELN.zielBelohnung[st.ziel];
-      erreicht = { ...ZIELE[st.ziel], belohnung: REGELN.zielBelohnung[st.ziel] };
-      melden(st, { art: "ziel", text: `Ziel erreicht: ${ZIELE[st.ziel].text}. Belohnung: ${Math.round(REGELN.zielBelohnung[st.ziel] / 1000)} Tsd.` });
+      p.geld += zielGeld(st.ziel);
+      erreicht = { ...ZIELE[st.ziel], belohnung: zielGeld(st.ziel) };
+      melden(st, { art: "ziel", text: `Ziel erreicht: ${ZIELE[st.ziel].text}. Belohnung: ${Math.round(zielGeld(st.ziel) / 1000)} Tsd.` });
       st.ziel++;
     }
     return erreicht;
@@ -2824,6 +2887,7 @@
     // Ältere Stände (mit Slots) lassen sich nicht umrechnen: Dann beginnt ein neues Spiel (Florian, 2026-11-29).
     if (!st || st.version !== 4) return null;
     st.manager = managerPruefen(st.manager);
+    zieleUmrechnen(st);
     for (const aid of st.reihenfolge || []) { const a = st.airlines[aid]; if (aid !== SPIELER && a && a.verlauf && a.verlauf.length > 40) a.verlauf = a.verlauf.slice(-40); }
     return st;
   }
@@ -2837,13 +2901,13 @@
     flughafen, plaetzeGesamt, belegung, frei, platzListe, istVoll, miete,
     zielBewertung, zielMoeglich, reiseziele, gruende,
     kabineGrenzen, kabineStandard, sitzeVon, umsteigerVon, umHerkunft, takt, kannFliegen, kannStrecke, streckenFarbe, streckenTage, landeGrund, mindestKlasse, bodenzeit, vorfeldZeit, linienAm, flugzeugPreis, verkaufWert, flugzeugVon, freieFlugzeuge,
-    rechnung, berechnen, sichtFuer, netzWert, kiDrehkreuzNutzen, fixkosten, pruefen, vorschau, rat, linieAnlegen: mitTat(linieAnlegen), tauschPreis, tauschGrund, tauschVorschau, flugzeugTauschen: mitTat(flugzeugTauschen), platzWechseln: mitTat(platzWechseln), preisStufe: mitTat(preisStufe), linieEinstellen: mitTat(linieEinstellen), flugzeugVerkaufen: mitTat(flugzeugVerkaufen), kabineSetzen: mitTat(kabineSetzen), grundsatzSetzen, umbenennen,
+    rechnung, berechnen, sichtFuer, netzWert, kiDrehkreuzNutzen, kiRevier, fixkosten, pruefen, vorschau, rat, linieAnlegen: mitTat(linieAnlegen), tauschPreis, tauschGrund, tauschVorschau, flugzeugTauschen: mitTat(flugzeugTauschen), platzWechseln: mitTat(platzWechseln), preisStufe: mitTat(preisStufe), linieEinstellen: mitTat(linieEinstellen), flugzeugVerkaufen: mitTat(flugzeugVerkaufen), kabineSetzen: mitTat(kabineSetzen), grundsatzSetzen, umbenennen,
     einstellen, drehkreuzPreis, drehkreuzMoeglich, drehkreuzKaufen: mitTat(drehkreuzKaufen), drehkreuzeVon,
     firmenwert, kurs, anteil, kaufPreis, verkaufErloes, kaufKosten, aktienQuellen, aktienKaufbar, aktienKaufen, aktienVerkaufen, boerseOffen, kursTrend, aktie,
     chance, chanceGezeigt, kreditRahmen, kreditAufnehmen, tilgen,
     angebote, schnell, wirkung, kiNeueLinie, kiTag, kiPlanText, geaendert, stadtMischung, stadtArt, kiChancen, kiEinstiegPlanen, kiEinstiegAusfuehren, sonderDividende, einstiegeAuf, paar, GAESTE, GAST, summe, charakter, CHARAKTER, verwaltung,
     auktionBieten, auktionKi, auktionEnde, auktionAuto,
-    zielStand, zielPruefen, rangliste, platz, kontinentVonSpieler, kontinentVonAirline, wochenbericht,
+    zielStand, zielPruefen, zielGeld, rangliste, platz, kontinentVonSpieler, kontinentVonAirline, wochenbericht,
     tagesAbschluss, vorruecken, position,
   };
 });

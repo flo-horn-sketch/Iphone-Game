@@ -239,8 +239,12 @@ test("Ziele kommen nacheinander und bringen Belohnungen", () => {
   L.linieAnlegen(st, P, L.angebote(st, "europa")[0].plan);
   const geld = st.airlines[P].geld;
   assert.equal(L.zielPruefen(st).id, "linie");
-  assert.equal(st.airlines[P].geld, geld + L.REGELN.zielBelohnung[0]);
-  assert.equal(L.zielStand(st).id, "gross");
+  assert.equal(st.airlines[P].geld, geld + L.REGELN.zielBelohnung.linie);
+  assert.equal(L.zielStand(st).id, "zwei");
+  // Ein Stand von vor den neuen Zielen: Das dritte alte Ziel (Drehkreuz) bleibt das nächste.
+  const alt = L.klonen(st);
+  delete alt.zielFassung; alt.ziel = 2;
+  assert.equal(L.zielStand(L.laden(alt)).id, "drehkreuz");
 });
 
 test("Rangliste nach Firmenwert, auch je Kontinent", () => {
@@ -1036,4 +1040,34 @@ test("Reiseziele: Ohne Analyst sind fremde Strecken geschätzt, mit gutem Analys
     st.airlines[P].assistenten = { ...(st.airlines[P].assistenten || {}), analyst: 3 };
     assert.ok(fehler() <= SCHAETZ[3] + 1e-9);
   } finally { L.REGELN.schaetzFehler = { 0: 0, 1: 0, 2: 0, 3: 0 }; }
+});
+
+test("Revier: Ein Rivale kündigt an, auf einer Strecke des Spielers an seinem eigenen Flughafen einzusteigen", () => {
+  const alt = { ...L.REGELN };
+  try {
+    L.REGELN.revier = 100;
+    const { st } = mitLinie();
+    st.airlines[P].geld = 50000000;
+    tage(st, 31);
+    let gefunden = null;
+    for (const aid of st.reihenfolge) {
+      const r = st.airlines[aid];
+      if (aid === P || r.weg || !r.flotte.some((f) => f.linie && (f.linie.a === r.basis || f.linie.b === r.basis))) continue;
+      if (r.ki && r.ki.einstieg) continue;
+      // Der Spieler eröffnet eine lohnende Strecke ab der Basis dieses Rivalen, die der Rivale selbst nicht fliegt.
+      const eigene = new Set(r.flotte.filter((f) => f.linie).map((f) => L.paar(f.linie.a, f.linie.b)));
+      const ziel = L.ALLE.map((c) => c.id).filter((c) => c !== r.basis && !eigene.has(L.paar(r.basis, c)))
+        .map((c) => ({ c, rat: L.rat(st, P, r.basis, c, null) })).filter((x) => x.rat && x.rat.v.gewinn > 20000 && !x.rat.plan.fid)[0];
+      if (!ziel || !L.linieAnlegen(st, P, ziel.rat.plan).ok) continue;
+      r.geld = Math.max(r.geld, 30000000);
+      r.ki.revier = 0;
+      assert.equal(L.kiRevier(st, aid, 5), false, "vor Tag 31 bleibt der Start, wie er ist");
+      if (L.kiRevier(st, aid, L.tagVon(st))) { gefunden = { aid, r }; break; }
+    }
+    assert.ok(gefunden, "mindestens ein Rivale verteidigt sein Revier");
+    const x = gefunden.r.ki.einstieg;
+    assert.ok(x && x.revier, "der Einstieg ist angekündigt und nennt den Flughafen");
+    assert.equal(x.ab, L.tagVon(st) + L.REGELN.einstiegVorlauf);
+    assert.equal(L.kiRevier(st, gefunden.aid, L.tagVon(st)), false, "nicht zwei Ankündigungen zugleich");
+  } finally { Object.assign(L.REGELN, alt); }
 });
