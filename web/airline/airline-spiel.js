@@ -224,15 +224,20 @@
   // Ausschnitt: die ganze Welt, oder die Gegend um eine Stadt.
   function gegend(id) {
     const nah = L.ALLE.filter((c) => L.entfernung(id, c.id) < 2200);
-    const xs = nah.map((c) => stadtXY[c.id][0]), ys = nah.map((c) => stadtXY[c.id][1]);
+    const x0 = stadtXY[id][0];
+    const xs = nah.map((c) => x0 + rund(stadtXY[c.id][0] - x0)), ys = nah.map((c) => stadtXY[c.id][1]);
     return { x0: Math.min(...xs) - 30, x1: Math.max(...xs) + 30, y0: Math.min(...ys) - 22, y1: Math.max(...ys) + 18 };
   }
   function kameraPassend(r) {
     r = r || { x0: 0, x1: K.B, y0: 60, y1: K.H - 120 };
-    const z = Math.min((FELD_B - 20) / (r.x1 - r.x0), (FELD_H - 70) / (r.y1 - r.y0));
+    zMinSetzen();
+    const z = Math.max(ui.zMin, Math.min((FELD_B - 20) / (r.x1 - r.x0), (FELD_H - 70) / (r.y1 - r.y0)));
     ui.kamera = { z, x: FELD_B / 2 - ((r.x0 + r.x1) / 2) * z, y: 44 + (FELD_H - 70) / 2 - ((r.y0 + r.y1) / 2) * z };
-    ui.zMin = Math.min(z * 0.9, (FELD_B - 20) / K.B);
   }
+  // Die Karte läuft rundherum (über den Pazifik geht es nahtlos weiter). Ganz herausgezoomt sieht man die Welt genau einmal.
+  function zMinSetzen() { ui.zMin = FELD_B / K.B; }
+  // Abstand auf der rundherum laufenden Karte: in -K.B/2 .. K.B/2.
+  function rund(dx) { return dx - Math.round(dx / K.B) * K.B; }
   kameraPassend();
 
   let karte = null;
@@ -278,7 +283,11 @@
     for (let x = 0; x <= K.B; x += 50) netz.append(sv("line", { x1: x, y1: 0, x2: x, y2: K.H }));
     for (let y = 0; y <= K.H; y += 50) netz.append(sv("line", { x1: 0, y1: y, x2: K.B, y2: y }));
     landG.append(netz, sv("path", { class: "land", d: landZugeschnitten() }), sv("path", { class: "grenze", d: K.grenzen }));
-    g.append(landG);
+    // Dreimal nebeneinander, damit am Pazifik die Welt nahtlos weitergeht.
+    const links = landG.cloneNode(true), rechts = landG.cloneNode(true);
+    links.setAttribute("transform", `translate(${-K.B} 0)`);
+    rechts.setAttribute("transform", `translate(${K.B} 0)`);
+    g.append(links, landG, rechts);
     const fremd = sv("g"), routen = sv("g"), staedte = sv("g"), namen = sv("g"), schilder = sv("g"), flieger = sv("g"), symbole = sv("g"), effekte = sv("g");
     g.append(fremd, routen, flieger, staedte, namen, schilder, symbole, effekte);
     svg.append(g);
@@ -289,20 +298,27 @@
   }
 
   function kameraBegrenzen(c) {
-    const r = { x0: -40, x1: K.B + 40, y0: -40, y1: K.H + 40 };
+    const r = { y0: -40, y1: K.H + 40 };
     c.z = Math.max(ui.zMin, Math.min(6, c.z));
-    c.x = Math.min(FELD_B - 60 - r.x0 * c.z, Math.max(60 - r.x1 * c.z, c.x));
     c.y = Math.min(FELD_H - 60 - r.y0 * c.z, Math.max(60 - r.y1 * c.z, c.y));
     return c;
   }
+  // Mitte der Ansicht in Karten-x.
+  const blickX = () => (FELD_B / 2 - ui.kamera.x) / ui.kamera.z;
+  // x so verschieben, dass es der Mitte der Ansicht am nächsten liegt (die Stelle, an der man es sieht).
+  const nahX = (x) => { const m = blickX(); return m + rund(x - m); };
   function kameraSetzen() {
+    zMinSetzen();
     const c = kameraBegrenzen(ui.kamera);
+    // Nach dem Wischen über den Rand: zurück auf dieselbe Stelle in der ersten Welt (sieht gleich aus).
+    const m = (FELD_B / 2 - c.x) / c.z, k = Math.floor(m / K.B);
+    if (k) c.x += k * K.B * c.z;
     if (karte.svg.style.transform) karte.svg.style.transform = "";
     karte.g.setAttribute("transform", `translate(${c.x.toFixed(1)} ${c.y.toFixed(1)}) scale(${c.z.toFixed(4)})`);
     karteZeichnen();
     tippAusrichten();
   }
-  // Die Karte zeigt genau einmal die ganze Welt. Über den Pazifik geht es am Rand hinaus und auf der anderen Seite weiter.
+  // Die Karte läuft rundherum: Über den Pazifik geht es nahtlos auf der anderen Seite weiter.
   // Linien sind Bögen: der kürzeste Weg über die Erdkugel (Großkreis), so wie das Spiel auch die Entfernung rechnet.
   // Auf der flachen Karte biegen sie sich zum Pol hin, kurze Strecken bleiben fast gerade.
   const GRAD = Math.PI / 180;
@@ -333,25 +349,25 @@
     bogenCache.set(key, pts);
     return pts;
   }
-  const umlauf = (x) => ((x % K.B) + K.B) % K.B;
   // Punkt und Flugrichtung (Grad) bei einem Anteil 0..1 des Weges von a nach b.
   function aufBogen(a, b, anteil) {
     const pts = bogen(a, b), n = pts.length - 1;
     const f = Math.max(0, Math.min(1, anteil)) * n, i = Math.min(n - 1, Math.floor(f)), t = f - i;
     const [x1, y1] = pts[i], [x2, y2] = pts[i + 1];
-    return [umlauf(x1 + (x2 - x1) * t), y1 + (y2 - y1) * t, Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI];
+    return [nahX(x1 + (x2 - x1) * t), y1 + (y2 - y1) * t, Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI];
   }
-  // Eine Linie, bei Bedarf zweimal (einmal an jedem Kartenrand).
+  // Eine Linie dort, wo man sie sieht. Reicht sie über den Rand der Ansicht hinaus, auch ein zweites Mal daneben.
   function linieSv(gruppe, a, b, props) {
     const pts = bogen(a, b);
     const xs = pts.map((q) => q[0]);
-    const versatz = [0];
-    if (Math.min(...xs) < 0) versatz.push(K.B);
-    if (Math.max(...xs) > K.B) versatz.push(-K.B);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs);
+    const v0 = nahX((x0 + x1) / 2) - (x0 + x1) / 2;
+    const l = -ui.kamera.x / ui.kamera.z, r = (FELD_B - ui.kamera.x) / ui.kamera.z, rand = 200;
+    const versatz = [v0, v0 - K.B, v0 + K.B].filter((v, i) => !i || (x1 + v > l - rand && x0 + v < r + rand));
     for (const v of versatz) gruppe.append(sv("path", { ...props, fill: "none", d: "M" + pts.map((q) => (q[0] + v).toFixed(1) + " " + q[1].toFixed(1)).join("L") }));
   }
   function mitteVon(a, b) { const [x, y] = aufBogen(a, b, 0.5); return [x, y]; }
-  const bildschirm = (id) => { const [x, y] = stadtXY[id]; return [x * ui.kamera.z + ui.kamera.x, y * ui.kamera.z + ui.kamera.y]; };
+  const bildschirm = (id) => { const [x0, y] = stadtXY[id], x = nahX(x0); return [x * ui.kamera.z + ui.kamera.x, y * ui.kamera.z + ui.kamera.y]; };
 
   // Wischen verschiebt, zwei Finger zoomen, kurzes Tippen wählt aus.
   function gestenAn(svg) {
@@ -541,7 +557,7 @@
     const zeigen = (c) => c.k === 3 || (c.k === 2 && z > 0.6) || (c.k === 1 && z > 1.2) || orte.has(c.id) || c.id === fokus || versteigert.has(c.id);
     const liste = L.ALLE.filter(zeigen).sort((x, y) => (orte.has(y.id) - orte.has(x.id)) || y.k - x.k);
     for (const c of liste) {
-      const [x, y] = stadtXY[c.id];
+      const [x0, y] = stadtXY[c.id], x = nahX(x0);
       const grau = !!(heat && heat[c.id]);
       const g = sv("g", grau ? { "data-stadt": c.id, opacity: 0.32 } : { "data-stadt": c.id });
       const r = (c.k === 3 ? 6 : c.k === 2 ? 4.6 : 3.3) * s;
