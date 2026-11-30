@@ -54,7 +54,11 @@ const run=partie(grad,seed,tage,"europa",(st,t)=>{
     const gruppe=fl.filter(e=>e.km>=ab && e.km<bis);
     return {linien:gruppe.length,pax:gruppe.reduce((s,e)=>s+e.gaeste,0),umsatz:gruppe.reduce((s,e)=>s+e.einnahmen,0),gewinn:gruppe.reduce((s,e)=>s+e.gewinn,0)};
   });
-  messungen.push({t,platz:L.platz(st),flotte:p.flotte.length,spitze:Math.max(0,...rivalen.map(a=>a.flotte.length)),
+  const aktiv=alle.filter(a=>!a.weg);
+  const finanzierung={kredit:aktiv.filter(a=>a.kredit>1).length,
+    fremdaktionaere:aktiv.filter(a=>L.anteil(st,a.id,a.id)<99.99).length,
+    beides:aktiv.filter(a=>a.kredit>1 && L.anteil(st,a.id,a.id)<99.99).length};
+  messungen.push({t,finanzierung,platz:L.platz(st),flotte:p.flotte.length,spitze:Math.max(0,...rivalen.map(a=>a.flotte.length)),
     aktiv:rivalen.length,liquiditaet:p.geld,strecken,auslastung:sitzkm ? paxkm/sitzkm : 0});
 });
 console.log(JSON.stringify({fassung:6,kaufstrategie,grad,seed,rivalen,tage,hqTage,erfolge,uebernahmen,messungen,letzteWoche:wochenSitzKm && messungen.some(m=>m.t===tage) ? wochenPaxKm/wochenSitzKm : null,ende:run.ende}));
