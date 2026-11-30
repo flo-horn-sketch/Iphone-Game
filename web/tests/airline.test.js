@@ -881,7 +881,7 @@ test("First in Schritten von einem Prozentpunkt", () => {
   assert.ok(L.kabineSetzen(st, P, r.fid, 0.2, 0.03));
   const s = L.sitzeVon(p, L.flugzeugVon(p, r.fid));
   assert.ok(Math.abs(L.flugzeugVon(p, r.fid).kabine.first - 0.03) < 1e-9);
-  assert.ok(s.first > 2 && s.first < 4);
+  assert.equal(s.first,L.TYPEN.albatros.sitze * 0.03 / L.KABINENDIENST.first.flaeche[p.dienst.first.sitz]);
 });
 
 test("Schätzung: Neue Strecken kennt man nur ungefähr, ein Analyst schätzt genauer, die echte Zahl liegt in der Spanne", () => {
