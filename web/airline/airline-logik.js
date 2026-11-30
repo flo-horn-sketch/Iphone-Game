@@ -1267,28 +1267,47 @@
   // Farbe eines Ziels auf der Karte. Sie rechnet mit dem Flugzeug, das man dort wirklich nehmen würde: ein freies eigenes
   // oder das beste, das man sich leisten kann. Früher nahm sie immer das kleinste passende Flugzeug, deshalb waren
   // große Ziele wie London oft rot, obwohl die Linie im Fenster danach grün war.
-  function zielBewertung(st, aid, von, nach, fid) {
+  // Geht eine Linie von hier nach dort überhaupt? null = ja, sonst der Grund (voll, nah, klein, geld, reichweite).
+  // Ohne Bewertung: Ob sich die Strecke lohnt, überlegt der Spieler selbst (Florian, 2026-11-30).
+  function zielMoeglich(st, aid, von, nach, fid) {
     const air = st.airlines[aid], km = entfernung(von, nach);
-    const arten = (s) => ARTEN.filter((art) => frei(st, s, art, aid) > 0);
-    const pas = arten(von), pbs = arten(nach);
-    if (!pas.length || !pbs.length) return { farbe: "grau", grund: "voll" };
-    if (km < 150) return { farbe: "grau", grund: "nah" };
+    const arten = (s) => ARTEN.some((art) => frei(st, s, art, aid) > 0);
+    if (!arten(von) || !arten(nach)) return { grund: "voll", stadt: arten(von) ? nach : von };
+    if (km < 150) return { grund: "nah" };
     const fest = fid ? flugzeugVon(air, fid) : null;
-    let wahl = [];
     if (fest) {
-      if (kannFliegen(fest.typ, km) && landeGrund(fest.typ, von)) return { farbe: "grau", grund: "klein", stadt: von, typ: fest.typ };
-      if (kannFliegen(fest.typ, km) && landeGrund(fest.typ, nach)) return { farbe: "grau", grund: "klein", stadt: nach, typ: fest.typ };
-      wahl = kannStrecke(fest.typ, von, nach) ? [{ typ: fest.typ, fid: fest.id }] : [];
+      if (kannFliegen(fest.typ, km) && landeGrund(fest.typ, von)) return { grund: "klein", stadt: von, typ: fest.typ };
+      if (kannFliegen(fest.typ, km) && landeGrund(fest.typ, nach)) return { grund: "klein", stadt: nach, typ: fest.typ };
+      return kannStrecke(fest.typ, von, nach) ? null : { grund: "reichweite" };
     }
-    else {
-      for (const f of freieFlugzeuge(air)) if (kannStrecke(f.typ, von, nach) && !wahl.some((w) => w.fid && w.typ === f.typ)) wahl.push({ typ: f.typ, fid: f.id });
-      for (const t of Object.keys(TYPEN)) if (kannStrecke(t, von, nach) && TYPEN[t].preis <= air.geld) wahl.push({ typ: t, fid: null });
-    }
+    if (freieFlugzeuge(air).some((f) => kannStrecke(f.typ, von, nach))) return null;
+    let billigstes = null;
+    for (const t of Object.keys(TYPEN)) if (kannStrecke(t, von, nach)) { if (TYPEN[t].preis <= air.geld) return null; if (!billigstes) billigstes = t; }
     // Grau heißt: geht gerade nicht. Auch, wenn das Geld für kein passendes Flugzeug reicht.
-    if (!wahl.length) {
-      const t = Object.keys(TYPEN).find((x) => kannStrecke(x, von, nach));
-      return t ? { farbe: "grau", grund: "geld", typ: t } : { farbe: "grau", grund: "reichweite" };
+    return billigstes ? { grund: "geld", typ: billigstes } : { grund: "reichweite" };
+  }
+  // Die Reiseziele-Seite eines Flughafens (Florian, 2026-11-30): Wie viele Reisende welcher Art wollen von hier wohin
+  // (und zurück, die Zahlen gelten je Richtung), und wer fliegt dort schon mit wie vielen Sitzen. Die meisten zuerst.
+  // Für Strecken, die der Spieler nicht fliegt, sind die Zahlen geschätzt wie im Linien-Fenster (sichtFuer).
+  function reiseziele(st, aid, stadt) {
+    const tag = tagVon(st), rg = rechnung(st), out = [];
+    for (const c of ALLE) {
+      if (c.id === stadt) continue;
+      const echt = grundNachfrage(st, stadt, c.id, tag), s = sichtFuer(st, aid, stadt, c.id);
+      const gaeste = s ? jeGast((g) => echt[g] * s.f) : echt;
+      const sitze = {};
+      for (const e of rg.angebote[paar(stadt, c.id)] || []) sitze[e.aid] = (sitze[e.aid] || 0) + e.kap;
+      const flieger = Object.entries(sitze).map(([x, n]) => ({ aid: x, sitze: Math.round(n) })).sort((x, y) => (y.aid === aid) - (x.aid === aid) || y.sitze - x.sitze);
+      const m = zielMoeglich(st, aid, stadt, c.id, null);
+      out.push({ id: c.id, km: entfernung(stadt, c.id), gaeste, summe: summe(gaeste), geschaetzt: !!s, grund: m ? m.grund : null, typ: m ? m.typ : null, grundStadt: m ? m.stadt : null, flieger });
     }
+    return out.sort((x, y) => y.summe - x.summe);
+  }
+  function zielBewertung(st, aid, von, nach, fid) {
+    const air = st.airlines[aid];
+    const m = zielMoeglich(st, aid, von, nach, fid);
+    if (m) return { farbe: "grau", ...m };
+    const fest = fid ? flugzeugVon(air, fid) : null;
     // Genau die Rechnung des Rats im Linien-Fenster: Flugzeug, Platz und Preis wie dort empfohlen.
     const r = rat(st, aid, von, nach, fest ? { fid: fest.id, typ: fest.typ } : null);
     if (!r) return { farbe: "grau", grund: "voll" };
@@ -2809,7 +2828,7 @@
     GESCHLECHTER, AUSSEHEN, aussehenFuer, managerPruefen, managerSetzen, anrede,
     neuesSpiel, laden, istAlterStand, klonen, entfernung, tagVon, saison, ticket, grundNachfrage, reisende, staedte, profil,
     flughafen, plaetzeGesamt, belegung, frei, platzListe, istVoll, miete,
-    zielBewertung, gruende,
+    zielBewertung, zielMoeglich, reiseziele, gruende,
     kabineGrenzen, kabineStandard, sitzeVon, umsteigerVon, umHerkunft, takt, kannFliegen, kannStrecke, streckenFarbe, streckenTage, landeGrund, mindestKlasse, bodenzeit, vorfeldZeit, linienAm, flugzeugPreis, verkaufWert, flugzeugVon, freieFlugzeuge,
     rechnung, berechnen, sichtFuer, netzWert, kiDrehkreuzNutzen, fixkosten, pruefen, vorschau, rat, linieAnlegen: mitTat(linieAnlegen), tauschPreis, tauschGrund, tauschVorschau, flugzeugTauschen: mitTat(flugzeugTauschen), platzWechseln: mitTat(platzWechseln), preisStufe: mitTat(preisStufe), linieEinstellen: mitTat(linieEinstellen), flugzeugVerkaufen: mitTat(flugzeugVerkaufen), kabineSetzen: mitTat(kabineSetzen), grundsatzSetzen, umbenennen,
     einstellen, drehkreuzPreis, drehkreuzMoeglich, drehkreuzKaufen: mitTat(drehkreuzKaufen), drehkreuzeVon,

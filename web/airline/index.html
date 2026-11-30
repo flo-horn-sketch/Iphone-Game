@@ -492,6 +492,38 @@ body.anleitung-an > :not(.anleitung) { display: none !important; }
 .li-links { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .li-rechts { display: flex; flex-direction: column; gap: 5px; background: rgba(160,200,230,.06); border: 1px solid rgba(160,200,230,.16); border-radius: 12px; padding: 9px; align-self: start; }
 /* Warum lohnt sich die Linie? (Florian, 2026-11-29) */
+/* Reiseziele eines Flughafens: links die Gästearten, rechts alle Ziele */
+.fenster-reiseziele .rumpf { overflow: hidden; padding-bottom: 10px; }
+.rz { flex: 1 1 0 !important; min-height: 0; display: flex; gap: 10px; }
+.rz-arten { width: 168px; flex: none; display: flex; flex-direction: column; gap: 5px; }
+.rz-art { flex: 1 1 0; min-height: 0; display: flex; align-items: stretch; gap: 9px; padding: 0 8px 0 0; border-radius: 10px; background: rgba(255,255,255,.05); border: 1.5px solid transparent; text-align: left; color: inherit; font-family: inherit; overflow: hidden; }
+.rz-art.an { border-color: var(--gold); background: rgba(242,193,78,.14); }
+.rz-art > i { width: 7px; flex: none; }
+.rz-art span { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.rz-art b { font-size: 13.5px; font-weight: 700; line-height: 1.15; }
+.rz-art small { font-size: 11px; color: var(--blass); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rz-filter { flex: none; height: 34px; display: flex; align-items: center; justify-content: center; gap: 7px; border-radius: 17px; background: rgba(255,255,255,.05); border: 1.5px solid transparent; color: inherit; font-family: inherit; font-size: 12.5px; font-weight: 600; }
+.rz-filter i, .rz-wer.frei i { width: 9px; height: 9px; border-radius: 50%; background: var(--gruen); flex: none; }
+.rz-filter.an { border-color: var(--gruen); background: rgba(74,222,128,.14); }
+.rz-rechts { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.rz-kopf { display: flex; justify-content: space-between; padding: 0 12px 0 10px; font-size: 11px; color: var(--blass); }
+.rz-kopf span:last-child { width: 156px; text-align: center; }
+.rz-liste { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; touch-action: pan-y; }
+.rz-zeile { flex: none; height: 42px; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 10px; border-radius: 10px; background: rgba(255,255,255,.05); text-align: left; color: inherit; font-family: inherit; }
+.rz-zeile.grau { opacity: .45; }
+.rz-ziel { width: 100px; flex: none; display: flex; flex-direction: column; min-width: 0; }
+.rz-ziel b { font-size: 14.5px; font-weight: 700; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rz-ziel small { font-size: 11px; color: var(--blass); }
+.rz-balken { flex: 1; min-width: 0; height: 22px; display: flex; gap: 2px; }
+.rz-balken i { flex: none; min-width: 2px; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 12px; font-weight: 700; color: #0B1622; overflow: hidden; white-space: nowrap; }
+.rz-zahl { width: 48px; flex: none; text-align: right; font-size: 17px; font-weight: 800; }
+.rz-wer { width: 156px; flex: none; height: 30px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 8px; border-radius: 15px; border: 1px solid var(--linie); font-size: 12px; font-weight: 600; min-width: 0; }
+.rz-wer.frei { border-color: rgba(74,222,128,.6); background: rgba(74,222,128,.12); color: #7BEBA4; font-size: 13px; }
+.rz-wer.nicht { border-style: dashed; color: var(--blass); }
+.rz-wer-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rz-wer small { flex: none; font-size: 11px; font-weight: 400; color: var(--blass); white-space: nowrap; }
+.rz-oeffnen { width: 100%; padding: 8px; font-size: 12.5px; font-weight: 700; border-color: var(--gold); }
+.wahl-leiste .rz-knopf { padding: 6px 12px; font-size: 12.5px; }
 .gruende { display: flex; align-items: center; gap: 6px; height: 30px; flex: none; }
 .gr-kopf { display: flex; align-items: center; gap: 5px; flex: none; margin-right: 2px; }
 .gr-kopf b { font-size: 14px; font-weight: 800; white-space: nowrap; }
