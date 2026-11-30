@@ -56,6 +56,9 @@
     // Chancen: leise Hinweise in den ersten Wochen. Bis zu diesem Tag, nach so vielen Tagen ohne eigene Handlung, und frühestens
     // so viele Tage nach dem letzten Hinweis.
     chancen: true, chancenBis: 30, chancenNach: 3,
+    // Wer reist, hängt auch an der Streckenlänge (siehe mischung). kurz: unter kurzAb km fast nur Geschäftsreisende, ab kurzBis
+    // wie die Städte. lang: ab langAb km wachsend bis langVoll. urlaubMasse: so viel mehr Urlauber fliegen zu Ferienzielen.
+    mischung: { kurzAb: 300, kurzBis: 750, kurzGeschaeft: 0.6, langAb: 3000, langVoll: 6500, langGeschaeft: 0.15, langGenuss: 0.09, langSpar: 0.45, langFamilie: 0.6, urlaubMasse: 1.6 },
     schaetzFehler: { 0: 0.3, 1: 0.18, 2: 0.09, 3: 0.03 },
     auktionStart: { 1: 200000, 2: 600000, 3: 1500000 }, auktionSchritt: { 1: 50000, 2: 100000, 3: 250000 },
     auktionWert: { 1: 500000, 2: 1500000, 3: 4000000 },
@@ -73,6 +76,9 @@
     // vorher bleibt der Start, wie er ist. Angekündigt wird wie jeder Einstieg (einstiegVorlauf), es gilt auch unter Rivalen.
     revier: 1, revierPause: 15, revierAbTag: 30, revierLinien: 3, revierGewinn: 1000,
     einstiegBlicke: 3, einstiegGewinn: 5000, einstiegTage: 120, einstiegVorlauf: 3, einstiegSpitze: 0,
+    // einstiegDick: so stark zieht es Rivalen auf Strecken mit vielen Geschäftsreisenden und Genießern (0 = egal).
+    // einstiegGedraenge: so viele Airlines fliegen höchstens dieselbe Strecke, bevor ein Rivale die Finger davon lässt.
+    einstiegDick: 3, einstiegGedraenge: { leicht: 2, mittel: 3, schwer: 4 },
     // Florian, 2026-11-30: am Anfang weniger Startgeld, dafür mehr Ziele mit Prämien. zielGewinn: Tagesgewinn für das Ziel "gewinn".
     zielBelohnung: { linie: 500000, zwei: 400000, gewinn: 400000, gross: 600000, fuenf: 600000, drehkreuz: 900000, uebernahme: 2000000, fern: 2000000, kontinent: 5000000, welt: 10000000 },
     zielGewinn: 40000,
@@ -578,16 +584,36 @@
     const basis = REGELN.nachfrage * Math.pow(A.g * B.g, REGELN.nachfrageExp) * entfernungsFaktor(km) / (A.r !== B.r ? 1.3 : 1);
     const sai = saison(tag);
     const sf = (s) => (s.t ? sai[s.t] : 1);
-    return mischung(basis, A, B, Math.min(1.8, Math.sqrt(sf(A) * sf(B))));
+    return mischung(basis, A, B, Math.min(1.8, Math.sqrt(sf(A) * sf(B))), km);
   }
   // Wer reist zwischen zwei Städten? Jede Stadt hat ihren Charakter (Florian, 2026-11-30: "nach Palma wollen mehr Urlauber,
   // zwischen London und Frankfurt mehr Business"). Geschäftlich wird nur gereist, wenn beide Enden Geschäftsstädte sind:
   // Es zählt vor allem die schwächere der beiden. Urlauber sind Sparfüchse und Familien, zu Ferienzielen (Sonne, Schnee,
   // Tropen) reisen mehr Familien.
-  function mischung(basis, A, B, ferien) {
-    const w = Math.min(0.75, 1.1 * (0.7 * Math.min(A.w, B.w) + 0.3 * Math.sqrt(A.w * B.w)));
-    const urlaub = basis * (1 - w) * 0.92 * ferien, fam = A.t || B.t ? 0.5 : 0.3;
-    return { spar: urlaub * (1 - fam), familie: urlaub * fam, geschaeft: basis * w * 0.82, geniesser: basis * (0.08 + 0.1 * w) };
+  // Dazu zählt die Entfernung (Florian, 2026-11-30: "bei sehr kurzen Flügen wollen hauptsächlich Business-Leute fliegen",
+  // "an die Realität angleichen"):
+  //  - kurz: Urlauber nehmen Zug oder Auto, im Flugzeug sitzen vor allem Geschäftsreisende.
+  //  - mittel: die Urlaubsdistanz. Zu Ferienzielen fliegt die Masse, viele Sparfüchse und Familien, das ganze Jahr.
+  //    Geld bringt dort die Menge, nicht das einzelne Ticket.
+  //  - lang: teure Tickets, also weniger Sparfüchse; Familien nur zu Fernreisezielen. Dafür mehr Genießer und Geschäftsreisende.
+  // Ohne km (Anzeige "wer reist hier" an einem Flughafen) gilt die reine Stadt-Mischung.
+  function mischung(basis, A, B, ferien, km) {
+    const M = REGELN.mischung, ferienziel = !!(A.t || B.t);
+    let w = Math.min(0.75, 1.1 * (0.7 * Math.min(A.w, B.w) + 0.3 * Math.sqrt(A.w * B.w)));
+    let spar = 1, fam = ferienziel ? 0.5 : 0.3, genuss = 0.08 + 0.1 * w, masse = 1;
+    if (km !== undefined) {
+      const kurz = Math.max(0, Math.min(1, (M.kurzBis - km) / (M.kurzBis - M.kurzAb)));
+      const lang = Math.max(0, Math.min(1, (km - M.langAb) / (M.langVoll - M.langAb)));
+      w = Math.min(0.85, w + (1 - w) * M.kurzGeschaeft * kurz * Math.min(1, w / 0.4));
+      w = Math.min(0.85, w * (1 + M.langGeschaeft * lang));
+      genuss = 0.08 + 0.1 * w + M.langGenuss * lang;
+      spar = 1 - M.langSpar * lang;
+      if (!ferienziel) fam *= 1 - M.langFamilie * lang;
+      // Ferienziele: die Masse. Am stärksten auf der Urlaubsdistanz, auf sehr kurzen Strecken nicht (da fährt man hin).
+      if (ferienziel) masse = 1 + (M.urlaubMasse - 1) * (1 - kurz) * (1 - 0.5 * lang) * (1 - Math.min(1, 2 * Math.min(A.w, B.w)));
+    }
+    const urlaub = basis * (1 - w) * 0.92 * ferien * masse;
+    return { spar: urlaub * (1 - fam) * spar, familie: urlaub * fam, geschaeft: basis * w * 0.82, geniesser: basis * genuss };
   }
   // Der Charakter einer Stadt für die Anzeige am Flughafen: wer dort typischerweise reist, und ein Wort dafür.
   const stadtMischung = (stadt) => mischung(1, STADT[stadt], STADT[stadt], 1);
@@ -1252,28 +1278,47 @@
   // Farbe eines Ziels auf der Karte. Sie rechnet mit dem Flugzeug, das man dort wirklich nehmen würde: ein freies eigenes
   // oder das beste, das man sich leisten kann. Früher nahm sie immer das kleinste passende Flugzeug, deshalb waren
   // große Ziele wie London oft rot, obwohl die Linie im Fenster danach grün war.
-  function zielBewertung(st, aid, von, nach, fid) {
+  // Geht eine Linie von hier nach dort überhaupt? null = ja, sonst der Grund (voll, nah, klein, geld, reichweite).
+  // Ohne Bewertung: Ob sich die Strecke lohnt, überlegt der Spieler selbst (Florian, 2026-11-30).
+  function zielMoeglich(st, aid, von, nach, fid) {
     const air = st.airlines[aid], km = entfernung(von, nach);
-    const arten = (s) => ARTEN.filter((art) => frei(st, s, art, aid) > 0);
-    const pas = arten(von), pbs = arten(nach);
-    if (!pas.length || !pbs.length) return { farbe: "grau", grund: "voll" };
-    if (km < 150) return { farbe: "grau", grund: "nah" };
+    const arten = (s) => ARTEN.some((art) => frei(st, s, art, aid) > 0);
+    if (!arten(von) || !arten(nach)) return { grund: "voll", stadt: arten(von) ? nach : von };
+    if (km < 150) return { grund: "nah" };
     const fest = fid ? flugzeugVon(air, fid) : null;
-    let wahl = [];
     if (fest) {
-      if (kannFliegen(fest.typ, km) && landeGrund(fest.typ, von)) return { farbe: "grau", grund: "klein", stadt: von, typ: fest.typ };
-      if (kannFliegen(fest.typ, km) && landeGrund(fest.typ, nach)) return { farbe: "grau", grund: "klein", stadt: nach, typ: fest.typ };
-      wahl = kannStrecke(fest.typ, von, nach) ? [{ typ: fest.typ, fid: fest.id }] : [];
+      if (kannFliegen(fest.typ, km) && landeGrund(fest.typ, von)) return { grund: "klein", stadt: von, typ: fest.typ };
+      if (kannFliegen(fest.typ, km) && landeGrund(fest.typ, nach)) return { grund: "klein", stadt: nach, typ: fest.typ };
+      return kannStrecke(fest.typ, von, nach) ? null : { grund: "reichweite" };
     }
-    else {
-      for (const f of freieFlugzeuge(air)) if (kannStrecke(f.typ, von, nach) && !wahl.some((w) => w.fid && w.typ === f.typ)) wahl.push({ typ: f.typ, fid: f.id });
-      for (const t of Object.keys(TYPEN)) if (kannStrecke(t, von, nach) && TYPEN[t].preis <= air.geld) wahl.push({ typ: t, fid: null });
-    }
+    if (freieFlugzeuge(air).some((f) => kannStrecke(f.typ, von, nach))) return null;
+    let billigstes = null;
+    for (const t of Object.keys(TYPEN)) if (kannStrecke(t, von, nach)) { if (TYPEN[t].preis <= air.geld) return null; if (!billigstes) billigstes = t; }
     // Grau heißt: geht gerade nicht. Auch, wenn das Geld für kein passendes Flugzeug reicht.
-    if (!wahl.length) {
-      const t = Object.keys(TYPEN).find((x) => kannStrecke(x, von, nach));
-      return t ? { farbe: "grau", grund: "geld", typ: t } : { farbe: "grau", grund: "reichweite" };
+    return billigstes ? { grund: "geld", typ: billigstes } : { grund: "reichweite" };
+  }
+  // Die Reiseziele-Seite eines Flughafens (Florian, 2026-11-30): Wie viele Reisende welcher Art wollen von hier wohin
+  // (und zurück, die Zahlen gelten je Richtung), und wer fliegt dort schon mit wie vielen Sitzen. Die meisten zuerst.
+  // Für Strecken, die der Spieler nicht fliegt, sind die Zahlen geschätzt wie im Linien-Fenster (sichtFuer).
+  function reiseziele(st, aid, stadt) {
+    const tag = tagVon(st), rg = rechnung(st), out = [];
+    for (const c of ALLE) {
+      if (c.id === stadt) continue;
+      const echt = grundNachfrage(st, stadt, c.id, tag), s = sichtFuer(st, aid, stadt, c.id);
+      const gaeste = s ? jeGast((g) => echt[g] * s.f) : echt;
+      const sitze = {};
+      for (const e of rg.angebote[paar(stadt, c.id)] || []) sitze[e.aid] = (sitze[e.aid] || 0) + e.kap;
+      const flieger = Object.entries(sitze).map(([x, n]) => ({ aid: x, sitze: Math.round(n) })).sort((x, y) => (y.aid === aid) - (x.aid === aid) || y.sitze - x.sitze);
+      const m = zielMoeglich(st, aid, stadt, c.id, null);
+      out.push({ id: c.id, km: entfernung(stadt, c.id), gaeste, summe: summe(gaeste), geschaetzt: !!s, grund: m ? m.grund : null, typ: m ? m.typ : null, grundStadt: m ? m.stadt : null, flieger });
     }
+    return out.sort((x, y) => y.summe - x.summe);
+  }
+  function zielBewertung(st, aid, von, nach, fid) {
+    const air = st.airlines[aid];
+    const m = zielMoeglich(st, aid, von, nach, fid);
+    if (m) return { farbe: "grau", ...m };
+    const fest = fid ? flugzeugVon(air, fid) : null;
     // Genau die Rechnung des Rats im Linien-Fenster: Flugzeug, Platz und Preis wie dort empfohlen.
     const r = rat(st, aid, von, nach, fest ? { fid: fest.id, typ: fest.typ } : null);
     if (!r) return { farbe: "grau", grund: "voll" };
@@ -2073,10 +2118,14 @@
       const kap = angebote.reduce((x, e) => x + e.kap, 0), gaeste = angebote.reduce((x, e) => x + e.gaeste / 2, 0);
       const gewinn = angebote.reduce((x, e) => x + Math.max(0, e.gewinn), 0);
       if (gaeste < kap * 0.85 || gewinn <= 0) continue;
+      // Lukrative Strecken sind umkämpfter (Florian, 2026-11-30): Wo viele Geschäftsreisende und Genießer fliegen, schauen
+      // Rivalen zuerst hin. Wie viele Airlines sich eine Strecke teilen, hängt an der Stufe (einstiegGedraenge).
+      if (new Set(angebote.map((e) => e.aid)).size >= (REGELN.einstiegGedraenge[st.gegner] || 3)) continue;
+      const nf = grundNachfrage(st, e0.a, e0.b, tagVon(st)), dick = 1 + REGELN.einstiegDick * (nf.geschaeft + nf.geniesser) / Math.max(1, summe(nf));
       // Auffällig ist, wo viel verdient wird, wo teuer verkauft wird und was nah am eigenen Netz liegt.
       const teuer = angebote.some((e) => (flugzeugVon(st.airlines[e.aid], e.fid).linie.stufe) === "abschoepfen") ? 1.5 : 1;
       const nah = (orte.has(e0.a) || orte.has(e0.b) ? 2 : 1) * (STADT[e0.a].r === a.r || STADT[e0.b].r === a.r ? 1.5 : 0.6);
-      liste.push({ a: e0.a, b: e0.b, typ: angebote.slice().sort((x, y) => y.kap - x.kap)[0].typ, reiz: gewinn * teuer * nah * (0.5 + zufall(st)), oben: !!spitze && (orte.has(e0.a) || orte.has(e0.b)) && angebote.some((e) => spitze.has(e.aid)) });
+      liste.push({ a: e0.a, b: e0.b, typ: angebote.slice().sort((x, y) => y.kap - x.kap)[0].typ, dick, reiz: gewinn * teuer * nah * dick * (0.5 + zufall(st)), oben: !!spitze && (orte.has(e0.a) || orte.has(e0.b)) && angebote.some((e) => spitze.has(e.aid)) });
     }
     liste.sort((x, y) => y.reiz - x.reiz);
     if (spitze && zufall(st) < REGELN.einstiegSpitze * g.reaktion) {
@@ -2095,7 +2144,7 @@
         if (!r || pruefen(st, aid, r.plan) === "voll") continue;
         const delta = r.delta - mehrBuero + kiIrrtum(st, typ, g.fehler * 0.5);
         if (delta < REGELN.einstiegGewinn || TYPEN[typ].preis / delta > REGELN.einstiegTage) continue;
-        if (!best || delta / TYPEN[typ].preis > best.delta / best.preis) best = { plan: r.plan, delta, preis: TYPEN[typ].preis };
+        if (!best || delta / TYPEN[typ].preis > best.delta / best.preis) best = { plan: r.plan, delta, preis: TYPEN[typ].preis, dick: k.dick };
         if (best) break;
       }
       if (best) out.push(best);
@@ -2332,7 +2381,7 @@
     const a = st.airlines[aid], C = charakter(a), g = GEGNER[st.gegner], ki = kiVon(a);
     const rg = rechnung(st);
     const out = [];
-    const sehen = (o) => { o.rendite = o.nutzen / Math.max(1, o.kosten); o.gefuehl = o.rendite * (C.neigung[o.art] || 1) * (1 + (zufall(st) - 0.5) * 2 * g.fehler * 0.6); out.push(o); };
+    const sehen = (o) => { o.rendite = o.nutzen / Math.max(1, o.kosten); o.gefuehl = o.rendite * (C.neigung[o.art] || 1) * (o.zug || 1) * (1 + (zufall(st) - 0.5) * 2 * g.fehler * 0.6); out.push(o); };
     const rahmen = Math.max(0, kreditRahmen(st, aid) - a.kredit) * C.mut * 0.6;
     const hoechstens = a.geld - kiReserve(a) + rahmen;
     // Neue Linie: einmal mit dem Geld, das da ist, und einmal mit dem, worauf man sparen könnte.
@@ -2343,7 +2392,7 @@
       if (traum && traum.delta > 0 && traum.preis > Math.max(0, hoechstens)) sehen({ art: "linie", kosten: traum.preis, nutzen: traum.delta, plan: traum.plan, sparen: { art: "flugzeug", typ: traum.plan.typ } });
     }
     // Dem Geld folgen: Strecken, auf denen andere gut verdienen. Nur ein angekündigter Einstieg auf einmal.
-    if (!ki.einstieg) for (const c of kiChancen(st, aid, Math.max(0, hoechstens))) sehen({ art: "einstieg", kosten: c.preis, nutzen: c.delta, plan: c.plan });
+    if (!ki.einstieg) for (const c of kiChancen(st, aid, Math.max(0, hoechstens))) sehen({ art: "einstieg", kosten: c.preis, nutzen: c.delta, plan: c.plan, zug: Math.pow(c.dick, g.reaktion) });   // dicke Strecken locken, je Stufe stärker
     // Volle Linie: ein zweites Flugzeug dazu, gleich groß oder eine Nummer größer. Gerechnet wird, was unterm Strich
     // für die ganze Airline dazukommt (das erste Flugzeug verliert ja Gäste an das zweite).
     const voll = a.flotte.filter((f) => f.linie && rg.linien[f.id] && rg.linien[f.id].auslastung > 0.9 && rg.linien[f.id].gewinn > 0)
@@ -2850,7 +2899,7 @@
     GESCHLECHTER, AUSSEHEN, aussehenFuer, managerPruefen, managerSetzen, anrede,
     neuesSpiel, laden, istAlterStand, klonen, entfernung, tagVon, saison, ticket, grundNachfrage, reisende, staedte, profil,
     flughafen, plaetzeGesamt, belegung, frei, platzListe, istVoll, miete,
-    zielBewertung, gruende,
+    zielBewertung, zielMoeglich, reiseziele, gruende,
     kabineGrenzen, kabineStandard, sitzeVon, umsteigerVon, umHerkunft, takt, kannFliegen, kannStrecke, streckenFarbe, streckenTage, landeGrund, mindestKlasse, bodenzeit, vorfeldZeit, linienAm, flugzeugPreis, verkaufWert, flugzeugVon, freieFlugzeuge,
     rechnung, berechnen, sichtFuer, netzWert, kiDrehkreuzNutzen, kiRevier, fixkosten, pruefen, vorschau, rat, linieAnlegen: mitTat(linieAnlegen), tauschPreis, tauschGrund, tauschVorschau, flugzeugTauschen: mitTat(flugzeugTauschen), platzWechseln: mitTat(platzWechseln), preisStufe: mitTat(preisStufe), linieEinstellen: mitTat(linieEinstellen), flugzeugVerkaufen: mitTat(flugzeugVerkaufen), kabineSetzen: mitTat(kabineSetzen), grundsatzSetzen, umbenennen,
     einstellen, drehkreuzPreis, drehkreuzMoeglich, drehkreuzKaufen: mitTat(drehkreuzKaufen), drehkreuzeVon,

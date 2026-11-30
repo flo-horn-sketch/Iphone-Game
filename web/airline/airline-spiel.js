@@ -432,25 +432,32 @@
     else zeigeFlughafen(t.dataset.stadt);
   }
 
-  // Beim Anlegen einer Linie: Wie gut wäre jedes Ziel? (grün, gelb, rot, grau = geht nicht)
+  // Beim Anlegen einer Linie zeigt die Karte nur noch, was nicht geht (grau). Ob sich ein Ziel lohnt, überlegt man selbst,
+  // mit der Reiseziele-Seite (Florian, 2026-11-30: "das soll das Tool sein, eine gute Linie zu finden").
   let heatCache = null;
-  // Farbe je Ziel: dieselbe Rechnung wie im Linien-Fenster (bestes passendes Flugzeug, Platz und Preis).
   function heatmap() {
     const z = ui.zielWahl;
     if (!z || !z.von) return null;
-    // Neu gerechnet wird nur, wenn sich etwas ändert (Kauf, neue Linie), nicht jeden Tag: Die ganze Karte durchzurechnen dauert.
     const key = z.von + "|" + (z.fid || "") + "|" + st.stand;
     if (heatCache && heatCache.key === key) return heatCache.werte;
     const werte = {}, info = {};
     for (const c of L.ALLE) {
       if (c.id === z.von) continue;
-      const b = L.zielBewertung(st, P, z.von, c.id, z.fid);
-      werte[c.id] = b.farbe; info[c.id] = b;
+      const m = L.zielMoeglich(st, P, z.von, c.id, z.fid);
+      if (m) { werte[c.id] = "grau"; info[c.id] = m; }
     }
     heatCache = { key, werte, info };
     return werte;
   }
   const HEAT = { gruen: "#4ADE80", gelb: "#FACC15", rot: "#F87171", grau: "#5B6B78" };
+  const NICHT = { voll: "voll", nah: "zu nah", klein: "zu klein", geld: "zu teuer", reichweite: "zu weit" };
+  function nichtText(m, von, id, fid) {
+    const f = fid && L.flugzeugVon(ich(), fid);
+    return m.grund === "voll" ? name(m.stadt || id) + " ist voll." : m.grund === "nah" ? "Zu nah: Da fährt man Zug." :
+      m.grund === "klein" ? name(m.stadt) + " ist zu klein für die " + L.TYPEN[m.typ].kurz + "." :
+      m.grund === "geld" ? "Zu teuer: Dafür brauchst du mindestens eine " + L.TYPEN[m.typ].kurz + " (" + geld(L.TYPEN[m.typ].preis) + ")." :
+      f ? "Zu weit für die " + L.TYPEN[f.typ].kurz + "." : "Zu weit für jedes Flugzeug.";
+  }
 
   // Eigene Linien: alle Flugzeuge auf derselben Strecke zusammen.
   function meineStrecken() {
@@ -529,18 +536,14 @@
     const heat = heatmap();
     const hubs = new Set(L.drehkreuzeVon(st, P));
     // Weit weg: nur große Flughäfen und die eigenen. Näher dran kommen die kleinen dazu (Florian, 2026-11-29).
-    const zeigen = (c) => c.k === 3 || (c.k === 2 && z > 0.6) || (c.k === 1 && z > 1.2) || orte.has(c.id) || c.id === fokus || (heat && heat[c.id] === "gruen" && z > 0.6);
+    const zeigen = (c) => c.k === 3 || (c.k === 2 && z > 0.6) || (c.k === 1 && z > 1.2) || orte.has(c.id) || c.id === fokus;
     const liste = L.ALLE.filter(zeigen).sort((x, y) => (orte.has(y.id) - orte.has(x.id)) || y.k - x.k);
     for (const c of liste) {
       const [x, y] = stadtXY[c.id];
-      const g = sv("g", { "data-stadt": c.id });
+      const grau = !!(heat && heat[c.id]);
+      const g = sv("g", grau ? { "data-stadt": c.id, opacity: 0.32 } : { "data-stadt": c.id });
       const r = (c.k === 3 ? 6 : c.k === 2 ? 4.6 : 3.3) * s;
       g.append(sv("circle", { cx: x, cy: y, r: Math.max(r, 11 * s), fill: "transparent" }));
-      if (heat && heat[c.id]) {
-        const f = HEAT[heat[c.id]];
-        g.append(sv("circle", { cx: x, cy: y, r: r + 5 * s, fill: f, opacity: heat[c.id] === "grau" ? 0.12 : 0.35 }));
-        g.append(sv("circle", { cx: x, cy: y, r: r + 5 * s, fill: "none", stroke: f, "stroke-width": 1.5 * s, opacity: heat[c.id] === "grau" ? 0.35 : 1 }));
-      }
       // Voll: roter Ring. Eigenes Drehkreuz: goldener Ring.
       if (!heat && L.istVoll(st, c.id)) g.append(sv("circle", { cx: x, cy: y, r: r + 2.6 * s, fill: "none", stroke: "#F87171", "stroke-width": 1.4 * s }));
       if (hubs.has(c.id)) g.append(sv("circle", { cx: x, cy: y, r: r + 4.4 * s, fill: "none", stroke: "#F2C14E", "stroke-width": 1.8 * s }));
@@ -549,7 +552,7 @@
       const fuell = eigen ? p.farbe : c.k === 3 ? "#EAF2F8" : c.k === 2 ? "#C5D6E2" : "#93A9B8";
       g.append(sv("circle", { cx: x, cy: y, r, fill: fuell, class: "stadt-punkt", "stroke-width": 1.2 * s }));
       const muss = fokus === c.id || (ui.zielWahl && ui.zielWahl.ziel === c.id);
-      const zeigeName = muss || eigen || (c.k === 3 && z > 0.45) || (c.k === 2 && z > 1.0) || z > 2.2 || (heat && heat[c.id] === "gruen");
+      const zeigeName = muss || eigen || (c.k === 3 && z > 0.45) || (c.k === 2 && z > 1.0) || z > 2.2;
       const nameB = c.name.length * (c.k === 3 ? 5.6 : 4.9) * s;
       if (zeigeName && (muss || frei(x + r + 2.5 * s + nameB / 2, y, nameB, 9 * s)))
         karte.namen.append(sv("text", { x: x + r + 2.5 * s, y: y + 3.2 * s, class: "stadt-name", "font-size": (c.k === 3 ? 10.5 : 9) * s, "stroke-width": 2.6 * s, text: c.name }));
@@ -836,7 +839,7 @@
     L.chanceGezeigt(st, c);
     const m = el("button", { class: "meldung chance", onclick: () => {
       m.remove();
-      if (c.art === "linie") zielWahlStarten(c.stadt, null);        // die Karte zeigt die lohnenden Ziele in Grün, wählen muss er selbst
+      if (c.art === "linie") { zielWahlStarten(c.stadt, null); zeigeReiseziele(c.stadt); }   // die Reiseziele-Seite zeigt, wohin die Leute wollen; wählen muss er selbst
       else if (c.art === "drehkreuz") zeigeFlughafen(c.stadt);
       else if (c.fid && L.flugzeugVon(ich(), c.fid)) zeigeLinie(c.fid);
     } }, el("span", { class: "chance-text", text: c.text }), el("span", { class: "chance-los", text: "Ansehen" }));
@@ -913,6 +916,7 @@
     tafel("flughafen", c.name, KLASSE[c.k] + " · " + L.KONTINENTE[c.r] + (dk === "deins" ? " · dein Drehkreuz" : ""),
       el("div", { class: "fh-oben" }, ansicht.svg),
       gaesteBalken(L.stadtMischung(id), L.stadtArt(id) + " · wer hier reist"),
+      el("button", { class: "nebenknopf rz-oeffnen", onclick: () => zeigeReiseziele(id) }, "Reiseziele: Wer will von hier wohin?"),
       el("div", { class: "fh-spalten" },
         el("div", { class: "fh-links" },
           zeile("gate", freiG), zeile("vorfeld", freiV),
@@ -972,16 +976,15 @@
     if (!z) { wahlEl = null; return; }
     const f = z.fid && L.flugzeugVon(ich(), z.fid);
     const text = z.erste && !z.von ? "Deine erste Linie: Tippe den Flughafen an, an dem du anfangen willst. Wische und zoome, um die ganze Welt zu sehen."
-      : !z.von ? "Wo soll die Linie starten? Tippe einen Flughafen an." : "Wohin ab " + name(z.von) + "? Grün lohnt sich, grau geht nicht.";
+      : !z.von ? "Wo soll die Linie starten? Tippe einen Flughafen an." : "Wohin ab " + name(z.von) + "? Tippe ein Ziel an. Grau geht nicht.";
     // Bei der ersten Linie führt „Zurück“ wieder zur Wahl der Airline, sonst bricht man nur ab.
     const zurueck = z.erste && !ich().flotte.length;
     wahlEl = el("div", { class: "wahl-leiste" }, el("span", { text: (f ? L.TYPEN[f.typ].kurz + ": " : "") + text }),
-      z.von ? el("span", { class: "legende" }, [["gruen", "lohnt"], ["gelb", "geht so"], ["rot", "lohnt kaum"], ["grau", "geht nicht"]].map(([k, t]) => el("span", {}, el("i", { style: { background: HEAT[k] } }), t))) : null,
+      z.von ? el("button", { class: "hauptknopf rz-knopf", text: "Reiseziele ansehen", onclick: () => zeigeReiseziele(z.von, { fid: z.fid, pa: z.pa, erste: z.erste }) }) : null,
       el("button", { class: "nebenknopf", text: zurueck ? "◀ Zurück" : "Abbrechen", onclick: zurueck ? zurueckZumStart : zielWahlEnde }));
     feld.append(wahlEl);
     if (!z.von) hinweis("wahl-start", "Tippe zuerst auf den Flughafen, an dem die Linie starten soll. Am einfachsten einer, an dem du schon fliegst.", () => wahlEl);
-    else hinweis("wahl-farben", "Die Farben zeigen, was eine Linie ab " + name(z.von) + " bringt. Tippe auf ein grünes Ziel.", () => wahlEl && wahlEl.querySelector(".legende"),
-      { bilder: [["🪙", "grün: lohnt"], ["⚠️", "rot: lohnt kaum"], ["✈", "grau: geht nicht"]], dunkel: false });
+    else hinweis("wahl-ziele", "Wohin wollen die Leute? „Reiseziele ansehen“ zeigt, wie viele Reisende ab " + name(z.von) + " wohin wollen und wer dort schon fliegt.", () => wahlEl && wahlEl.querySelector(".rz-knopf"), { dunkel: false });
   }
   function zielWahlEnde() { ui.zielWahl = null; heatCache = null; if (wahlEl) wahlEl.remove(); wahlEl = null; karteZeichnen(); hudAktualisieren(); }
   function zielGetippt(id) {
@@ -992,21 +995,83 @@
     }
     if (id === z.von) return;
     const h = heatmap();
-    if (h && h[id] === "grau") {
-      const b = heatCache.info[id] || {};
-      const f = z.fid && L.flugzeugVon(ich(), z.fid);
-      meldung(b.grund === "voll" ? name(id) + " ist voll." : b.grund === "nah" ? "Zu nah: Da fährt man Zug." :
-        b.grund === "klein" ? name(b.stadt) + " ist zu klein für die " + L.TYPEN[b.typ].kurz + "." :
-        b.grund === "geld" ? "Zu teuer: Dafür brauchst du mindestens eine " + L.TYPEN[b.typ].kurz + " (" + geld(L.TYPEN[b.typ].preis) + ")." :
-        f ? "Zu weit für die " + L.TYPEN[f.typ].kurz + "." : "Zu weit für jedes Flugzeug.");
-      return;
-    }
-    const von = z.von, fid = z.fid, pa = z.pa, erste = z.erste && !ich().flotte.length;
+    if (h && h[id] === "grau") { meldung(nichtText(heatCache.info[id] || {}, z.von, id, z.fid)); return; }
+    const von = z.von, fid = z.fid, pa = z.pa, erste = z.erste;
     zielWahlEnde();
-    if (!erste) { linieFenster({ a: von, b: id, fid, pa }); return; }
-    // Erste Linie selbst gewählt: dasselbe Fenster wie bei den Vorschlägen, mit Einführung. „◀“ geht zurück auf die Karte.
-    linieFenster({ a: von, b: id, zuerst: true, zurueck: () => { fensterZu(); if (tour) tourEnde(); zielWahlStarten(null, null, { erste: true }); } });
+    zielGewaehlt(von, id, { fid, pa, erste });
+  }
+  // Ein Ziel steht fest (auf der Karte oder auf der Reiseziele-Seite gewählt): das Linien-Fenster öffnen.
+  function zielGewaehlt(von, id, opt) {
+    opt = opt || {};
+    if (!(opt.erste && !ich().flotte.length)) { linieFenster({ a: von, b: id, fid: opt.fid, pa: opt.pa, zurueck: opt.zurueck }); return; }
+    // Erste Linie selbst gewählt: mit Einführung. „◀“ geht zurück auf die Karte.
+    linieFenster({ a: von, b: id, zuerst: true, zurueck: opt.zurueck || (() => { fensterZu(); if (tour) tourEnde(); zielWahlStarten(null, null, { erste: true }); }) });
     tourErsteLinie();
+  }
+
+  // ---------- Reiseziele eines Flughafens (Florian, 2026-11-30) ----------
+  // "Eine separate Pop-up-Seite pro Flughafen, wo steht: 300 Personen Typ X wollen nach Rom, 150 Business-Leute nach
+  // Frankfurt." Links die vier Arten von Gästen, rechts alle Ziele, die meisten Reisenden zuerst. Die Zahlen gelten je
+  // Richtung (hin wie zurück). Keine Bewertung: Ob sich eine Linie lohnt, leitet man selbst her.
+  function zeigeReiseziele(stadt, opt) {
+    opt = opt || {};
+    const alt = ui.rz && ui.rz.stadt === stadt ? ui.rz : null;
+    ui.rz = { stadt, typ: alt ? alt.typ : "alle", frei: alt ? alt.frei : false, fid: opt.fid || null, pa: opt.pa || null, erste: !!opt.erste };
+    reisezieleZeichnen();
+    hinweis("reiseziele", "So findest du eine gute Linie: Wo wollen viele hin, und wer fliegt dort schon? Links wählst du eine Art von Gästen. Tippe ein Ziel an, um die Linie zu planen.", imFenster(".rz-liste .rz-zeile"), { imFenster: true, seite: "links" });
+  }
+  function reisezieleZeichnen() {
+    const z = ui.rz, p = ich(), stadt = z.stadt;
+    const analyst = (p.assistenten && p.assistenten.analyst) || 0;
+    const alle = L.reiseziele(st, P, stadt);
+    const wert = (r, t) => (t === "alle" ? r.summe : r.gaeste[t]);
+    // Geschätzte Zahlen stehen gerundet da: Ohne guten Analysten weiß man es nicht auf den Kopf genau.
+    const zahl = (x, r) => (r.geschaetzt && analyst < 2 ? Math.round(x / 10) * 10 : Math.round(x));
+    const zeilen = alle.filter((r) => !z.frei || !r.flieger.length).sort((x, y) => wert(y, z.typ) - wert(x, z.typ));
+    const max = Math.max(1, ...zeilen.map((r) => wert(r, z.typ)));
+    const neu = (aendern) => { aendern(); reisezieleZeichnen(); const l = fensterEl && fensterEl.querySelector(".rz-liste"); if (l) l.scrollTop = 0; };
+    const arten = ["alle", ...L.GAESTE].map((t) => {
+      const bestes = alle.slice().sort((x, y) => wert(y, t) - wert(x, t))[0];
+      return el("button", { class: "rz-art" + (z.typ === t ? " an" : ""), onclick: () => neu(() => { z.typ = t; }) },
+        el("i", { style: { background: t === "alle" ? "linear-gradient(180deg," + L.GAESTE.map((g) => L.GAST[g].farbe).join(",") + ")" : L.GAST[t].farbe } }),
+        el("span", {}, el("b", { text: t === "alle" ? "Alle Gäste" : L.GAST[t].name }), el("small", { text: bestes ? "am liebsten " + name(bestes.id) : "" })));
+    });
+    const zeile = (r) => {
+      const m = z.fid ? L.zielMoeglich(st, P, stadt, r.id, z.fid) : r.grund ? { grund: r.grund, typ: r.typ, stadt: r.grundStadt } : null;
+      const teile = (z.typ === "alle" ? L.GAESTE : [z.typ]).map((g) => {
+        const anteil = r.gaeste[g] / max;
+        return el("i", { style: { width: (anteil * 100).toFixed(1) + "%", background: L.GAST[g].farbe }, text: anteil > 0.13 ? String(zahl(r.gaeste[g], r)) : "" });
+      });
+      let wer;
+      if (m) wer = el("span", { class: "rz-wer nicht", text: NICHT[m.grund] || "geht nicht" });
+      else if (!r.flieger.length) wer = el("span", { class: "rz-wer frei" }, el("i"), "frei");
+      else {
+        const f = r.flieger[0], sitze = r.flieger.reduce((x, y) => x + y.sitze, 0);
+        wer = el("span", { class: "rz-wer" }, punktEl(airlineVon(f.aid).farbe),
+          el("span", { class: "rz-wer-name", text: (f.aid === P ? "Du" : airlineVon(f.aid).name) + (r.flieger.length > 1 ? " +" + (r.flieger.length - 1) : "") }),
+          el("small", { text: sitze.toLocaleString("de-DE") + " Sitze" }));
+      }
+      return el("button", { class: "rz-zeile" + (m ? " grau" : ""), onclick: () => {
+        if (m) { meldung(nichtText(m, stadt, r.id, z.fid)); return; }
+        const o = { fid: z.fid, pa: z.pa, erste: z.erste, zurueck: () => { fensterZu(); zeigeReiseziele(stadt, { fid: z.fid, pa: z.pa, erste: z.erste }); } };
+        if (ui.zielWahl) zielWahlEnde();
+        fensterZu();
+        zielGewaehlt(stadt, r.id, o);
+      } },
+        el("span", { class: "rz-ziel" }, el("b", { text: name(r.id) }), el("small", { text: r.km.toLocaleString("de-DE") + " km" })),
+        el("span", { class: "rz-balken" }, teile),
+        el("b", { class: "rz-zahl zahl", text: (r.geschaetzt && analyst < 2 ? "~" : "") + zahl(wert(r, z.typ), r).toLocaleString("de-DE") }),
+        wer);
+    };
+    const genau = analyst >= 2 ? "dein Analyst schätzt" : analyst ? "dein Analyst schätzt grob" : "grob geschätzt, ein Analyst schätzt genauer";
+    fenster("reiseziele", name(stadt) + ": Wer reist von und nach wo?", "Reisende am Tag je Richtung, hin wie zurück · " + genau, [
+      el("div", { class: "rz" },
+        el("div", { class: "rz-arten" }, arten,
+          el("button", { class: "rz-filter" + (z.frei ? " an" : ""), onclick: () => neu(() => { z.frei = !z.frei; }) }, el("i"), "Nur freie Ziele")),
+        el("div", { class: "rz-rechts" },
+          el("div", { class: "rz-kopf" }, el("span", { text: z.typ === "alle" ? "Ziel" : "Ziel · nur " + L.GAST[z.typ].name }), el("span", { text: "Wer fliegt schon?" })),
+          el("div", { class: "rz-liste" }, zeilen.length ? zeilen.map(zeile) : el("div", { class: "blass", text: "Kein Ziel ohne Flug. Hier fliegt überall schon jemand." })))),
+    ], { klasse: "fenster-reiseziele", zu: z.erste && !p.flotte.length && !ui.zielWahl ? () => { fensterZu(); zielWahlStarten(null, null, { erste: true }); } : null });
   }
 
   // ---------- Linie anlegen: ein einziges Fenster (Florian, 2026-11-29) ----------
@@ -1016,19 +1081,23 @@
     let plan = start.plan ? { ...start.plan } : null;
     if (!plan) {
       const fest = start.fid ? { fid: start.fid, typ: L.flugzeugVon(p, start.fid).typ } : null;
-      const r = L.rat(st, P, start.a, start.b, fest);
+      // Nur ein Analyst füllt das Fenster nach seiner Empfehlung aus. Ohne ihn: das kleinste passende Flugzeug (ein
+      // eigenes freies zuerst), normaler Preis, Vorfeld. Den Rest überlegt man selbst (Florian, 2026-11-30).
+      const analyst = (p.assistenten && p.assistenten.analyst) || 0;
+      const r = analyst ? L.rat(st, P, start.a, start.b, fest) : null;
       plan = r ? { ...r.plan } : null;
       if (!plan) {
-        const km = L.entfernung(start.a, start.b);
-        const typ = fest ? fest.typ : Object.keys(L.TYPEN).find((t) => L.kannStrecke(t, start.a, start.b)) || "libelle";
+        const eigenes = fest ? null : L.freieFlugzeuge(p).find((f) => L.kannStrecke(f.typ, start.a, start.b));
+        const passt = Object.keys(L.TYPEN).filter((t) => L.kannStrecke(t, start.a, start.b));
+        const typ = fest ? fest.typ : eigenes ? eigenes.typ : passt.find((t) => L.TYPEN[t].preis <= p.geld) || passt[0] || "libelle";
         const platz = (s) => (L.frei(st, s, "vorfeld", P) ? "vorfeld" : "gate");
-        plan = { a: start.a, b: start.b, typ, fid: start.fid || null, pa: platz(start.a), pb: platz(start.b), stufe: "normal" };
+        plan = { a: start.a, b: start.b, typ, fid: start.fid || (eigenes ? eigenes.id : null), pa: platz(start.a), pb: platz(start.b), stufe: "normal" };
       }
     }
     if (start.pa) plan.pa = start.pa;
     if (start.pb) plan.pb = start.pb;
     ui.plan = plan;
-    const empf = L.rat(st, P, plan.a, plan.b, plan.fid ? { fid: plan.fid, typ: plan.typ } : null);
+    const empf = (p.assistenten && p.assistenten.analyst) ? L.rat(st, P, plan.a, plan.b, plan.fid ? { fid: plan.fid, typ: plan.typ } : null) : null;
     linieZeichnen(empf ? empf.plan : null, start);
   }
   function linieZeichnen(empf, start) {
@@ -1081,7 +1150,6 @@
     fenster("linie", strecke2(plan.a, plan.b), (start && start.zuerst ? "Deine erste Linie · " : "Neue Linie · ") + km.toLocaleString("de-DE") + " km · etwa " + Math.round(L.summe(n)) + " Reisende am Tag", [
       el("div", { class: "li-spalten" },
         el("div", { class: "li-links" },
-          gruendeBox(plan, v),
           el("div", { class: "k", text: "1 Flugzeug" }),
           el("div", { class: "fz-reihe" }, eigene.map((f) => fzKarte(f.typ, f.id)), kaufbar.map((t) => fzKarte(t, null))),
           el("div", { class: "k", text: "2 Preis" }), preisWahl,
@@ -1139,22 +1207,8 @@
     const zahl = (v) => { const r = v / teiler; return (r > 0 ? "+" : r < 0 ? "−" : "") + Math.abs(r).toLocaleString("de-DE", { maximumFractionDigits: stellen }); };
     return zahl(x) + " bis " + zahl(y) + einheit;
   }
-  // Ein Gewinn steht nie in Rot. "Lohnt kaum" zeigt schon das Kärtchen oben links.
-  function zahlFarbe(g, typ) {
-    const farbe = L.streckenFarbe(g, typ);
-    return farbe === "rot" && g > 0 ? "var(--text)" : HEAT[farbe];
-  }
-  function gruendeBox(plan, v) {
-    const liste = L.gruende(st, P, plan, v);
-    if (!liste.length) return null;
-    const farbe = L.streckenFarbe(v.gewinn, plan.typ);
-    const titel = { gruen: "Lohnt sich", gelb: "Geht so", rot: v.gewinn > 0 ? "Lohnt kaum" : "Verlust" }[farbe];
-    return el("div", { class: "gruende" },
-      el("div", { class: "gr-kopf" }, el("i", { class: "gr-punkt", style: { background: HEAT[farbe] } }), el("b", { text: titel })),
-      liste.map((g) => el("button", { class: "gr-zeile " + (g.gut ? "gut" : "schlecht"), onclick: () => meldung(g.warum) },
-        el("span", { class: "gross-icon" }, icon(GRUND_ICON[g.art])), el("span", { class: "gr-text", text: g.text }),
-        el("span", { class: "gr-zeichen", text: g.gut ? "+" : "−" }))));
-  }
+  // Die Gewinn-Schätzung ist eine Zahl ohne Urteil: nur ein Verlust steht in Rot (Florian, 2026-11-30).
+  function zahlFarbe(g) { return g < 0 ? HEAT.rot : "var(--text)"; }
   // Wer reist auf dieser Strecke? Ein Balken mit den vier Arten von Gästen (Florian, 2026-11-30), darunter die Namen.
   // So sieht man vor der Preiswahl, ob hier Sparfüchse oder zahlende Gäste unterwegs sind.
   function gaesteBalken(mix, titel, hinweis) {
@@ -2143,11 +2197,11 @@
     const ok = tourStarten("start", [
       { text: willkommen + " So geht's: Flugzeug kaufen, an zwei Flughäfen einen Platz mieten, bei jeder Landung Geld verdienen.",
         bilder: [["✈️", "Flugzeug kaufen"], ["🅿️", "Platz mieten"], ["🪙", "Geld verdienen"]] },
-      { ziel: imFenster(".fz-reihe"), text: "Schritt 1: das Flugzeug. Ein passendes ist schon gewählt. Du kannst auch ein anderes antippen, solange dein Geld reicht." },
+      { ziel: imFenster(".fz-reihe"), text: "Schritt 1: das Flugzeug. Das kleinste passende ist schon gewählt. Du kannst auch ein anderes antippen, solange dein Geld reicht." },
       { ziel: imFenster(".li-links > .segment"), text: "Schritt 2: der Preis. Billiger holt mehr Gäste, teurer bringt mehr pro Gast. „Normal“ passt fast immer." },
       { ziel: imFenster(".pl-reihe"), text: "Schritt 3: der Platz. Jedes Flugzeug braucht an beiden Flughäfen einen. Kleine Flugzeuge stehen auf dem billigen Vorfeld.",
         bilder: [["🅿️", "Vorfeld: billig"], ["🚪", "Gate: teuer"]] },
-      { ziel: imFenster(".li-rechts"), seite: "links", text: "Hier siehst du sofort, was die Linie bringt: Flüge, Gäste und Gewinn am Tag. Grün heißt: lohnt sich." },
+      { ziel: imFenster(".li-rechts"), seite: "links", text: "Hier siehst du sofort, was die Linie bringt: Flüge, Gäste und der geschätzte Gewinn am Tag. Ändere links etwas, und die Zahlen ändern sich sofort." },
       { ziel: imFenster(".li-rechts .hauptknopf"), seite: "oben", warten: "linie", text: "Jetzt du: Tippe auf den gelben Knopf. Du kaufst das Flugzeug, und die Linie startet." },
     ]);
     if (ok) tour.fenster = "linie";
@@ -2391,5 +2445,5 @@
   });
 
   // Für Tests im Browser.
-  window.luftlinie = { get st() { return st; }, set st(x) { st = x; }, ui, tempo, zeigeRang, zeigeBoerse, zeigeFlotte, zeigeFlughafen, zeigeLinie, linieFenster, plaetzeFenster, platzWechseln, get platz() { return platz; }, meineAirline, statistikZeigen, berichtZeigen, drehkreuzFenster, auktionPruefen, spielStarten, startortWahl, airlineWahl, zielWahlStarten, zoomAuf: (id) => { kameraPassend(gegend(id)); kameraSetzen(); } };
+  window.luftlinie = { get st() { return st; }, set st(x) { st = x; }, ui, tempo, zeigeRang, zeigeBoerse, zeigeFlotte, zeigeFlughafen, zeigeReiseziele, zeigeLinie, linieFenster, plaetzeFenster, platzWechseln, get platz() { return platz; }, meineAirline, statistikZeigen, berichtZeigen, drehkreuzFenster, auktionPruefen, spielStarten, startortWahl, airlineWahl, zielWahlStarten, zoomAuf: (id) => { kameraPassend(gegend(id)); kameraSetzen(); } };
 })();

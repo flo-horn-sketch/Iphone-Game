@@ -986,6 +986,62 @@ test("Chancen: leiser Hinweis erst nach drei Tagen ohne Handlung, nicht doppelt 
   assert.equal(L.chance(st), null, "nach Tag 30 kommen keine Hinweise mehr");
 });
 
+test("Gäste nach Streckenlänge: kurz vor allem Geschäftsreisende, lang mehr Genießer, Ferienziele über die Masse", () => {
+  const st = neu();
+  const anteil = (a, b) => { const n = L.grundNachfrage(st, a, b, 30), s = L.summe(n); return { n, s, spar: n.spar / s, familie: n.familie / s, geschaeft: n.geschaeft / s, geniesser: n.geniesser / s }; };
+  const kurz = anteil("frankfurt", "amsterdam"), mittel = anteil("frankfurt", "istanbul"), lang = anteil("frankfurt", "newyork"), palma = anteil("frankfurt", "palma");
+  assert.ok(kurz.geschaeft > 0.55, "kurze Strecke zwischen Geschäftsstädten: über die Hälfte Geschäftsreisende");
+  assert.ok(kurz.geschaeft > mittel.geschaeft + 0.15 && kurz.spar + kurz.familie < 0.3);
+  assert.ok(lang.geniesser > mittel.geniesser + 0.05 && lang.spar < mittel.spar && lang.familie < mittel.familie, "lang: mehr Genießer, weniger Sparfüchse und Familien");
+  assert.ok(palma.spar + palma.familie > 0.75 && palma.geschaeft < 0.15, "Ferienziel: fast nur Urlauber");
+  // Die Masse: Ohne den Zuschlag flögen deutlich weniger nach Palma.
+  const M = L.REGELN.mischung, alt = M.urlaubMasse;
+  M.urlaubMasse = 1;
+  const ohne = L.summe(L.grundNachfrage(st, "frankfurt", "palma", 30));
+  M.urlaubMasse = alt;
+  assert.ok(palma.s > ohne * 1.3);
+  // Familien fliegen weit nur zu Fernreisezielen.
+  assert.ok(anteil("frankfurt", "bangkok").familie > 2 * lang.familie);
+  // Die Anzeige "wer reist hier" am Flughafen bleibt die reine Stadt-Mischung.
+  assert.ok(Math.abs(L.summe(L.stadtMischung("frankfurt")) - 1) < 0.2);
+});
+
+test("Reiseziele: alle Ziele eines Flughafens, die meisten Reisenden zuerst, mit Grund, wenn es nicht geht", () => {
+  const { st, plan } = mitLinie();
+  const liste = L.reiseziele(st, P, plan.a);
+  assert.equal(liste.length, L.ALLE.length - 1);
+  for (let i = 1; i < liste.length; i++) assert.ok(liste[i - 1].summe >= liste[i].summe);
+  // Die eigene Linie steht mit ihren Sitzen drin, und ihre Zahlen sind echt.
+  const eigene = liste.find((r) => r.id === plan.b);
+  assert.equal(eigene.geschaetzt, false);
+  assert.equal(eigene.flieger[0].aid, P);
+  assert.ok(eigene.flieger[0].sitze > 0);
+  assert.equal(Math.round(eigene.summe), Math.round(L.summe(L.grundNachfrage(st, plan.a, plan.b, L.tagVon(st)))));
+  // Was nicht geht, hat einen Grund: zu nah, zu teuer.
+  st.airlines[P].geld = 0;
+  const arm = L.reiseziele(st, P, "frankfurt");
+  assert.equal(arm.find((r) => r.id === "london").grund, "geld");
+  assert.deepEqual(L.zielMoeglich(st, P, "frankfurt", "london", null).grund, "geld");
+  st.airlines[P].geld = 5e7;
+  assert.equal(L.zielMoeglich(st, P, "frankfurt", "london", null), null);
+  const nah = L.ALLE.find((c) => c.id !== "muenchen" && L.entfernung("muenchen", c.id) < 150);
+  if (nah) assert.equal(L.zielMoeglich(st, P, "muenchen", nah.id, null).grund, "nah");
+});
+
+test("Reiseziele: Ohne Analyst sind fremde Strecken geschätzt, mit gutem Analyst fast genau", () => {
+  L.REGELN.schaetzFehler = { ...SCHAETZ };
+  try {
+    const st = neu();
+    const echt = (id) => L.summe(L.grundNachfrage(st, "frankfurt", id, L.tagVon(st)));
+    const fehler = () => { const l = L.reiseziele(st, P, "frankfurt"); return Math.max(...l.map((r) => Math.abs(r.summe / echt(r.id) - 1))); };
+    const ohne = fehler();
+    assert.ok(ohne > 0.1 && ohne <= SCHAETZ[0] + 1e-9);
+    assert.ok(L.reiseziele(st, P, "frankfurt").every((r) => r.geschaetzt));
+    st.airlines[P].assistenten = { ...(st.airlines[P].assistenten || {}), analyst: 3 };
+    assert.ok(fehler() <= SCHAETZ[3] + 1e-9);
+  } finally { L.REGELN.schaetzFehler = { 0: 0, 1: 0, 2: 0, 3: 0 }; }
+});
+
 test("Revier: Ein Rivale kündigt an, auf einer Strecke des Spielers an seinem eigenen Flughafen einzusteigen", () => {
   const alt = { ...L.REGELN };
   try {
