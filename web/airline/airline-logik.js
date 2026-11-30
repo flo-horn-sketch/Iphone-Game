@@ -38,6 +38,7 @@
     // "jedes Mal doppelt" viel zu teuer). Mehr Drehkreuze kosten also mehr Abstimmung, aber nicht ins Uferlose.
     drehkreuzPreis: { 1: 0, 2: 4000000, 3: 12000000 }, drehkreuzErstes: 2000000, drehkreuzAufschlag: 0.25, drehkreuzLinien: 3,
     kiDrehkreuze: 2,                 // so viele Drehkreuze hält ein Rivale höchstens
+    kiTatenGeld: 3000000, kiTatenMax: 8, kiBlickeJe: 0.5,   // Rivalen mit viel freier Kasse planen mehr auf einmal und sehen sich mehr Strecken an (kiZug, kiMoeglichkeiten)
     drehkreuzPlaetze: { gate: 2, vorfeld: 2 }, drehkreuzRabatt: 0.4, drehkreuzGaeste: 0.15,
     // Umsteiger sind echte Reisende mit Start und Ziel (2026-11-30). Wer von X nach Y will, steigt am Drehkreuz einer
     // Airline um, wenn sie beide Städte von dort anfliegt: umsteigerAnteil der Reisenden zwischen X und Y, weniger bei
@@ -2367,7 +2368,7 @@
     const budget = opt.budget ?? a.geld - 100000;
     const fest = opt.fid ? flugzeugVon(a, opt.fid).typ : null;
     const kandidaten = [];
-    const blicke = Math.round(4 + g.klug * 10);
+    const blicke = Math.round((4 + g.klug * 10) * (opt.weit || 1));
     for (let i = 0; i < blicke; i++) {
       // Vom Drehkreuz und von der Basis aus denkt man zuerst.
       const von = zufall(st) < 0.35 ? starts[0] : starts[Math.floor(zufall(st) * starts.length)];
@@ -2391,7 +2392,7 @@
     if (!kandidaten.length) return null;
     kandidaten.sort((x, y) => y.rang - x.rang);
     // Die besten genauer durchrechnen. Wer mehr kann, prüft mehr Strecken und alle Einstellungen.
-    const tiefe = 1 + Math.round(g.klug * 2);
+    const tiefe = Math.round((1 + g.klug * 2) * Math.min(2, opt.weit || 1));
     let best = null;
     const gesehen = new Set();
     for (const k of kandidaten) {
@@ -2688,8 +2689,10 @@
     const sehen = (o) => { o.rendite = o.nutzen / Math.max(1, o.kosten); o.gefuehl = o.rendite * (C.neigung[o.art] || 1) * (o.zug || 1) * (1 + (zufall(st) - 0.5) * 2 * g.fehler * 0.6); out.push(o); };
     const rahmen = Math.max(0, kreditRahmen(st, aid) - a.kredit) * C.mut * 0.6;
     const hoechstens = a.geld - kiReserve(a) + rahmen;
+    // Eine reiche Airline hat mehr Planer: Sie sieht sich mehr Strecken an (siehe kiTatenGeld).
+    const weit = 1 + REGELN.kiBlickeJe * Math.min(REGELN.kiTatenMax, Math.floor(Math.max(0, a.geld - kiReserve(a)) / REGELN.kiTatenGeld));
     // Neue Linie: einmal mit dem Geld, das da ist, und einmal mit dem, worauf man sparen könnte.
-    const jetzt = kiLinieSuchen(st, aid, { budget: Math.max(0, hoechstens) });
+    const jetzt = kiLinieSuchen(st, aid, { budget: Math.max(0, hoechstens), weit });
     if (jetzt && jetzt.delta > 0) sehen({ art: "linie", kosten: jetzt.preis, nutzen: jetzt.delta, plan: jetzt.plan });
     if (zufall(st) < 0.3 + 0.4 * C.mut) {
       const traum = kiLinieSuchen(st, aid, { budget: Math.max(hoechstens, 0) * 2.5 + 2000000 });
@@ -2815,12 +2818,16 @@
       // Aufgegeben. Bei einer Übernahme gehen die Anteile wieder an die Börse (siehe 4.).
       ki.plan = null;
     }
-    const taten = 1 + (ki.laune === "gut" ? 1 : 0) + (a.groesse >= 4 ? 1 : 0);
-    // Was sich nicht in so vielen Tagen bezahlt macht, lässt er bleiben. Mutige rechnen großzügiger.
-    const huerde = 1 / (55 + 70 * C.mut);
     // Wer mehrere eigene Flieger aus Gewinnen bezahlen kann, prüft häufiger Investitionen.
     // Auch dann gelten dieselbe Renditehürde, Reserven und Preise wie bisher.
     const freieKasse = Math.max(0, a.geld - kiReserve(a));
+    // Mitwachsen (Florian, 2026-11-30): Eine große, reiche Airline hat mehr Leute, die Linien planen. Je kiTatenGeld freier
+    // Kasse eine Tat mehr, höchstens kiTatenMax dazu. Ohne das blieben die Rivalen bei etwa 70 Flugzeugen stehen und
+    // schütteten den Rest aus, während der Spieler immer weiter wuchs.
+    const mehr = Math.min(REGELN.kiTatenMax, Math.floor(freieKasse / REGELN.kiTatenGeld));
+    const taten = 1 + (ki.laune === "gut" ? 1 : 0) + (a.groesse >= 4 ? 1 : 0) + mehr;
+    // Was sich nicht in so vielen Tagen bezahlt macht, lässt er bleiben. Mutige rechnen großzügiger.
+    const huerde = 1 / (55 + 70 * C.mut);
     const investitionsdruck = Math.min(1, freieKasse / TYPEN.a320.preis) * Math.min(1, Math.max(0, schnitt) / 100000);
     const pruefchance = 0.85 * g.wachstum + 0.55 * g.klug * investitionsdruck;
     for (let t = 0; t < taten; t++) {
