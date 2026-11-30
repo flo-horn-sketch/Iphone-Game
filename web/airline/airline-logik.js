@@ -798,6 +798,149 @@
     const preis = gast === "geschaeft" && sv.treu && sf.geschaeftTreu ? sf.geschaeftTreu : sf[gast];
     return sv.gast[gast] * preis;
   }
+  // ---------- Warum fliegt eine Gästeart (nicht) gern mit dir? (Florian, 2026-11-30) ----------
+  // Je Gästeart: Urteil (ja / mittel / nein), die Gründe in einfachen Worten und der eine Schritt, der am meisten hilft.
+  // Gerechnet wird nur mit dem, was die Gästeart von dir unterscheidet: Preisstufe, Gebühren und Boarding, Sitz und Essen
+  // in ihrer Klasse, Gate. Sterne und Drehkreuz wirken auf alle gleich und stehen woanders. Den Vergleich mit Rivalen
+  // auf derselben Strecke liefert nur ein Analyst.
+  const GAST_KLASSE = { eco: "Economy", business: "Business", first: "First" };
+  function gastWert(a, l, km, sitze, g) {
+    const sv = profil(a), gates = (l.pa === "gate" ? 1 : 0) + (l.pb === "gate" ? 1 : 0);
+    return preisWirkung(a, l, g) * sv.gast[g] * (1 + REGELN.qualitaet * sv.komfort) * dienstFaktor(a, km, sitze, g) * Math.pow(REGELN.gateAnziehung, gates);
+  }
+  const gastStufe = (w) => (w < 0.9 ? "nein" : w > 1.03 ? "ja" : "mittel");
+  function gastGruende(st, aid, l, sitze) {
+    const a = st.airlines[aid], km = entfernung(l.a, l.b), lang = km >= 3000;
+    const g0 = a.grundsaetze || VORLAGEN[a.service] || VORLAGEN.standard;
+    // Welche Klassen eine Gästeart nutzt (wie dienstFaktor): Sparfüchse und Familien nur Economy.
+    const klassen = (g) => {
+      const k = [["eco", lang ? "langEco" : "kurzEco"]];
+      if (g === "geschaeft" || g === "geniesser") {
+        if (sitze.business > 0) k.push(["business", lang ? "langBusiness" : "kurzBusiness"]);
+        if (lang && sitze.first > 0) k.push(["first", "first"]);
+      }
+      return k;
+    };
+    const geltung = lang ? "für alle Langstrecken" : "für alle Kurzstrecken";
+    const rg = (a.assistenten && a.assistenten.analyst) || 0;
+    const rivalen = (rechnung(st).angebote[paar(l.a, l.b)] || []).filter((e) => e.aid !== aid);
+    const ich = {};
+    for (const g of GAESTE) ich[g] = anziehung(st, a, l, g) * dienstFaktor(a, km, sitze, g);
+    const out = {};
+    for (const g of GAESTE) {
+      const wert = gastWert(a, l, km, sitze, g), stufe = gastStufe(wert);
+      const gruende = [];
+      const plus = (text) => gruende.push({ art: "plus", text }), minus = (text, kurz) => gruende.push({ art: "minus", text, kurz }), gleich = (text) => gruende.push({ art: "gleich", text });
+      // Preis
+      const pw = preisWirkung(a, l, g), sk = STUFEN[l.stufe || "normal"].kurz;
+      if (pw < 0.9) minus("Preis „" + sk + "“ ist ihnen zu teuer.", "Ticket zu teuer");
+      else if (pw < 0.97) minus("Preis „" + sk + "“ ist ihnen etwas zu teuer.", "etwas zu teuer");
+      else if (pw > 1.02) plus("Preis „" + sk + "“ lockt sie.");
+      else gleich("Preis „" + sk + "“ passt ihnen.");
+      // Sitz und Essen je Klasse
+      for (const [kl, key] of klassen(g)) {
+        const soll = KABINENDIENST[key].soll[GAESTE.indexOf(g)];
+        if (!soll) continue;
+        const w = a.dienst[key], D = KABINENDIENST[key], wo = GAST_KLASSE[kl];
+        const fehlt = [];
+        if (w.sitz < soll[0]) fehlt.push(["Sitz", D.sitz[w.sitz], D.sitz[soll[0]]]);
+        if (w.essen < soll[1]) fehlt.push(["Essen", D.essen[w.essen], D.essen[soll[1]]]);
+        for (const [was, hat, will] of fehlt) minus(wo + ": " + was + " „" + hat + "“ ist ihnen zu wenig, sie erwarten „" + will + "“.", "wollen " + will + " in " + wo);
+        if (!fehlt.length) {
+          if (w.sitz > soll[0] || w.essen > soll[1]) plus(wo + ": " + D.sitz[w.sitz] + " und " + D.essen[w.essen] + ", mehr als erwartet. Dafür zahlen sie etwas mehr.");
+          else gleich(wo + ": " + D.sitz[w.sitz] + " und " + D.essen[w.essen] + ", genau wie erwartet.");
+        }
+      }
+      // Gebühren und Boarding (Grundsätze für alle)
+      if (g === "familie") {
+        if (g0.koffer === "gebuehr") minus("Koffer kosten extra. Familien reisen mit viel Gepäck.", "Koffer kosten extra");
+        if (g0.platzwahl === "gebuehr") minus("Sitzplatz kostet extra. Familien wollen zusammensitzen.", "Sitzplatz kostet extra");
+      } else if (g === "spar") {
+        if (profil(a).komfort < 0) plus("Gebühren und schnelles Boarding stören sie nicht. Sie mögen es einfach.");
+      } else {
+        if (g0.boarding === "schnell") minus("Schnelles Boarding: Sie fühlen sich gehetzt.", "Boarding zu hektisch");
+        if (g0.koffer === "gebuehr" || g0.platzwahl === "gebuehr") minus("Gebühren für Koffer oder Sitzplatz stören sie.", "Gebühren stören");
+      }
+      // Business an Bord? Wer vorne sitzen will, sitzt sonst in der Economy und zahlt weniger.
+      if ((g === "geschaeft" || g === "geniesser") && !sitze.business && km >= 800)
+        gleich("Keine Business an Bord. Wer vorne sitzen will, fliegt Economy und zahlt weniger.");
+      // Gate: Geschäftsreisende mögen kurze Wege.
+      if (g === "geschaeft") {
+        const gates = (l.pa === "gate" ? 1 : 0) + (l.pb === "gate" ? 1 : 0);
+        if (gates) plus("Gate an " + (gates === 2 ? "beiden Enden" : "einem Ende") + ": kurze Wege.");
+        else gleich("Nur Vorfeld: Ein Gate mögen sie etwas lieber.");
+      }
+      // Rivalen auf derselben Strecke: nur mit Analyst.
+      let rivale = null;
+      if (rivalen.length) {
+        if (!rg) gleich("Hier fliegen auch Rivalen. Ein Analyst vergleicht dich mit ihnen.");
+        else {
+          const best = rivalen.reduce((x, e) => (e.att[g] > x.att[g] ? e : x));
+          const r = st.airlines[best.aid], rl = (r.flotte.find((f) => f.id === best.fid) || {}).linie;
+          const name = r.name;
+          if (rl && best.att[g] > ich[g] * 1.08) {
+            const warum = [];
+            if (preisWirkung(r, rl, g) > pw * 1.03) warum.push("billiger");
+            if (dienstFaktor(r, km, best.sitze, g) > dienstFaktor(a, km, sitze, g) * 1.03) warum.push("besserer Service");
+            if ((r.sterne || 3) > (a.sterne || 3)) warum.push("mehr Sterne");
+            if (flughafen(st, l.a).drehkreuz === r.id || flughafen(st, l.b).drehkreuz === r.id) warum.push("Drehkreuz");
+            rivale = name;
+            minus(name + " lockt sie stärker" + (warum.length ? ": " + warum.join(", ") : "") + ".", name + " lockt mehr");
+          } else if (rl && ich[g] > best.att[g] * 1.08) plus("Du lockst sie stärker als " + name + ".");
+          else if (rl) gleich("Gleichauf mit " + name + ".");
+        }
+      }
+      // Der Weg zu "gern": höchstens drei Schritte, jeder der beste vom vorigen Stand aus. Bei gleichem Urteil zuerst,
+      // was den Grund behebt (Service, Gebühren), erst dann der Preis. Dazu eine Alternative der anderen Art.
+      const kandidatenVon = (aX, lX) => {
+        const gX = aX.grundsaetze || g0, liste = [];
+        const versuch = (a2, l2, text, kosten, aktion) => liste.push({ a: a2, l: l2, text, kosten, aktion, wert: gastWert(a2, l2, km, sitze, g) });
+        const grund = (k, o) => ({ ...aX, grundsaetze: { ...gX, [k]: o } });
+        const dienst = (k, art, n) => ({ ...aX, dienst: { ...aX.dienst, [k]: { ...aX.dienst[k], [art]: n } } });
+        const ecoKey = klassen(g)[0][1];
+        if (g === "familie") {
+          if (gX.koffer === "gebuehr") versuch(grund("koffer", "inklusive"), lX, "Koffer inklusive", "9 € weniger je Gast, für alle Linien", { art: "service", klasse: ecoKey });
+          if (gX.platzwahl === "gebuehr") versuch(grund("platzwahl", "kostenlos"), lX, "Sitzplatzwahl kostenlos", "5 € weniger je Gast, für alle Linien", { art: "service", klasse: ecoKey });
+        }
+        if (g === "geschaeft" || g === "geniesser") {
+          if (gX.boarding === "schnell") versuch(grund("boarding", "gruendlich"), lX, "Boarding „Gründlich“", "15 Min länger am Boden, für alle Linien", { art: "service", klasse: ecoKey });
+        }
+        for (const [kl, key] of klassen(g)) {
+          const w = aX.dienst[key], D = KABINENDIENST[key];
+          if (!KABINENDIENST[key].soll[GAESTE.indexOf(g)]) continue;
+          if (w.essen < 2) versuch(dienst(key, "essen", w.essen + 1), lX, GAST_KLASSE[kl] + ": Essen „" + D.essen[w.essen + 1] + "“",
+            "+" + (D.kosten[w.essen + 1] - D.kosten[w.essen]) + " € je Gast, " + geltung, { art: "service", klasse: key });
+          if (w.sitz < 2) versuch(dienst(key, "sitz", w.sitz + 1), lX, GAST_KLASSE[kl] + ": Sitz „" + D.sitz[w.sitz + 1] + "“",
+            (kl === "eco" ? "weniger Sitze" : "braucht mehr Platz") + ", " + geltung, { art: "service", klasse: key });
+        }
+        const billiger = lX.stufe === "abschoepfen" ? "normal" : lX.stufe === "angreifen" ? null : "angreifen";
+        if (billiger) versuch(aX, { ...lX, stufe: billiger }, "Preis „" + STUFEN[billiger].kurz + "“", "weniger je Ticket, nur diese Linie", { art: "preis", stufe: billiger });
+        return liste;
+      };
+      const rang = { nein: 0, mittel: 1, ja: 2 };
+      const bessere = (wertVorher, liste) => liste.filter((k) => k.wert > wertVorher * 1.01).map((k) => ({ ...k, stufe: gastStufe(k.wert) }))
+        .sort((x, y) => rang[y.stufe] - rang[x.stufe] || (x.aktion.art === "preis") - (y.aktion.art === "preis") || y.wert - x.wert);
+      const weg = [];
+      let jetzt = { a, l, wert };
+      const erste = bessere(wert, kandidatenVon(a, l));
+      while (weg.length < 3 && gastStufe(jetzt.wert) !== "ja") {
+        const best = (weg.length ? bessere(jetzt.wert, kandidatenVon(jetzt.a, jetzt.l)) : erste)[0];
+        if (!best) break;
+        weg.push(best); jetzt = best;
+      }
+      const ohne = (k) => { const { a: _a, l: _l, ...rest } = k; return rest; };
+      const schritte = weg.map(ohne);
+      const schritt = schritte[0] || null;
+      const alt = schritt ? erste.find((k) => (k.aktion.art === "preis") !== (schritt.aktion.art === "preis") && rang[k.stufe] > rang[stufe]) : null;
+      const alternative = alt && !schritte.some((k) => k.text === alt.text) ? ohne(alt) : null;
+      const reihe = { minus: 0, plus: 1, gleich: 2 };
+      gruende.sort((x, y) => reihe[x.art] - reihe[y.art]);
+      const haupt = gruende.find((x) => x.art === "minus");
+      out[g] = { wert, stufe, gruende, schritt, schritte, alternative, rivale,
+        kurz: haupt ? haupt.kurz : stufe === "ja" ? "bekommen mehr als erwartet" : stufe === "mittel" ? "genau wie erwartet" : "Preis und Service passen" };
+    }
+    return out;
+  }
   // ---------- Schätzung neuer Strecken (2026-11-30) ----------
   // Wer eine Strecke noch nicht fliegt, kennt ihre Reisenden nur ungefähr. Der Fehler ist je Strecke fest (zweimal
   // nachsehen hilft nicht) und wird mit einem besseren Analysten kleiner. Vorschau, Kartenfarbe und Empfehlung rechnen
@@ -3259,7 +3402,7 @@
   const klonen = (st) => JSON.parse(JSON.stringify(st));
 
   return {
-    strategie, betriebsProfil, sternTrend, KABINENDIENST, dienstSetzen, dienstFaktor, urteil, SPIELER, REGELN, AIRLINES, RIVALEN, GEGNER, START_STUFE, KONTINENTE, ALLE, STADT, TYPEN, GRUPPEN, STUFEN, KLASSEN, KLASSEN_MAX, GRUNDSAETZE, VORLAGEN, SERVICE, SAISONEN, ASSISTENTEN, ZIELE, ARTEN,
+    strategie, betriebsProfil, sternTrend, KABINENDIENST, dienstSetzen, dienstFaktor, urteil, gastGruende, SPIELER, REGELN, AIRLINES, RIVALEN, GEGNER, START_STUFE, KONTINENTE, ALLE, STADT, TYPEN, GRUPPEN, STUFEN, KLASSEN, KLASSEN_MAX, GRUNDSAETZE, VORLAGEN, SERVICE, SAISONEN, ASSISTENTEN, ZIELE, ARTEN,
     GESCHLECHTER, AUSSEHEN, aussehenFuer, managerPruefen, managerSetzen, anrede,
     neuesSpiel, laden, istAlterStand, klonen, entfernung, tagVon, saison, ticket, economyPreis, grundNachfrage, reisende, staedte, profil,
     flughafen, plaetzeGesamt, belegung, frei, platzListe, istVoll, miete,

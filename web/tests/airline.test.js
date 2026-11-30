@@ -1286,3 +1286,31 @@ test("Auf Mittel bemerkt der bisherige Betreiber einen KI-Einstieg und der Analy
   st.airlines[P].assistenten.analyst = 0;
   assert.equal(L.wettbewerbsbericht(st, f), null);
 });
+
+test("Gründe je Gästeart: Urteil, Gründe und der Schritt, der hilft", () => {
+  const { st, fid } = mitLinie();
+  const a = st.airlines[P], f = L.flugzeugVon(a, fid);
+  const lang = L.entfernung(f.linie.a, f.linie.b) >= 3000, eco = lang ? "langEco" : "kurzEco";
+  // Teurer schreckt Sparfüchse ab, der Schritt ist ein billigerer Preis.
+  f.linie.stufe = "abschoepfen";
+  let b = L.gastGruende(st, P, f.linie, L.sitzeVon(a, f));
+  assert.equal(b.spar.stufe, "nein");
+  assert.ok(b.spar.gruende.some((x) => x.art === "minus" && /zu teuer/.test(x.text)));
+  assert.equal(b.spar.schritt.aktion.art, "preis");
+  assert.equal(b.spar.schritt.aktion.stufe, "normal");
+  // Zu wenig Essen in der Economy: Genießer nennen genau das und der Schritt hebt es an.
+  f.linie.stufe = "normal";
+  L.dienstSetzen(st, P, eco, "essen", 0);
+  b = L.gastGruende(st, P, f.linie, L.sitzeVon(a, f));
+  assert.ok(b.geniesser.gruende.some((x) => x.art === "minus" && /Essen/.test(x.text)));
+  assert.notEqual(b.geniesser.stufe, "ja");
+  assert.ok(b.geniesser.schritt && b.geniesser.schritt.wert > b.geniesser.wert);
+  // Koffergebühr: Familien nennen sie, der Schritt schafft sie ab.
+  L.dienstSetzen(st, P, eco, "essen", 1);
+  L.grundsatzSetzen(st, P, "koffer", "gebuehr");
+  b = L.gastGruende(st, P, f.linie, L.sitzeVon(a, f));
+  assert.ok(b.familie.gruende.some((x) => /Koffer/.test(x.text)));
+  assert.match(b.familie.schritt.text, /Koffer/);
+  // Wer schon gern fliegt, bekommt keinen Schritt.
+  for (const g of L.GAESTE) if (b[g].stufe === "ja") assert.equal(b[g].schritt, null);
+});
