@@ -4,6 +4,9 @@ const assert = require("node:assert/strict");
 const L = require("../airline/airline-logik.js");
 const K = require("../airline/airline-karte.js");
 const P = L.SPIELER;
+// Die meisten Tests prüfen die Regeln mit den echten Zahlen. Wie ungenau der Spieler neue Strecken schätzt, hat eigene Tests.
+const SCHAETZ = { ...L.REGELN.schaetzFehler };
+L.REGELN.schaetzFehler = { 0: 0, 1: 0, 2: 0, 3: 0 };
 
 const neu = (opt) => L.neuesSpiel(Object.assign({ seed: 7, gegner: "mittel", airline: 2 }, opt));
 function mitLinie(opt) {
@@ -873,4 +876,54 @@ test("First in Schritten von einem Prozentpunkt", () => {
   const s = L.sitzeVon(p, L.flugzeugVon(p, r.fid));
   assert.ok(Math.abs(L.flugzeugVon(p, r.fid).kabine.first - 0.03) < 1e-9);
   assert.ok(s.first > 2 && s.first < 4);
+});
+
+test("Schätzung: Neue Strecken kennt man nur ungefähr, ein Analyst schätzt genauer, die echte Zahl liegt in der Spanne", () => {
+  L.REGELN.schaetzFehler = SCHAETZ;
+  try {
+    const st = neu();
+    const p = st.airlines[P];
+    p.geld = 1e8;
+    const plaene = L.ALLE.filter((c) => c.id !== "frankfurt" && L.kannStrecke("falke", "frankfurt", c.id)).slice(0, 25)
+      .map((c) => ({ a: "frankfurt", b: c.id, typ: "falke", pa: "vorfeld", pb: "vorfeld", stufe: "normal" })).filter((pl) => !L.pruefen(st, P, pl));
+    const echt = plaene.map((pl) => L.wirkung(st, P, pl).delta);       // wirkung rechnet ohne Schätzfehler
+    const fehler = (sterne) => {
+      p.assistenten = { analyst: sterne }; L.geaendert(st);
+      let summe = 0;
+      plaene.forEach((pl, i) => {
+        const v = L.vorschau(st, P, pl, true);
+        assert.ok(v.geschaetzt);
+        assert.ok(v.spanne[0] <= echt[i] + 1 && echt[i] - 1 <= v.spanne[1], pl.b + ": " + v.spanne + " echt " + echt[i]);
+        assert.ok(v.spanne[0] <= v.gewinn && v.gewinn <= v.spanne[1]);
+        // Zweimal nachsehen ändert nichts.
+        assert.equal(L.vorschau(st, P, pl).gewinn, v.gewinn);
+        summe += Math.abs(v.gewinn - echt[i]);
+      });
+      return summe / plaene.length;
+    };
+    const ohne = fehler(0), eins = fehler(1), drei = fehler(3);
+    assert.ok(ohne > 500, "ohne Analyst liegt die Schätzung daneben: " + ohne);
+    assert.ok(eins < ohne && drei < eins * 0.5, ohne + " > " + eins + " > " + drei);
+    // Fliegt man die Strecke, gibt es nichts mehr zu schätzen.
+    p.assistenten = {};
+    const r = L.linieAnlegen(st, P, plaene[0]);
+    assert.ok(r.ok);
+    assert.equal(L.sichtFuer(st, P, plaene[0].a, plaene[0].b), null);
+    // Rivalen betrifft das nicht.
+    assert.equal(L.sichtFuer(st, st.reihenfolge.find((x) => x !== P), "frankfurt", "rom"), null);
+  } finally { L.REGELN.schaetzFehler = { 0: 0, 1: 0, 2: 0, 3: 0 }; }
+});
+
+test("Analyst schlägt die Sitzklassen vor, ohne Analyst bleibt es beim Standard", () => {
+  const st = neu();
+  const p = st.airlines[P];
+  p.geld = 1e9;
+  const ohne = L.rat(st, P, "london", "newyork", { typ: "a350" });
+  assert.equal(ohne.plan.kabine, undefined);
+  p.assistenten = { analyst: 2 }; L.geaendert(st);
+  const mit = L.rat(st, P, "london", "newyork", { typ: "a350" });
+  assert.ok(mit.plan.kabine, "Vorschlag für London–New York");
+  const g = L.kabineGrenzen("a350");
+  assert.ok(mit.plan.kabine.business <= g.business + 1e-9 && mit.plan.kabine.first <= g.first + 1e-9);
+  assert.ok(mit.v.gewinn > L.vorschau(st, P, { ...mit.plan, kabine: undefined }).gewinn);
 });

@@ -1005,9 +1005,9 @@
   function linieZeichnen(empf, start) {
     const p = ich(), plan = ui.plan;
     const km = L.entfernung(plan.a, plan.b);
-    const v = L.vorschau(st, P, plan);
+    const v = L.vorschau(st, P, plan, true);
     const analyst = (p.assistenten && p.assistenten.analyst) || 0;
-    const n = L.grundNachfrage(st, plan.a, plan.b, L.tagVon(st));
+    const n = v.mischung;       // bei einer neuen Strecke geschätzt, wie alles in diesem Fenster
     const neu = () => linieZeichnen(empf, start);
     const marke = (gleich) => (analyst && empf && gleich ? el("span", { class: "empf", text: "✨ Analyst" }) : null);
     // 1 Flugzeug: eigene freie zuerst, dann kaufen.
@@ -1022,7 +1022,7 @@
       if (lg) return el("button", { class: "fz-wahl gesperrt", onclick: () => meldung(t.kurz + ": " + GRUND[lg] + ".") },
         el("span", { class: "fz-wahl-bild" }, flugzeugBild(typ, "✈️")),
         el("b", { text: t.kurz }), el("small", { text: t.sitze + " Sitze" }), el("small", { class: "minus", text: LANDE_KURZ[lg] }));
-      return el("button", { class: "fz-wahl" + (an ? " an" : "") + (zuTeuer ? " teuer" : ""), onclick: () => { plan.typ = typ; plan.fid = fid || null; neu(); } },
+      return el("button", { class: "fz-wahl" + (an ? " an" : "") + (zuTeuer ? " teuer" : ""), onclick: () => { if (plan.typ !== typ) delete plan.kabine; plan.typ = typ; plan.fid = fid || null; neu(); } },
         el("span", { class: "fz-wahl-bild" }, flugzeugBild(typ, "✈️")),
         el("b", { text: t.kurz }), el("small", { text: t.sitze + " Sitze" }),
         el("small", { class: fid ? "plus" : zuTeuer ? "minus" : "", text: fid ? "deins, frei" : geld(t.preis) }),
@@ -1045,7 +1045,9 @@
         L.STUFEN[k].kurz, el("small", { text: Math.round(L.ticket(km) * L.profil(p).preis * L.STUFEN[k].preis) + " €" }), marke(empf && empf.stufe === k))));
     const fehler = v.fehler;
     const kaufText = fehler ? GRUND[fehler] || "Geht nicht" : plan.fid ? "Linie eröffnen" : "Kaufen und Linie eröffnen · " + geld(v.kaufpreis);
-    const spanneText = analyst >= 3 ? geld(v.gewinn, true) : geld(v.spanne[0], true) + " bis " + geld(v.spanne[1], true);
+    // Liegt die Spanne eng beieinander (volles Flugzeug, sehr guter Analyst), reicht eine Zahl.
+    const eng = !v.geschaetzt || v.spanne[1] - v.spanne[0] < Math.max(2000, Math.abs(v.gewinn) * 0.08);
+    const spanneText = eng ? geld(v.gewinn, true) : geld(v.spanne[0], true) + " bis " + geld(v.spanne[1], true);
     const g = v.gewinn;
     fenster("linie", strecke2(plan.a, plan.b), (start && start.zuerst ? "Deine erste Linie · " : "Neue Linie · ") + km.toLocaleString("de-DE") + " km · etwa " + Math.round(L.summe(n)) + " Reisende am Tag", [
       el("div", { class: "li-spalten" },
@@ -1058,17 +1060,17 @@
           el("div", { class: "k", text: "3 Platz an beiden Enden" }),
           el("div", { class: "pl-reihe" }, platzWahl("pa"), platzWahl("pb")),
           el("div", { class: "blass mini", text: L.vorfeldZeit(plan.typ) ? "Vorfeld: billig, aber die " + L.TYPEN[plan.typ].kurz + " steht dort je Halt " + Math.round(L.vorfeldZeit(plan.typ) * 60) + " Min länger (Bus). Gate: teurer, mehr Flüge, lohnt auf vollen Linien." : "Vorfeld: billig, die " + L.TYPEN[plan.typ].kurz + " verliert dort keine Zeit. Gate: teurer, lohnt erst mit größeren Flugzeugen." }),
-          detailsKabine(plan, neu)),
+          detailsKabine(plan, neu, analyst && empf && empf.typ === plan.typ ? empf.kabine : null)),
         el("div", { class: "li-rechts" },
           el("div", { class: "k", text: "So fliegt die Linie" }),
           el("div", { class: "li-zahl" }, el("b", { text: (Math.round(v.fluege * 10) / 10).toLocaleString("de-DE") }), el("small", { text: "Flüge am Tag" })),
-          el("div", { class: "li-zahl" }, el("b", { text: Math.round(v.gaeste).toLocaleString("de-DE") }), el("small", { text: "Gäste am Tag" })),
+          el("div", { class: "li-zahl" }, el("b", { text: Math.round(v.gaeste).toLocaleString("de-DE") }), el("small", { text: v.geschaetzt ? "Gäste am Tag (geschätzt)" : "Gäste am Tag" })),
           el("div", { class: "auslastung" }, el("i", { style: { width: Math.round(Math.min(1, v.auslastung) * 100) + "%", background: v.auslastung > 0.9 ? "#4ADE80" : v.auslastung > 0.6 ? "#FACC15" : "#F87171" } })),
           el("small", { class: "blass", text: v.auslastung > 0.97 ? "Immer voll: ein größeres Flugzeug oder teurer lohnt sich" : Math.round(v.auslastung * 100) + " % der Sitze besetzt" }),
-          el("div", { class: "li-gewinn" }, el("small", { class: "blass", text: analyst ? "Gewinn am Tag (Analyst)" : "Gewinn am Tag (grob geschätzt)" }),
+          el("div", { class: "li-gewinn" }, el("small", { class: "blass", text: !v.geschaetzt ? "Gewinn am Tag" : analyst ? "Gewinn am Tag (Analyst schätzt)" : "Gewinn am Tag (grob geschätzt)" }),
             el("b", { class: "zahl", style: { color: HEAT[L.streckenFarbe(g, plan.typ)] }, text: spanneText })),
           v.buero > 0 ? el("small", { class: "blass mini", text: "Dazu Verwaltung: " + geld(-v.buero, true) + " am Tag (wächst mit der Flotte)" }) : null,
-          analyst ? null : el("small", { class: "blass mini", text: "Ein Analyst schätzt genauer und empfiehlt. Einstellen unter Meine Airline." }),
+          !v.geschaetzt ? null : el("small", { class: "blass mini", text: analyst >= 3 ? "Genau weiß man es erst, wenn die Linie fliegt." : analyst ? "Genau weiß man es erst, wenn die Linie fliegt. Ein besserer Analyst schätzt genauer." : "Genau weiß man es erst, wenn die Linie fliegt. Ein Analyst schätzt genauer und empfiehlt. Einstellen unter Meine Airline." }),
           el("button", { class: "hauptknopf", disabled: !!fehler, onclick: () => {
             const r = L.linieAnlegen(st, P, plan);
             if (!r.ok) { meldung(GRUND[r.grund] || "Geht nicht"); return; }
@@ -1142,13 +1144,14 @@
         el("button", { text: "+", disabled: wert >= max - 1e-9 ? "" : null, onclick: () => tun(auf(wert + schritt)) })));
   }
   // Sitzklassen, unter "Details" (Florian: Standard nur Strecke, Flugzeug, Preis).
-  function detailsKabine(plan, neu) {
+  function detailsKabine(plan, neu, rat) {
     const g = L.kabineGrenzen(plan.typ);
     if (!g.business && !g.first) return null;
     const k = plan.kabine || (plan.fid ? L.flugzeugVon(ich(), plan.fid).kabine : L.kabineStandard(plan.typ, ich()));
     const offen = !!ui.detailsOffen;
     return el("div", { class: "details" + (offen ? " offen" : "") },
-      el("button", { class: "details-kopf", onclick: () => { ui.detailsOffen = !offen; neu(); } }, (offen ? "▼" : "▶") + " Details: Sitzklassen"),
+      el("button", { class: "details-kopf", onclick: () => { ui.detailsOffen = !offen; neu(); } }, (offen ? "▼" : "▶") + " Details: Sitzklassen",
+        rat && Math.abs(rat.business - k.business) < 1e-9 && Math.abs(rat.first - k.first) < 1e-9 ? el("span", { class: "empf", style: { position: "static", marginLeft: "8px" }, text: "✨ Analyst" }) : null),
       offen ? el("div", { class: "details-rumpf" },
         el("small", { class: "blass", text: "Business braucht doppelt so viel Platz wie Economy, First dreimal so viel. Die meisten Gäste fliegen Economy." }),
         klassenZaehler("Business", "business", k.business, g.business, plan.typ, (x) => { plan.kabine = { ...k, business: x }; neu(); }),
