@@ -1140,7 +1140,7 @@
     };
     const preisWahl = el("div", { class: "segment" }, ["angreifen", "normal", "abschoepfen"].map((k) =>
       el("button", { class: plan.stufe === k ? "an" : "", onclick: () => { plan.stufe = k; neu(); } },
-        L.STUFEN[k].kurz, el("small", { text: Math.round(L.ticket(km) * L.profil(p).preis * L.STUFEN[k].preis) + " €" }), marke(empf && empf.stufe === k))));
+        L.STUFEN[k].kurz, el("small", { text: "ca. " + Math.round(L.economyPreis(p, km, L.grundNachfrage(st, plan.a, plan.b, L.tagVon(st)), L.ticket(km) * L.STUFEN[k].preis)) + " €" }), marke(empf && empf.stufe === k))));
     const fehler = v.fehler;
     const kaufText = fehler ? GRUND[fehler] || "Geht nicht" : plan.fid ? "Linie eröffnen" : "Kaufen und Linie eröffnen · " + geld(v.kaufpreis);
     // Liegt die Spanne eng beieinander (volles Flugzeug, sehr guter Analyst), reicht eine Zahl.
@@ -1279,7 +1279,7 @@
       el("div", { class: "spaltentitel", text: "Preis" }),
       el("div", { class: "segment" }, ["angreifen", "normal", "abschoepfen"].map((k) =>
         el("button", { class: l.stufe === k ? "an" : "", onclick: () => { L.preisStufe(st, P, fid, k); nachAktion(); zeigeLinie(fid); } },
-          L.STUFEN[k].kurz, el("small", { text: Math.round(L.ticket(km) * L.profil(p).preis * L.STUFEN[k].preis) + " €" })))),
+          L.STUFEN[k].kurz, el("small", { text: "ca. " + Math.round(L.economyPreis(p, km, e.pax || L.grundNachfrage(st, l.a, l.b, L.tagVon(st)), L.ticket(km) * L.STUFEN[k].preis)) + " €" })))),
       dienstAnalyse({...l,typ:f.typ,kabine:f.kabine}),
       L.einstiegeAuf(st, l.a, l.b).map((x) => el("div", { class: "hinweis", text: airlineVon(x.aid).name + " will ab Tag " + x.ab + " auch hier fliegen. Ein niedrigerer Preis oder mehr Plätze können sie abhalten." })),
       el("div", { class: "spaltentitel", text: "Plätze" }), platzZeile(l.a, "pa"), platzZeile(l.b, "pb"),
@@ -1632,13 +1632,17 @@
   // ---------- Meine Airline: Name, Profil, Grundsätze, Assistenten, Kredit ----------
   function dienstTafel(p) {
     const key = ui.dienstKlasse || "kurzEco", regel = L.KABINENDIENST[key];
+    const eco = key === "kurzEco" || key === "langEco";
+    const hinweis = eco
+      ? "Für mehr Beinfreiheit zahlen vor allem Geschäftsreisende und Genießer mehr. Enge Reihen brauchen beim Einsteigen 5 Minuten mehr. Das beste Menü verlängert die Abfertigung um weitere 6 Minuten."
+      : key === "kurzBusiness" ? "" : "Je länger der Flug, desto mehr zahlen Gäste für bessere Sitze. Bei teuren Tickets weicht ein Teil in die günstigere Klasse aus.";
     return el("div", {}, el("select", { "aria-label":"Serviceklasse", onchange:e=>{ui.dienstKlasse=e.target.value;meineAirline();} },
       Object.entries(L.KABINENDIENST).map(([k,v])=>el("option",{value:k,selected:k===key?"":null,text:v.name}))),
       ["sitz","essen"].map((art,i)=>el("div",{class:"gs-zeile"},el("b",{text:i?"Essen":"Sitz"}),
         el("div",{class:"segment"},regel[art].map((wort,n)=>el("button",{class:p.dienst[key][art]===n?"an":"",text:wort,onclick:()=>{
           L.dienstSetzen(st,P,key,art,n);nachAktion();meineAirline();
         }}))),el("small",{text:(i ? regel.kosten[p.dienst[key].essen]+" € je Portion" : regel.flaeche[p.dienst[key].sitz].toFixed(1)+" Economy-Plätze je Sitz")
-          +" · Genügt für "+L.GAESTE.filter((g,j)=>regel.soll[j] && p.dienst[key][art]>=regel.soll[j][i]).map(g=>L.GAST[g].name).join(", ")}))));
+          +" · Genügt für "+L.GAESTE.filter((g,j)=>regel.soll[j] && p.dienst[key][art]>=regel.soll[j][i]).map(g=>L.GAST[g].name).join(", ")}))), hinweis ? el("small",{class:"blass",text:hinweis}) : null);
   }
   function dienstAnalyse(plan) {
     const km=L.entfernung(plan.a,plan.b), p=ich(), sitze=L.sitzeVon(p,{typ:plan.typ,kabine:plan.kabine,linie:plan});
@@ -1665,7 +1669,7 @@
         el("div", {class:"ma-ruf"},el("b",{text:p.sterne+" Sterne"}),el("small",{text:"Trend "+(L.sternTrend(p)>p.sterne+0.3?"steigend":L.sternTrend(p)<p.sterne-0.3?"fallend":"stabil")+" · "+L.betriebsProfil(p)}),
           el("small",{text:Object.entries(p.pokale||{}).map(([art,n])=>art+" × "+n).join(" · ")})),
         el("div", { class: "k", text: "Grundsätze für alle Linien" }),
-        el("small",{class:"blass",text:"Einheitliche Flotte · Technik −"+Math.round(15*L.strategie(st,p).standardisierung)+" %, Crew −"+Math.round(10*L.strategie(st,p).standardisierung)+" %. Voller Vorteil ab sechs gleichen Flugzeugen und 80 % Flottenanteil."}),
+        el("small",{class:"blass",text:"Flottenmittel je Flugzeug · Technik −"+Math.round(15*L.strategie(st,p).standardisierung)+" %, Crew −"+Math.round(10*L.strategie(st,p).standardisierung)+" %. Jeder Typ zählt für sich. Voller Vorteil ab sechs Maschinen desselben Typs und 80 % Flottenanteil."}),
         el("small",{class:"blass",text:"Ferienlinien "+Math.round(100*L.strategie(st,p).ferien)+" % · Kontingente in der Saison ab über 50 %. Regionalrabatt wächst bis zwölf Abflüge am Tag."}),
         dienstTafel(p),
         Object.entries(L.GRUNDSAETZE).filter(([k]) => ["boarding","koffer","platzwahl"].includes(k)).map(([k, g]) => {

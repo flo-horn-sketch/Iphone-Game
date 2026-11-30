@@ -1112,3 +1112,40 @@ test("Flottenvorteil wächst auch vor dem sechsten gleichen Flugzeug und ist ged
   assert.equal(flugzeuge(6),1);
   assert.equal(flugzeuge(7),1);
 });
+
+test("Ein eng bestuhlter Menüflug braucht mehr Bodenzeit als ein Snackflug", () => {
+  const st = neu(), a = st.airlines[P];
+  L.dienstSetzen(st, P, "kurzEco", "sitz", 1);
+  L.dienstSetzen(st, P, "kurzEco", "essen", 1);
+  const vorher = L.takt(a, "a320", 950);
+  L.dienstSetzen(st, P, "kurzEco", "sitz", 0);
+  L.dienstSetzen(st, P, "kurzEco", "essen", 2);
+  const nachher = L.takt(a, "a320", 950);
+  assert.equal(Math.round((nachher.boden - vorher.boden) * 60), 11);
+  assert.ok(nachher.rt < vorher.rt);
+});
+
+test("Ein einzelner Großraumjet erhält keinen Rabatt aus der Regionalflotte", () => {
+  const st = neu(), a = st.airlines[P];
+  a.flotte = ["libelle", "libelle", "libelle", "libelle", "libelle", "libelle", "albatros"]
+    .map((typ, i) => ({ id: "p" + i, typ, linie: null }));
+  L.geaendert(st);
+  const vorteil = L.strategie(st, a);
+  assert.equal(vorteil.jeTyp.libelle, 1);
+  assert.equal(vorteil.jeTyp.albatros, 0);
+  assert.equal(vorteil.standardisierung, 6 / 7);
+});
+
+test("Ein bequemer Economy-Sitz erzielt den Aufpreis bei den passenden Gästen", () => {
+  const st = neu(), a = st.airlines[P];
+  a.grundsaetze = { ...L.VORLAGEN.standard };
+  const spar = { spar: 100, familie: 0, geschaeft: 0, geniesser: 0 };
+  const dienstreise = { ...spar, spar: 0, geschaeft: 100 };
+  L.dienstSetzen(st, P, "kurzEco", "sitz", 1);
+  assert.equal(L.economyPreis(a, 1000, dienstreise, 200), 200);
+  L.dienstSetzen(st, P, "kurzEco", "sitz", 2);
+  assert.equal(L.economyPreis(a, 1000, spar, 200), 200);
+  assert.ok(L.economyPreis(a, 1000, dienstreise, 200) > 200);
+  a.grundsaetze = { ...L.VORLAGEN.billig };
+  assert.equal(L.economyPreis(a, 1000, spar, 200), 193);
+});
