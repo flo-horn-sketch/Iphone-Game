@@ -76,7 +76,7 @@
     // Blick (mal reaktion der Stufe und Streitlust des Charakters), revierPause: Tage bis zum nächsten Mal, revierAbTag:
     // vorher bleibt der Start, wie er ist. Angekündigt wird wie jeder Einstieg (einstiegVorlauf), es gilt auch unter Rivalen.
     revier: 1, revierPause: 15, revierAbTag: 30, revierLinien: 3, revierGewinn: 1000,
-    einstiegBlicke: 3, einstiegGewinn: 5000, einstiegTage: 120, einstiegVorlauf: 3, einstiegSpitze: 0,
+    einstiegBlicke: 5, einstiegGewinn: 5000, einstiegTage: 120, einstiegVorlauf: 3, einstiegSpitze: 0,
     // einstiegDick: so stark zieht es Rivalen auf Strecken mit vielen Geschäftsreisenden und Genießern (0 = egal).
     // einstiegGedraenge: so viele Airlines fliegen höchstens dieselbe Strecke, bevor ein Rivale die Finger davon lässt.
     einstiegDick: 3, einstiegGedraenge: { leicht: 2, mittel: 3, schwer: 4 },
