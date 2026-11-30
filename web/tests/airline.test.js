@@ -1613,3 +1613,66 @@ test("HQ-Zielprämien sind einmalig und für jede Airline gleich hoch", () => {
   assert.equal(L.zielPruefen(geladen,"r1"),null);
   assert.equal(L.zielStand(L.laden(JSON.stringify(geladen))).id,"netz");
 });
+
+test("Assistenz bündelt Konkurrenz und ändert den Preis nur nach bestätigter Wahl",()=>{
+  const st=neu({drehkreuz:"frankfurt",gegner:"leicht"});
+  const plan={a:"frankfurt",b:"rom",typ:"a320",pa:"gate",pb:"gate"};
+  for (const [aid,ticketpreis] of [[P,150],["r1",110],["r2",115]]) {
+    st.airlines[aid].geld=1e8;
+    assert.ok(L.linieAnlegen(st,aid,{...plan,ticketpreis}).ok);
+  }
+  assert.equal(L.assistenzHinweis(st),null);
+  st.zeit=1;
+  const h=L.assistenzHinweis(st);
+  assert.equal(h.art,"wettbewerb");
+  assert.ok(h.optionen.length<=3);
+  assert.ok(L.assistenzHinweisGezeigt(st,h));
+  assert.equal(st.airlines[P].flotte[0].linie.ticketpreis,150);
+  const geladen=L.laden(JSON.stringify(st));
+  assert.ok(L.assistenzAntwort(geladen,h,"preis"));
+  assert.equal(geladen.airlines[P].flotte[0].linie.ticketpreis,h.optionen.find(o=>o.id==="preis").preis);
+  assert.equal(geladen.assistenzVerlauf.length,1);
+  assert.equal(L.assistenzAntwort(geladen,h,"preis"),false);
+  assert.equal(L.assistenzHinweis(geladen),null);
+});
+
+test("Flottenassistenz vergleicht Größe, Kosten und Genauigkeit bei gleicher Strecke",()=>{
+  for(const [typ,last,groesser] of [["libelle",1,true],["a380",0.4,false]]) {
+    const st=neu({drehkreuz:"frankfurt"}), a=st.airlines[P];
+    a.geld=1e8;a.gates=5;
+    const {fid}=L.linieAnlegen(st,P,{a:"frankfurt",b:"london",pa:"gate",pb:"gate",typ,ticketpreis:groesser ? 170 : 260});
+    st.zeit=4;
+    const f=L.flugzeugVon(a,fid);
+    f.buchungen=[3,4].map(tag=>({tag,gaeste:100*last,plaetze:100}));
+    const h=L.assistenzHinweis(st);
+    const o=h.optionen.find(x=>x.id==="tausch");
+    assert.equal(L.TYPEN[o.typ].sitze>L.TYPEN[typ].sitze,groesser);
+    a.abteilungen={analyse:3};L.geaendert(st);
+    const besser=L.assistenzHinweis(st), w=besser.optionen.find(x=>x.id==="tausch");
+    assert.ok((w.bis-w.von)/(w.bis+w.von)<(o.bis-o.von)/(o.bis+o.von));
+    assert.equal(f.typ,typ);
+    assert.ok(L.assistenzHinweisGezeigt(st,besser));
+    const geld=a.geld;
+    assert.ok(L.assistenzAntwort(st,besser,"tausch"));
+    assert.equal(a.geld,geld-w.kosten);
+    assert.equal(f.typ,w.typ);
+    assert.equal(L.assistenzHinweis(st),null);
+  }
+});
+
+test("Zusatzflugzeug wartet auf Zustimmung, verfügbare Gates und ausreichend Geld",()=>{
+  const st=neu({drehkreuz:"frankfurt"}), a=st.airlines[P];
+  a.geld=2e8;a.gates=5;a.abteilungen={analyse:3};
+  const plan={a:"frankfurt",b:"barcelona",pa:"gate",pb:"gate",typ:"libelle",ticketpreis:260};
+  const {fid}=L.linieAnlegen(st,P,plan);
+  st.zeit=4;
+  L.flugzeugVon(a,fid).buchungen=[3,4].map(tag=>({tag,gaeste:99,plaetze:100}));
+  const h=L.assistenzHinweis(st), opt=h.optionen.find(o=>o.id==="zusatz");
+  assert.equal(a.flotte.length,1);
+  const vorher=a.geld;
+  assert.ok(L.assistenzAntwort(st,h,"zusatz"));
+  assert.equal(a.flotte.length,2);
+  assert.equal(a.geld,vorher-opt.kosten);
+  assert.equal(L.linienAm(st,P,"barcelona"),2);
+  assert.equal(L.assistenzAntwort(st,h,"zusatz"),false);
+});

@@ -2068,6 +2068,20 @@
     geaendert(st);
     if (aid === SPIELER && !st.heimat) st.heimat = STADT[plan.a].r;
     if (aid === SPIELER || (st.gegner === "mittel" && neuImMarkt)) kiAergern(st, plan.a, plan.b, aid);
+    if (st.version===6 && aid!==SPIELER && neuImMarkt && fliegtDort(st,SPIELER,plan.a,plan.b)) {
+      const markt=paar(plan.a,plan.b);
+      const beobachtung=st.marktbeobachtung ||= {};
+      if (!beobachtung[markt] || tagVon(st)-beobachtung[markt].tag>7) {
+        const eigene=st.airlines[SPIELER].flotte.filter(f=>f.linie && paar(f.linie.a,f.linie.b)===markt);
+        const vorher={};
+        for (const f of eigene) {
+          const probe=f.buchungen?.find(x=>x.tag===tagVon(st)-1 && x.plaetze>0);
+          if (probe) vorher[f.id]=probe.gaeste/probe.plaetze;
+        }
+        beobachtung[markt]={tag:tagVon(st),vorher};
+      }
+      melden(st,{art:"marktbeobachtung",markt,text:`${a.name} fliegt jetzt ebenfalls ${streckenName(plan.a,plan.b)}.`});
+    }
     if (aid !== SPIELER && st.gegner === "mittel" && neuImMarkt) {
       const tag = tagVon(st);
       for (const linie of st.airlines[SPIELER].flotte) {
@@ -2328,14 +2342,175 @@
     (a.analysen ||= {})[id] = { plan: { ...plan }, fertig: tagVon(st) + (niveau(a, "analyse") === 3 ? 1 : 2) };
     return id;
   }
+  function assistenzNotieren(st, text) {
+    (st.assistenzVerlauf ||= []).push({tag:tagVon(st),text});
+    melden(st,{art:"assistenz",aid:SPIELER,text});
+  }
+  const assistenzCache=new WeakMap();
+  const assistenzBand=stufe=>[0.35,0.25,0.15,0.07][stufe];
+  function flottenHinweis(st, fest) {
+    const a=st.airlines[SPIELER], tag=tagVon(st), stufe=niveau(a,"analyse");
+    const band=assistenzBand(stufe);
+    const kandidaten=[];
+    for (const f of a.flotte) {
+      if (!f.linie || (fest && f.id!==fest.fid) || tag-(f.assistenzZuletzt ?? -Infinity)<28) continue;
+      const tage=(f.buchungen || []).filter(x=>x.tag<tag && x.tag>=tag-3 && x.plaetze>0);
+      if (tage.length<2 || tage.at(-1).tag!==tag-1 || tage.at(-2).tag!==tag-2) continue;
+      const voll=tage.every(x=>x.gaeste/x.plaetze>=0.93), leer=tage.every(x=>x.gaeste/x.plaetze<=0.55);
+      if (voll || leer) kandidaten.push({f,voll,last:tage.reduce((n,x)=>n+x.gaeste,0)/tage.reduce((n,x)=>n+x.plaetze,0)});
+    }
+    kandidaten.sort((x,y)=>Math.abs(y.last-0.75)-Math.abs(x.last-0.75));
+    for (const {f,voll,last} of kandidaten.slice(0,2+stufe)) {
+      const l=f.linie, km=entfernung(l.a,l.b), markt=paar(l.a,l.b), preis=l.ticketpreis ?? Math.round(ticket(km));
+      const sitze=sitzeVon(a,f), optionen=[];
+      function vergleichen(id,plan,kosten) {
+        const gewinn=wirkung(st,SPIELER,plan).delta;
+        const fehler=2*hash(String(st.schaetz)+markt+plan.typ+id)-1;
+        const schaetzung=gewinn*(1+band*fehler);
+        const von=Math.round(schaetzung*(1-band)), bis=Math.round(schaetzung*(1+band));
+        if (von<=Math.max(1000,kosten/120)) return;
+        const typ=TYPEN[plan.typ].name;
+        const text=id==="tausch" ? `Auf ${typ} wechseln` : plan.fid ? `Freie ${typ} zusätzlich einsetzen` : `Eine ${typ} zusätzlich kaufen und einsetzen`;
+        const opt={id,typ:plan.typ,plan,kosten,von,bis,text,wert:von-Math.max(0,kosten)/120};
+        const alt=optionen.findIndex(o=>o.id===id);
+        if (alt<0) optionen.push(opt); else if (opt.wert>optionen[alt].wert) optionen[alt]=opt;
+      }
+      const typen=Object.keys(TYPEN).filter(t=>kannStrecke(t,l.a,l.b));
+      for (const typ of typen) {
+        const n=TYPEN[typ].sitze;
+        if (typ===f.typ || tauschGrund(st,SPIELER,f.id,typ) || (voll ? n<=sitze.gesamt : n>=sitze.gesamt)) continue;
+        const plan=tauschPlan(a,f,typ);
+        const faktor=n/TYPEN[f.typ].sitze;
+        const mix=sitzPlan(typ,km,Math.floor(sitze.business*faktor),Math.floor(sitze.first*faktor));
+        if (!sitzeErlaubt(a,typ,km,mix)) continue;
+        plan.sitze=mix;
+        vergleichen("tausch",plan,tauschPreis(f,typ));
+      }
+      if (voll) {
+        const art=(ort,alt)=>frei(st,ort,alt,SPIELER)>0 ? alt : ARTEN.find(x=>frei(st,ort,x,SPIELER)>0);
+        for (const typ of typen) {
+          const freiF=freieFlugzeuge(a).find(x=>x.typ===typ);
+          const plan={a:l.a,b:l.b,pa:art(l.a,l.pa),pb:art(l.b,l.pb),typ,ticketpreis:preis};
+          if (freiF) plan.fid=freiF.id;
+          if (!pruefen(st,SPIELER,plan)) vergleichen("zusatz",plan,freiF ? 0 : flugzeugPreis(typ));
+        }
+      }
+      if (optionen.length) return {art:"flotte",fid:f.id,typ:f.typ,markt,tag:fest?.tag ?? tag,last,preis,stufe,gezeigt:!!fest,
+        optionen:[...optionen,{id:"halten",text:"Flotte beibehalten"}]};
+    }
+    return null;
+  }
+  // Unaufdringliche Karte für die Oberfläche. Nur die Anzeige quittiert den Abstand;
+  // häufiges Lesen, Speichern oder ein geschlossener Hinweis erzeugen keine neuen Karten.
+  function assistenzHinweis(st) {
+    if (st.version!==6 || st.ende) return null;
+    const tag=tagVon(st), a=st.airlines[SPIELER];
+    const fest=st.flottenKarte;
+    if (fest && tag-fest.tag<=3) return flottenHinweis(st,fest);
+    let beste=null;
+    for (const [markt,m] of Object.entries(st.marktbeobachtung || {})) {
+      if (m.erledigt || tag-m.tag>7 || tag-m.tag<1) continue;
+      if (!m.gezeigt && tag-(st.letzterAssistenzHinweis ?? -Infinity)<7) continue;
+      const [von,nach]=markt.split("|");
+      const fremde=Object.values(st.airlines).filter(x=>x.id!==SPIELER && !x.weg)
+        .flatMap(x=>x.flotte.filter(f=>f.linie && paar(f.linie.a,f.linie.b)===markt));
+      if (!fremde.length) continue;
+      const fremdpreis=Math.min(...fremde.map(f=>f.linie.ticketpreis ?? Math.round(ticket(entfernung(von,nach)))));
+      for (const f of a.flotte) {
+        if (!f.linie || paar(f.linie.a,f.linie.b)!==markt) continue;
+        const preis=f.linie.ticketpreis ?? Math.round(ticket(entfernung(von,nach)));
+        const probe=f.buchungen?.find(x=>x.tag===tag-1 && x.plaetze>0 && x.tag>=m.tag);
+        const rueckgang=probe && Number.isFinite(m.vorher[f.id]) ? m.vorher[f.id]-probe.gaeste/probe.plaetze : 0;
+        const druck=Math.max(1-fremdpreis/preis,rueckgang);
+        if (druck<0.10) continue;
+        const stufe=niveau(a,"analyse"), band=assistenzBand(stufe);
+        const optionen=[{id:"halten",text:"Preis halten und weiter beobachten"}];
+        const schritte=[1,2,4,6][stufe];
+        const untergrenze=Math.max(1,Math.min(preis-1,Math.max(fremdpreis,Math.round(preis*0.90))));
+        let angebot;
+        for (let i=1;i<=schritte;i++) {
+          const ticketpreis=Math.round(preis+(untergrenze-preis)*i/schritte);
+          if (ticketpreis>=preis) continue;
+          const plan={...f.linie,fid:f.id,typ:f.typ,ticketpreis};
+          const delta=wirkung(st,SPIELER,plan).delta;
+          const faktor=1+band*(2*hash(String(st.schaetz)+markt+ticketpreis)-1);
+          const gewinn=delta*faktor;
+          if (!angebot || gewinn>angebot.gewinn) angebot={ticketpreis,gewinn};
+        }
+        if (angebot) {
+          const {ticketpreis,gewinn}=angebot, spanne=Math.max(Math.abs(gewinn),5000)*band;
+          optionen.push({id:"preis",preis:ticketpreis,von:Math.round(gewinn-spanne),bis:Math.round(gewinn+spanne),
+            text:`Auf ${ticketpreis} senken. Das kann preisbewusste Gäste halten, der Erlös je Ticket sinkt.`});
+        }
+        if (niveau(a,"analyse")>0) optionen.push({id:"analyse",text:"Preis und Sitzmix untersuchen lassen"});
+        const hinweis={art:"wettbewerb",stufe,markt,tag:m.tag,fid:f.id,preis,fremdpreis,druck,optionen,gezeigt:!!m.gezeigt};
+        if (!beste || hinweis.gezeigt>beste.gezeigt || (hinweis.gezeigt===beste.gezeigt && druck>beste.druck)) beste=hinweis;
+      }
+    }
+    if (beste || tag-(st.letzterAssistenzHinweis ?? -Infinity)<7) return beste;
+    const cache=assistenzCache.get(st);
+    if (cache && cache.tag===tag && cache.stand===st.stand) return cache.hinweis;
+    const hinweis=flottenHinweis(st,null);
+    assistenzCache.set(st,{tag,stand:st.stand,hinweis});
+    return hinweis;
+  }
+  function assistenzHinweisGezeigt(st, karte) {
+    const h=assistenzHinweis(st);
+    if (!karte || !h || h.markt!==karte.markt || h.tag!==karte.tag || h.fid!==karte.fid) return false;
+    if (!h.gezeigt) {
+      if (h.art==="flotte") st.flottenKarte={fid:h.fid,tag:h.tag};
+      else st.marktbeobachtung[h.markt].gezeigt=true;
+      st.letzterAssistenzHinweis=tagVon(st);
+    }
+    return true;
+  }
+  function assistenzAntwort(st, karte, antwort) {
+    const h=assistenzHinweis(st);
+    if (!h || !karte || h.markt!==karte.markt || h.tag!==karte.tag || h.fid!==karte.fid || h.preis!==karte.preis) return false;
+    const opt=h.optionen.find(x=>x.id===antwort);
+    if (!opt || (antwort==="preis" && opt.preis!==karte.optionen?.find(x=>x.id==="preis")?.preis)) return false;
+    const f=flugzeugVon(st.airlines[SPIELER],h.fid), ort=streckenName(f.linie.a,f.linie.b);
+    if (karte.art!==h.art) return false;
+    if (h.art==="flotte") {
+      const gezeigt=karte.optionen.find(x=>x.id===antwort);
+      if (!gezeigt || karte.typ!==f.typ || JSON.stringify(gezeigt.plan)!==JSON.stringify(opt.plan) || gezeigt.kosten!==opt.kosten) return false;
+      if (antwort==="tausch") {
+        if (!flugzeugTauschen(st,SPIELER,f.id,opt.typ).ok) return false;
+        sitzaufteilungSetzen(st,SPIELER,f.id,opt.plan.sitze);
+      } else if (antwort==="zusatz" && !linieAnlegen(st,SPIELER,opt.plan).ok) return false;
+      f.assistenzZuletzt=tagVon(st);
+      delete st.flottenKarte;
+      st.letzterAssistenzHinweis=tagVon(st);
+      assistenzNotieren(st,`${ort}: ${opt.text}. ${opt.kosten==null ? "" : "Einmaliger Nettopreis "+opt.kosten+"."}`.trim());
+      return true;
+    }
+    let text=`${ort}: Ticketpreis bei ${h.preis} belassen.`;
+    if (antwort==="preis") {
+      if (!linienPreisSetzen(st,SPIELER,f.id,opt.preis)) return false;
+      text=`${ort}: Ticketpreis auf deine Entscheidung von ${h.preis} auf ${opt.preis} gesenkt.`;
+    } else if (antwort==="analyse") {
+      if (!analyseStarten(st,SPIELER,{...f.linie,typ:f.typ,fid:f.id})) return false;
+      text=`${ort}: Streckenanalyse beauftragt. Dein Ticketpreis bleibt bei ${h.preis}.`;
+    }
+    st.marktbeobachtung[h.markt].erledigt=true;
+    st.letzterAssistenzHinweis=tagVon(st);
+    assistenzNotieren(st,text);
+    return true;
+  }
   function empfehlungUebernehmen(st, aid, id, fid, feld) {
     const a = st.airlines[aid], plan = a.analysen?.[id]?.plan, f = flugzeugVon(a, fid);
     if (!plan || !f?.linie || f.typ !== plan.typ || (plan.fid && plan.fid !== fid)
       || paar(f.linie.a, f.linie.b) !== paar(plan.a, plan.b)) return false;
     const rat = analyseErgebnis(st, aid, id);
     if (!rat) return false;
-    if (feld === "sitze") return sitzaufteilungSetzen(st, aid, fid, rat.sitze);
-    return feld === "preis" && linienPreisSetzen(st, aid, fid, rat.ticketpreis);
+    const vorher=feld==="sitze" ? sitzeVon(a,f) : f.linie.ticketpreis;
+    const ok=feld==="sitze" ? sitzaufteilungSetzen(st,aid,fid,rat.sitze) : feld==="preis" && linienPreisSetzen(st,aid,fid,rat.ticketpreis);
+    if (ok && aid===SPIELER) {
+      const mix=x=>`${x.eco} Economy, ${x.business} Business, ${x.first} First`;
+      const detail=feld==="sitze" ? `Sitzmix von ${mix(vorher)} auf ${mix(rat.sitze)}` : `Ticketpreis von ${vorher} auf ${rat.ticketpreis}`;
+      assistenzNotieren(st,`${streckenName(f.linie.a,f.linie.b)}: ${detail} auf deine Bestätigung übernommen.`);
+    }
+    return ok;
   }
   function analyseErgebnis(st, aid, id) {
     const job = st.airlines[aid].analysen?.[id];
@@ -4279,7 +4454,7 @@
   const klonen = (st) => JSON.parse(JSON.stringify(st));
 
   return {
-    STANDORT, standortVereinbaren, empfehlungUebernehmen, ABTEILUNGEN, abteilungKaufen, klassen, linienPreisSetzen, sitzaufteilungSetzen, analyseStarten, analyseErgebnis, wartung,
+    assistenzHinweis, assistenzHinweisGezeigt, assistenzAntwort, STANDORT, standortVereinbaren, empfehlungUebernehmen, ABTEILUNGEN, abteilungKaufen, klassen, linienPreisSetzen, sitzaufteilungSetzen, analyseStarten, analyseErgebnis, wartung,
     HQ_STUFEN, flottenGrenze, hqAusbauen, ausbauVorschau, flugsteig, gateAnbauen, drehkreuzWahl,
     strategie, betriebsProfil, sternTrend, KABINENDIENST, dienstSetzen, dienstFaktor, urteil, gastGruende, SPIELER, REGELN, AIRLINES, RIVALEN, GEGNER, START_STUFE, KONTINENTE, ALLE, STADT, TYPEN, GRUPPEN, STUFEN, KLASSEN, KLASSEN_MAX, GRUNDSAETZE, VORLAGEN, SERVICE, SAISONEN, ASSISTENTEN, ZIELE, ARTEN,
     GESCHLECHTER, AUSSEHEN, aussehenFuer, managerPruefen, managerSetzen, anrede,
