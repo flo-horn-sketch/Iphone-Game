@@ -1435,26 +1435,65 @@
   }
 
   // ---------- Flotte ----------
-  function zeigeFlotte() {
+  // Gleiche Strecke: mehrere eigene Flugzeuge zwischen denselben zwei Städten, z. B. nach einer Übernahme.
+  // Sie teilen sich die Gäste der Strecke (Florian, 2026-11-30: "gleiche Strecken filtern können").
+  const streckeSchluessel = (l) => [l.a, l.b].sort().join("|");
+  function gleicheStrecken(p) {
+    const g = {};
+    for (const f of p.flotte) if (f.linie) (g[streckeSchluessel(f.linie)] = g[streckeSchluessel(f.linie)] || []).push(f);
+    return Object.values(g).filter((x) => x.length > 1);
+  }
+  function zeigeFlotte(nurGleiche) {
     const p = ich(), rg = L.rechnung(st);
+    // Der Filter bleibt an, solange die Flotte offen ist (auch wenn die Uhr sie neu baut).
+    if (nurGleiche !== undefined) ui.nurGleiche = !!nurGleiche;
+    else if (ui.tafel !== "flotte") ui.nurGleiche = false;
     ui.stadt = null; ui.fid = null;
-    const liste = p.flotte.slice().sort((x, y) => (!!y.linie - !!x.linie) || ((rg.linien[y.id] || {}).gewinn || 0) - ((rg.linien[x.id] || {}).gewinn || 0));
-    const summe = p.flotte.reduce((s, f) => s + ((rg.linien[f.id] || {}).gewinn || 0), 0);
+    const gewinn = (f) => (rg.linien[f.id] || {}).gewinn || 0;
+    const gruppen = gleicheStrecken(p);
+    if (!gruppen.length) ui.nurGleiche = false;
+    const liste = p.flotte.slice().sort((x, y) => (!!y.linie - !!x.linie) || gewinn(y) - gewinn(x));
+    const summe = p.flotte.reduce((s, f) => s + gewinn(f), 0);
+    // In einer Strecken-Gruppe steht die Strecke schon oben, die Zeile nennt dann das Flugzeug.
+    const zeile = (f, inGruppe) => {
+      const e = rg.linien[f.id];
+      if (!f.linie) return el("div", { class: "fz-zeile frei" }, el("span", { class: "fz-bild" }, flugzeugBild(f.typ, "✈️")),
+        el("span", { class: "mitte" }, el("b", { text: L.TYPEN[f.typ].kurz }), el("span", { class: "blass", text: "Steht frei, keine Linie" })),
+        el("span", { class: "fz-knoepfe" }, el("button", { class: "nebenknopf klein", text: "Linie geben", onclick: () => zielWahlStarten(null, f.id) }),
+          sicherKnopf("Verkaufen · " + geld(L.verkaufWert(f)), () => { L.flugzeugVerkaufen(st, P, f.id); ton("kauf"); nachAktion(); zeigeFlotte(); }, "nebenknopf klein warnknopf")));
+      const hw = e && e.auslastung < 0.45 ? "Halb leer" : e && e.gewinn < 0 ? "Verlust" : e && e.auslastung > 0.97 ? "Immer voll" : null;
+      return el("button", { class: "fz-zeile", onclick: () => zeigeLinie(f.id) }, el("span", { class: "fz-bild" }, flugzeugBild(f.typ, "✈️")),
+        el("span", { class: "mitte" }, el("b", { text: inGruppe ? L.TYPEN[f.typ].name : strecke2(f.linie.a, f.linie.b) }),
+          el("span", { class: "blass" }, (inGruppe ? "" : L.TYPEN[f.typ].kurz + " · ") + ART[f.linie.pa] + " / " + ART[f.linie.pb], hw ? el("span", { class: "fz-hw", text: " · " + hw }) : null)),
+        el("span", { class: "wert zahl", style: { color: farbeGewinn(e ? e.gewinn : 0) }, text: geld(e ? e.gewinn : 0, true) }));
+    };
+    let inhalt;
+    if (ui.nurGleiche) {
+      // Je Strecke ein Block: oben die Strecke mit Zahl der Flugzeuge, zusammen besetzt und Gewinn; schwächste Strecken zuerst.
+      const bloecke = gruppen.map((fs) => {
+        // Besetzt: nach Plätzen gewichtet, ein großes Flugzeug zählt mehr.
+        const kap = fs.reduce((s, f) => s + ((rg.linien[f.id] || {}).kap || 0), 0);
+        const besetzt = fs.reduce((s, f) => s + ((rg.linien[f.id] || {}).kap || 0) * ((rg.linien[f.id] || {}).auslastung || 0), 0);
+        const quote = kap > 0 ? besetzt / kap : 0;
+        return { fs: fs.sort((x, y) => gewinn(y) - gewinn(x)), quote, gewinn: fs.reduce((s, f) => s + gewinn(f), 0) };
+      }).sort((x, y) => x.quote - y.quote);
+      inhalt = [
+        el("small", { class: "blass", text: "Mehrere Flugzeuge auf einer Strecke teilen sich die Gäste. Halb leer? Gib einem eine andere Linie." }),
+        bloecke.map((b) => el("div", { class: "gs-block" },
+          el("div", { class: "gs-kopf" },
+            el("span", { class: "mitte" }, el("b", { text: strecke2(b.fs[0].linie.a, b.fs[0].linie.b) }),
+              el("span", {}, el("span", { class: "blass", text: b.fs.length + " Flugzeuge · " }),
+                el("span", { class: "gs-quote", style: { color: b.quote > 0.9 ? "#4ADE80" : b.quote > 0.6 ? "#FACC15" : "#F87171" }, text: Math.round(b.quote * 100) + " % besetzt" }))),
+            el("span", { class: "wert zahl", style: { color: farbeGewinn(b.gewinn) }, text: geld(b.gewinn, true) })),
+          b.fs.map((f) => zeile(f, true)))),
+      ];
+    } else inhalt = liste.map((f) => zeile(f));
     tafel("flotte", "Deine Flotte", p.flotte.length + (p.flotte.length === 1 ? " Flugzeug" : " Flugzeuge") + " · zusammen " + geld(summe, true) + " am Tag",
       el("button", { class: "hauptknopf", onclick: () => zielWahlStarten(null, null) }, "+ Neue Linie"),
+      gruppen.length ? el("button", { class: "rz-filter gs-filter" + (ui.nurGleiche ? " an" : ""), onclick: () => zeigeFlotte(!ui.nurGleiche) },
+        el("i"), "Gleiche Strecken · " + gruppen.length) : null,
       liste.length ? null : el("div", { class: "hinweis", text: "Noch kein Flugzeug. Lege eine Linie an, das Flugzeug kaufst du dabei gleich mit." }),
-      liste.map((f) => {
-        const e = rg.linien[f.id];
-        if (!f.linie) return el("div", { class: "fz-zeile frei" }, el("span", { class: "fz-bild" }, flugzeugBild(f.typ, "✈️")),
-          el("span", { class: "mitte" }, el("b", { text: L.TYPEN[f.typ].kurz }), el("span", { class: "blass", text: "Steht frei, keine Linie" })),
-          el("span", { class: "fz-knoepfe" }, el("button", { class: "nebenknopf klein", text: "Linie geben", onclick: () => zielWahlStarten(null, f.id) }),
-            sicherKnopf("Verkaufen · " + geld(L.verkaufWert(f)), () => { L.flugzeugVerkaufen(st, P, f.id); ton("kauf"); nachAktion(); zeigeFlotte(); }, "nebenknopf klein warnknopf")));
-        const hw = e && e.auslastung < 0.45 ? "Halb leer" : e && e.gewinn < 0 ? "Verlust" : e && e.auslastung > 0.97 ? "Immer voll" : null;
-        return el("button", { class: "fz-zeile", onclick: () => zeigeLinie(f.id) }, el("span", { class: "fz-bild" }, flugzeugBild(f.typ, "✈️")),
-          el("span", { class: "mitte" }, el("b", { text: strecke2(f.linie.a, f.linie.b) }),
-            el("span", { class: "blass" }, L.TYPEN[f.typ].kurz + " · " + ART[f.linie.pa] + " / " + ART[f.linie.pb], hw ? el("span", { class: "fz-hw", text: " · " + hw }) : null)),
-          el("span", { class: "wert zahl", style: { color: farbeGewinn(e ? e.gewinn : 0) }, text: geld(e ? e.gewinn : 0, true) }));
-      }));
+      inhalt);
   }
 
   // ---------- Ausbau-Versteigerung ----------
@@ -1624,10 +1663,12 @@
   }
   function uebernahmeFenster(ziel) {
     const a = airlineVon(ziel);
+    const doppelt = gleicheStrecken(ich()).length;
     ton("sieg");
     fenster("uebernahme", "Übernahme", a.name + " gehört jetzt dir", [
       el("div", { class: "hinweis gruen", text: "Ihre Flugzeuge, Linien, Plätze und Drehkreuze sind jetzt in deiner Flotte. Ihr Geld und ihre Schulden auch." }),
-      el("button", { class: "hauptknopf", text: "Zur Flotte", onclick: () => { fensterZu(); zeigeFlotte(); } }),
+      doppelt ? el("div", { class: "hinweis", text: doppelt === 1 ? "Eine Strecke fliegst du jetzt mit mehreren Flugzeugen. Sie teilen sich die Gäste." : doppelt + " Strecken fliegst du jetzt mit mehreren Flugzeugen. Sie teilen sich die Gäste." }) : null,
+      el("button", { class: "hauptknopf", text: doppelt ? "Gleiche Strecken zeigen" : "Zur Flotte", onclick: () => { fensterZu(); zeigeFlotte(!!doppelt); } }),
     ], { klasse: "fenster-klein" });
   }
 
