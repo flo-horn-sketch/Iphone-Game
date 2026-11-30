@@ -1491,3 +1491,50 @@ test("Premiumplätze ohne Economy nehmen keine sparsamen Umsteiger auf", () => {
   assert.equal(kurz.umRoh.spar,0);
   for (let i=0;i<3;i++) assert.ok(L.summe(fern.direktBuchungen[i])+L.summe(fern.umBuchungen[i]) <= fern.tarife[i].kap+1e-8);
 });
+
+test("Standortvertrag honoriert Abflüge und lässt die Linie bei Unterschreitung bestehen", () => {
+  const st = neu({drehkreuz:"frankfurt"}), a = st.airlines[P];
+  a.geld = 1e8;
+  assert.equal(L.standortVereinbaren(st,P,a.basis),false);
+  assert.ok(L.standortVereinbaren(st,P,"rom"));
+  assert.equal(L.standortVereinbaren(st,P,"rom"),false);
+  const plan = {a:"frankfurt",b:"rom",pa:"gate",pb:"gate",typ:"a320"};
+  const fid = L.linieAnlegen(st,P,plan).fid;
+  const vorher = L.rechnung(st).linien[fid].kosten.gebuehr;
+  const v = a.standorte.rom;
+  v.abfluege = L.STANDORT.abfluege;
+  st.zeit = 1;
+  L.tagesAbschluss(st);
+  assert.equal(v.aktiv,true);
+  assert.ok(L.rechnung(st).linien[fid].kosten.gebuehr < vorher);
+  for (let t=2; t<=4; t++) { st.zeit=t; L.tagesAbschluss(st); }
+  assert.equal(v.aktiv,false);
+  assert.ok(L.flugzeugVon(a,fid).linie);
+  assert.deepEqual(L.laden(JSON.stringify(st)).airlines[P].standorte,a.standorte);
+});
+
+test("Gate-Vorrecht gilt für zurückgegebene Gates genau einen Spieltag", () => {
+  const st = neu({drehkreuz:"frankfurt"}), a=st.airlines[P];
+  a.geld=1e8;
+  const stadt=L.ALLE.find(c => c.id!==a.basis && c.id!==st.airlines.r1.basis).id;
+  L.standortVereinbaren(st,"r1",stadt);
+  st.airlines.r1.standorte[stadt].aktiv=true;
+  const fid=L.linieAnlegen(st,P,{a:a.basis,b:stadt,pa:"gate",pb:"gate",typ:"libelle"}).fid;
+  assert.ok(fid);
+  L.linieEinstellen(st,P,fid);
+  assert.equal(L.frei(st,stadt,"gate","r1"),L.frei(st,stadt,"gate",P)+1);
+  st.zeit+=1;
+  assert.equal(L.frei(st,stadt,"gate","r1"),L.frei(st,stadt,"gate",P));
+});
+
+test("Zwei passende Linien vermitteln Anschlüsse außerhalb der Heimatbasis", () => {
+  const st=neu({drehkreuz:"frankfurt"}), a=st.airlines[P];
+  a.geld=1e8;
+  const fids=["frankfurt","athen"].map(s=>L.linieAnlegen(st,P,{
+    a:s,b:"rom",typ:"a320",pa:"gate",pb:"gate",ticketpreis:220
+  }).fid);
+  assert.ok(fids.every(Boolean));
+  const [x,y]=fids.map(id=>L.rechnung(st).linien[id]);
+  assert.ok(x.umsteiger>0);
+  assert.ok(Math.abs(x.umsteiger-y.umsteiger)<1e-8);
+});

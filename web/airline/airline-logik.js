@@ -671,7 +671,7 @@
   // Wie viele Plätze es gibt (ohne die festen Plätze eines Drehkreuzes).
   function plaetzeGesamt(st, stadt, art) {
     const k = STADT[stadt].k, f = flughafen(st, stadt);
-    return REGELN.plaetze[k][art] + f.ausbau * REGELN.ausbau[art];
+    return REGELN.plaetze[k][art] + f.ausbau * REGELN.ausbau[art] + (art === "gate" ? f.uebernommeneGates || 0 : 0);
   }
   // Wer steht wo? Liefert je Art eine Liste { aid, fid } in der Reihenfolge der Belegung.
   function belegung(st, stadt) {
@@ -695,6 +695,50 @@
     }
     return b[stadt] || { gate: [], vorfeld: [] };
   }
+  const STANDORT = { abfluege: 6, tage: 28, rabatt: 0.15, toleranz: 3 };
+  function standortVereinbaren(st, aid, stadt) {
+    const a = st.airlines[aid];
+    if (st.version !== 6 || !a || a.weg || !STADT[stadt] || a.basis === stadt) return false;
+    const vertraege = a.standorte ||= {};
+    if (vertraege[stadt]) return false;
+    const ab = tagVon(st) + (Number.isInteger(st.zeit) ? 0 : 1);
+    vertraege[stadt] = { ab, bis: ab + STANDORT.tage - 1, aktiv: false, fehltage: 0, abfluege: 0 };
+    geaendert(st);
+    return true;
+  }
+  function standortTag(st, a, tag) {
+    for (const [stadt, v] of Object.entries(a.standorte || {})) {
+      if (tag >= v.bis) delete a.standorte[stadt];
+      else if (tag >= v.ab) {
+        v.fehltage = v.abfluege >= STANDORT.abfluege ? 0 : v.fehltage + 1;
+        if (!v.fehltage) v.aktiv = true;
+        if (v.fehltage >= STANDORT.toleranz) v.aktiv = false;
+      }
+      v.abfluege = 0;
+    }
+  }
+  function standortVorrecht(st, aid, stadt) {
+    return !!st.airlines[aid]?.standorte?.[stadt]?.aktiv;
+  }
+  function gateFreigeben(st, aid, alt, neu) {
+    if (st.version !== 6 || !alt) return;
+    for (const [stadt, art] of [[alt.a, alt.pa], [alt.b, alt.pb]]) {
+      if (art !== "gate" || eigenesDrehkreuz(st, stadt, aid)) continue;
+      if (neu && ((neu.a === stadt && neu.pa === art) || (neu.b === stadt && neu.pb === art))) continue;
+      if (st.reihenfolge.some(id => id !== aid && !st.airlines[id].weg && standortVorrecht(st,id,stadt))) {
+        flughafen(st,stadt).reserviert.push({ aid: "__standort", art, von: aid, bisZeit: st.zeit + 1, bis: tagVon(st) + 1 });
+      }
+    }
+  }
+  function reservierungNutzbar(st, r, aid, stadt) {
+    return r.aid === aid || (r.aid === "__standort" && r.bisZeit > st.zeit && r.von !== aid && standortVorrecht(st,aid,stadt));
+  }
+  function reservierungNutzen(st, stadt, aid, art) {
+    const liste = flughafen(st,stadt).reserviert;
+    let i = liste.findIndex(r => r.art === art && r.aid === aid);
+    if (i < 0) i = liste.findIndex(r => r.art === art && reservierungNutzbar(st,r,aid,stadt));
+    if (i >= 0) liste.splice(i,1);
+  }
   // Freie Plätze für eine bestimmte Airline. Das Drehkreuz bringt dem Besitzer eigene, feste Plätze.
   function frei(st, stadt, art, aid) {
     const f = flughafen(st, stadt);
@@ -702,7 +746,7 @@
     if (st.version === 6) {
       if (aid && eigenesDrehkreuz(st, stadt, aid)) return art === "gate" ? Math.max(0, st.airlines[aid].gates - liste.filter(x => x.aid === aid).length) : 0;
       const belegt = liste.filter(x => !eigenesDrehkreuz(st, stadt, x.aid)).length;
-      return Math.max(0, plaetzeGesamt(st, stadt, art) - belegt - f.reserviert.filter(r => r.art === art && r.aid !== aid).length);
+      return Math.max(0, plaetzeGesamt(st, stadt, art) - belegt - f.reserviert.filter(r => r.art === art && !(r.bisZeit <= st.zeit) && !reservierungNutzbar(st,r,aid,stadt)).length);
     }
     const fest = f.drehkreuz ? REGELN.drehkreuzPlaetze[art] : 0;
     let belegt = 0, eigen = 0;
@@ -720,7 +764,7 @@
     for (const art of ARTEN) {
       if (st.version === 6) {
         const liste = b[art].filter(x => !eigenesDrehkreuz(st, stadt, x.aid));
-        for (const r of f.reserviert.filter(r => r.art === art)) liste.push({ aid: r.aid, reserviert: true });
+        for (const r of f.reserviert.filter(r => r.art === art && !(r.bisZeit <= st.zeit))) liste.push({ aid: r.aid, reserviert: true });
         while (liste.length < plaetzeGesamt(st, stadt, art)) liste.push({ aid: null });
         if (art === "gate") for (const a of Object.values(st.airlines).filter(a => !a.weg && a.basis === stadt)) {
           const eigene = b.gate.filter(x => x.aid === a.id);
@@ -1032,11 +1076,31 @@
   function drehkreuzNetze(st, liste) {
     const netze = {};
     for (const e of liste) for (const [hub, sp] of [[e.a, e.b], [e.b, e.a]]) {
-      if (!eigenesDrehkreuz(st, hub, e.aid)) continue;
+      if (st.version !== 6 && !eigenesDrehkreuz(st, hub, e.aid)) continue;
       const N = netze[e.aid + "|" + hub] || (netze[e.aid + "|" + hub] = { aid: e.aid, hub, speichen: {} });
       (N.speichen[sp] = N.speichen[sp] || []).push(e);
     }
     return Object.values(netze).filter((N) => Object.keys(N.speichen).length >= 2);
+  }
+  // Ereignisse am Anschlussort aus demselben Pendeltakt wie die Flugabrechnung.
+  function anschlussZeiten(st, e, hub, abflug) {
+    const a = st.airlines[e.aid], tag = Math.floor(st.zeit);
+    const f = flugzeugVon(a,e.fid) || { gekauft: tag + 1 };
+    const t = e.takt, rt = t.basisRt ?? t.rt;
+    const phase = abflug ? (hub === e.a ? 0 : 0.5) : (hub === e.b ? 0 : 0.5) + t.flug/t.umlauf;
+    const zeiten = [];
+    for (let d = tag; d <= tag + (abflug ? 1 : 0); d++) {
+      const anfang = betriebsZeit(a,f,d)*rt + hash(e.fid);
+      const ende = betriebsZeit(a,f,d+1)*rt + hash(e.fid);
+      for (let n = Math.floor(anfang-phase)+1; n+phase <= ende; n++) {
+        zeiten.push(d+1-(ende-n-phase)/rt);
+      }
+    }
+    return zeiten;
+  }
+  function anschlussPasst(st, von, nach, hub) {
+    const ab = anschlussZeiten(st,nach,hub,true);
+    return anschlussZeiten(st,von,hub,false).some(an => ab.some(t => t-an >= 0.5/24 && t-an <= 4/24));
   }
   const freiePlaetze = (e) => Math.max(0, e.kap - summe(e.pax));
   // So viele Plätze werden besetzt, wenn "wunsch" Leute mitwollen (siehe verteilen).
@@ -1075,8 +1139,16 @@
         const w = umwegLust(N.S[i], N.S[j], N.hub);
         if (!w) continue;
         const pr = paar(N.S[i], N.S[j]);
+        let paare;
+        if (st.version === 6 && !eigenesDrehkreuz(st,N.hub,N.aid)) {
+          paare = [];
+          for (const x of N.speichen[N.S[i]]) for (const y of N.speichen[N.S[j]]) {
+            if (anschlussPasst(st,x,y,N.hub) && anschlussPasst(st,y,x,N.hub)) paare.push([x,y]);
+          }
+          if (!paare.length) continue;
+        }
         anspruch[pr] = (anspruch[pr] || 0) + w;
-        N.opt.push({ i, j, w, pr });
+        N.opt.push({ i, j, w, pr, paare });
       }
     }
     for (const N of netze) {
@@ -1091,6 +1163,11 @@
       if (st.version === 6) {
         for (const o of N.opt) {
           const von=S[o.i], nach=S[o.j];
+          if (o.paare) {
+            const anteil = jeGast(g => o.T[g]/o.paare.length);
+            for (const [x,y] of o.paare) anschlussBuchen([x],[y],anteil,entfernung(von,nach),von,nach);
+            continue;
+          }
           anschlussBuchen(N.speichen[von],N.speichen[nach],o.T,entfernung(von,nach),von,nach);
         }
         continue;
@@ -1164,7 +1241,7 @@
     // Am eigenen Drehkreuz sind auch die Landegebühren billiger.
     const vorteil=strategie(st,a);
     const geb = ort => {
-      const rabatt=eigenesDrehkreuz(st, ort, aid) ? REGELN.drehkreuzRabatt : 0;
+      const rabatt=eigenesDrehkreuz(st, ort, aid) ? REGELN.drehkreuzRabatt : standortVorrecht(st,aid,ort) ? STANDORT.rabatt : 0;
       const regional=0.25*Math.min(1,(vorteil.stationen[ort]||0)/12);
       return REGELN.gebuehr[STADT[ort].k]*(1-Math.max(rabatt,regional));
     };
@@ -1511,7 +1588,7 @@
       const eigene = p.liste.filter((e) => e.aid === aid);
       const war = (rg.angebote[p.pr] || []).some((e) => e.aid === aid);
       for (const [hub, ziel] of [[p.a, p.b], [p.b, p.a]]) {
-        if (!eigenesDrehkreuz(st, hub, aid)) continue;
+        if (st.version !== 6 && !eigenesDrehkreuz(st, hub, aid)) continue;
         const speichen = {};
         for (const g of a.flotte) {
           const e = g !== alt && g.linie && rg.linien[g.id];
@@ -1523,6 +1600,8 @@
         for (const [c, es] of Object.entries(speichen)) {
           const bisher = es.reduce((x, e) => x + (e.umVon[ziel] || 0), 0);
           let T = eigene.length ? umMenge(st, sv, ziel, c, hub, tag, rg, !war) : null;
+          if (T && st.version === 6 && !eigenesDrehkreuz(st,hub,aid) &&
+              !eigene.some(x => es.some(y => anschlussPasst(st,x,y,hub) && anschlussPasst(st,y,x,hub)))) T = null;
           if (T) T = jeGast((g) => T[g] * Math.sqrt(mittel(eigene, g) * mittel(es, g)));
           const t = T ? summe(T) : 0;
           const platz = umPlaetze(es, t).reduce((x, y) => x + y, 0), leer = es.reduce((x, e) => x + Math.max(0, e.kap - summe(e.roh)), 0);
@@ -1863,7 +1942,9 @@
       f = { id: aid + "f" + a.naechste++, typ: plan.typ, kabine: plan.kabine || kabineStandard(plan.typ, a), linie: null, gekauft: tagVon(st) };
       a.flotte.push(f);
     } else if (plan.kabine) f.kabine = plan.kabine;
+    const alteLinie = f.linie;
     f.linie = linienDaten(plan, f.linie);
+    gateFreigeben(st, aid, alteLinie, f.linie);
     if (a.hq && f.linie.ticketpreis === undefined) f.linie.ticketpreis = Math.round(ticket(entfernung(plan.a, plan.b))*STUFEN[f.linie.stufe].preis);
     delete f.buchungen;
     delete f.markteintritt;
@@ -1871,9 +1952,10 @@
     f.verlauf = [];
     // Eine reservierte Stelle (gewonnene Versteigerung) ist damit belegt.
     for (const s of [plan.a, plan.b]) {
-      const fh = flughafen(st, s);
-      const i = fh.reserviert.findIndex((r) => r.aid === aid && (r.art === (s === plan.a ? plan.pa : plan.pb)));
-      if (i >= 0) fh.reserviert.splice(i, 1);
+      const art = s === plan.a ? plan.pa : plan.pb;
+      if (!alteLinie || !((alteLinie.a === s && alteLinie.pa === art) || (alteLinie.b === s && alteLinie.pb === art))) {
+        reservierungNutzen(st,s,aid,art);
+      }
     }
     geaendert(st);
     if (aid === SPIELER && !st.heimat) st.heimat = STADT[plan.a].r;
@@ -1931,6 +2013,8 @@
     const seite = f.linie.a === stadt ? "pa" : f.linie.b === stadt ? "pb" : null;
     if (!seite || f.linie[seite] === art) return false;
     if (frei(st, stadt, art, aid) < 1) return false;
+    gateFreigeben(st,aid,f.linie,{ ...f.linie, [seite]: art });
+    reservierungNutzen(st,stadt,aid,art);
     f.linie[seite] = art;
     geaendert(st);
     return true;
@@ -1949,6 +2033,7 @@
   function linieEinstellen(st, aid, fid) {
     const f = flugzeugVon(st.airlines[aid], fid);
     if (!f || !f.linie) return false;
+    gateFreigeben(st,aid,f.linie,null);
     f.linie = null;
     geaendert(st);
     return true;
@@ -1958,6 +2043,7 @@
     const i = a.flotte.findIndex((f) => f.id === fid);
     if (i < 0) return 0;
     const wert = verkaufWert(a.flotte[i]);
+    gateFreigeben(st,aid,a.flotte[i].linie,null);
     a.flotte.splice(i, 1);
     a.geld += wert;
     geaendert(st);
@@ -2537,7 +2623,19 @@
   }
   function uebernehmen(st, kaeufer, ziel) {
     const k = st.airlines[kaeufer], z = st.airlines[ziel];
-    for (const f of z.flotte) { f.id = kaeufer + "f" + k.naechste++; k.flotte.push(f); }
+    if (k.hq && k.basis !== z.basis) {
+      const fh = flughafen(st,z.basis);
+      const belegt = belegung(st,z.basis).gate.filter(x => x.aid === ziel).length;
+      fh.uebernommeneGates = (fh.uebernommeneGates || 0) + belegt;
+    }
+    for (const f of z.flotte) {
+      if (k.hq && f.linie?.sitze) {
+        const km = entfernung(f.linie.a,f.linie.b);
+        const mix = f.linie.sitze;
+        if (!sitzeErlaubt(k,f.typ,km,mix)) f.linie.sitze = sitzPlan(f.typ,km,
+          niveau(k,"business") ? mix.business : 0, niveau(k,"first") ? mix.first : 0);
+      }
+      f.id = kaeufer + "f" + k.naechste++; k.flotte.push(f); }
     z.flotte = [];
     if (!k.hq) for (const s of drehkreuzeVon(st, ziel)) st.flughaefen[s].drehkreuz = drehkreuzeVon(st, kaeufer).includes(s) ? kaeufer : kaeufer;
     for (const fh of Object.values(st.flughaefen)) for (const r of fh.reserviert) if (r.aid === ziel) r.aid = kaeufer;
@@ -3439,6 +3537,14 @@
       if (a.geld < 0) kiGeldnot(st, aid);
       kiEinstiegAusfuehren(st, aid, tag);
       if (tag < ki.zug) continue;
+      if (a.hq) {
+        const verkehr = {};
+        for (const f of a.flotte) if (f.linie) {
+          const rt = rechnung(st).linien[f.id]?.takt.rt || 0;
+          for (const s of [f.linie.a,f.linie.b]) verkehr[s] = (verkehr[s] || 0) + rt;
+        }
+        for (const [s,rt] of Object.entries(verkehr)) if (rt >= STANDORT.abfluege) standortVereinbaren(st,aid,s);
+      }
       if (!a.hq) kiDienst(st, a, tag);
       kiZug(st, aid, tag);
       // Mal schaut er nach zwei Tagen wieder rein, mal erst nach einer Woche.
@@ -3603,7 +3709,7 @@
     const fh = flughafen(st, stadt);
     if (f) {
       if (f.linie.a === stadt) f.linie.pa = "gate"; else f.linie.pb = "gate";
-      fh.reserviert = fh.reserviert.filter((r) => r.aid !== aid);
+      reservierungNutzen(st,stadt,aid,"gate");
       geaendert(st);
     } else if (plan && st.airlines[aid].geld > flugzeugPreis(plan.typ)) {
       linieAnlegen(st, aid, plan);      // klappt es nicht, verfällt das Gate morgen wie beim Spieler
@@ -3713,6 +3819,7 @@
   }
   function rivalePleite(st, aid) {
     const a = st.airlines[aid];
+    for (const f of a.flotte) gateFreigeben(st,aid,f.linie,null);
     a.flotte = [];
     if (st.version !== 6) for (const s of drehkreuzeVon(st, aid)) st.flughaefen[s].drehkreuz = null;
     for (const x of st.reihenfolge) { const b = st.airlines[x]; if (b.anteile) delete b.anteile[aid]; }
@@ -3832,6 +3939,7 @@
         gaesteUrteil(a,e);
         gates += (f.linie.pa === "gate") + (f.linie.pb === "gate"); ende += 2;
       }
+      standortTag(st,a,tag);
       a.verlauf.push({ tag, gewinn: Math.round(g), einnahmen: Math.round(x.einnahmen), kosten: Math.round(x.kosten + fix), geld: Math.round(a.geld), gaeste: Math.round(x.gaeste), wert: 0 });
       // Rivalen brauchen nur die letzten Wochen, das hält den Spielstand klein (mehrere Spielstände passen in den Speicher).
       while (a.verlauf.length > (aid === SPIELER ? 200 : 40)) a.verlauf.shift();
@@ -3874,6 +3982,10 @@
         const tk = e.takt, h = hash(f.id), u0 = betriebsZeit(a, f, von) * (tk.basisRt ?? tk.rt) + h, u1 = betriebsZeit(a, f, bis) * (tk.basisRt ?? tk.rt) + h;
         const p1 = tk.flug / tk.umlauf, p2 = (2 * tk.flug + tk.boden) / tk.umlauf;
         const n1 = Math.floor(u1 - p1) - Math.floor(u0 - p1), n2 = Math.floor(u1 - p2) - Math.floor(u0 - p2);
+        for (const [stadt, phase] of [[e.a,0],[e.b,0.5]]) {
+          const v = a.standorte?.[stadt];
+          if (v && Math.floor(von) + 1 >= v.ab) v.abfluege += Math.floor(u1-phase) - Math.floor(u0-phase);
+        }
         if (n1 + n2 <= 0) continue;
         // Je Flug: Einnahmen minus Sprit, Crew, Gebühren, Technik und Service. Das ist der echte Gewinn des Flugs.
         const jeFlug = (e.gewinn + e.kosten.miete) / tk.fluege, betrag = (n1 + n2) * jeFlug;
@@ -3949,7 +4061,7 @@
   const klonen = (st) => JSON.parse(JSON.stringify(st));
 
   return {
-    empfehlungUebernehmen, ABTEILUNGEN, abteilungKaufen, klassen, linienPreisSetzen, sitzaufteilungSetzen, analyseStarten, analyseErgebnis, wartung,
+    STANDORT, standortVereinbaren, empfehlungUebernehmen, ABTEILUNGEN, abteilungKaufen, klassen, linienPreisSetzen, sitzaufteilungSetzen, analyseStarten, analyseErgebnis, wartung,
     HQ_STUFEN, flottenGrenze, hqAusbauen, ausbauVorschau, flugsteig, gateAnbauen, drehkreuzWahl,
     strategie, betriebsProfil, sternTrend, KABINENDIENST, dienstSetzen, dienstFaktor, urteil, gastGruende, SPIELER, REGELN, AIRLINES, RIVALEN, GEGNER, START_STUFE, KONTINENTE, ALLE, STADT, TYPEN, GRUPPEN, STUFEN, KLASSEN, KLASSEN_MAX, GRUNDSAETZE, VORLAGEN, SERVICE, SAISONEN, ASSISTENTEN, ZIELE, ARTEN,
     GESCHLECHTER, AUSSEHEN, aussehenFuer, managerPruefen, managerSetzen, anrede,
