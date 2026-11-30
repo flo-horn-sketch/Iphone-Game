@@ -17,7 +17,7 @@
     rollen: 0.5,                     // Rollen, Steigen, Landen: so viele Stunden kommen zu jedem Flug dazu
     maxUmlaeufe: 6,                  // höchstens so oft hin und zurück am Tag
     nachfrage: 26, nachfrageExp: 0.8,   // Fluggäste pro Richtung und Tag = nachfrage × (Größe A × Größe B)^exp
-    grundpreis: 98, proKm: 0.1265, langAb: 1500, proKmLang: 0.0805,
+    grundpreis: 96, proKm: 0.124, langAb: 1500, proKmLang: 0.079,
     reisende: 160,                   // Reisende pro Tag an einem Flughafen = reisende × Größe^1,7
     zoegern: 0.6, preisGefuehl: 1, fuellen: 12,                           // je kleiner, desto mehr Gäste steigen bei wenig Angebot trotzdem ein
     plaetze: { 1: { gate: 2, vorfeld: 4 }, 2: { gate: 4, vorfeld: 6 }, 3: { gate: 6, vorfeld: 8 } },
@@ -554,11 +554,20 @@
     const basis = REGELN.nachfrage * Math.pow(A.g * B.g, REGELN.nachfrageExp) * entfernungsFaktor(km) / (A.r !== B.r ? 1.3 : 1);
     const sai = saison(tag);
     const sf = (s) => (s.t ? sai[s.t] : 1);
-    const w = (A.w + B.w) / 2;
-    // Urlauber sind Sparfüchse und Familien. Zu Sonnen- und Schneezielen reisen mehr Familien.
-    const urlaub = basis * (1 - w) * 0.92 * Math.min(1.8, Math.sqrt(sf(A) * sf(B))), fam = A.t || B.t ? 0.5 : 0.3;
+    return mischung(basis, A, B, Math.min(1.8, Math.sqrt(sf(A) * sf(B))));
+  }
+  // Wer reist zwischen zwei Städten? Jede Stadt hat ihren Charakter (Florian, 2026-11-30: "nach Palma wollen mehr Urlauber,
+  // zwischen London und Frankfurt mehr Business"). Geschäftlich wird nur gereist, wenn beide Enden Geschäftsstädte sind:
+  // Es zählt vor allem die schwächere der beiden. Urlauber sind Sparfüchse und Familien, zu Ferienzielen (Sonne, Schnee,
+  // Tropen) reisen mehr Familien.
+  function mischung(basis, A, B, ferien) {
+    const w = Math.min(0.75, 1.1 * (0.7 * Math.min(A.w, B.w) + 0.3 * Math.sqrt(A.w * B.w)));
+    const urlaub = basis * (1 - w) * 0.92 * ferien, fam = A.t || B.t ? 0.5 : 0.3;
     return { spar: urlaub * (1 - fam), familie: urlaub * fam, geschaeft: basis * w * 0.82, geniesser: basis * (0.08 + 0.1 * w) };
   }
+  // Der Charakter einer Stadt für die Anzeige am Flughafen: wer dort typischerweise reist, und ein Wort dafür.
+  const stadtMischung = (stadt) => mischung(1, STADT[stadt], STADT[stadt], 1);
+  const stadtArt = (stadt) => { const c = STADT[stadt]; return c.w >= 0.5 ? "Geschäftsstadt" : c.w <= 0.2 || (c.t && c.w <= 0.3) ? "Urlaubsziel" : "Gemischt"; };
   // So viele Reisende fliegen an einem Tag höchstens von einer Stadt ab. Alle Linien und Airlines teilen sich diese Menge.
   const reisende = (stadt) => Math.round(REGELN.reisende * Math.pow(STADT[stadt].g, 1.7));
 
@@ -2410,7 +2419,7 @@
     einstellen, drehkreuzPreis, drehkreuzMoeglich, drehkreuzKaufen, drehkreuzeVon,
     firmenwert, kurs, anteil, kaufPreis, verkaufErloes, kaufKosten, aktienQuellen, aktienKaufbar, aktienKaufen, aktienVerkaufen, kursTrend, aktie,
     kreditRahmen, kreditAufnehmen, tilgen,
-    angebote, schnell, wirkung, kiNeueLinie, kiTag, kiPlanText, geaendert, kiChancen, kiEinstiegPlanen, kiEinstiegAusfuehren, sonderDividende, einstiegeAuf, paar, GAESTE, GAST, summe, charakter, CHARAKTER, verwaltung,
+    angebote, schnell, wirkung, kiNeueLinie, kiTag, kiPlanText, geaendert, stadtMischung, stadtArt, kiChancen, kiEinstiegPlanen, kiEinstiegAusfuehren, sonderDividende, einstiegeAuf, paar, GAESTE, GAST, summe, charakter, CHARAKTER, verwaltung,
     auktionBieten, auktionKi, auktionEnde, auktionAuto,
     zielStand, zielPruefen, rangliste, platz, kontinentVonSpieler, kontinentVonAirline, wochenbericht,
     tagesAbschluss, vorruecken, position,

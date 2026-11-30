@@ -737,6 +737,12 @@ test("Vier Arten von Gästen: jede Strecke hat ihre Mischung, Ferienziele haben 
   const anteil = (n, g) => n[g] / L.summe(n);
   assert.ok(anteil(stadt, "geschaeft") > anteil(sonne, "geschaeft") + 0.1);
   assert.ok(anteil(sonne, "familie") > anteil(stadt, "familie") + 0.1);
+  // Die Stadt bestimmt, wer reist (Florian): nach Palma fast nur Urlauber, zwischen London und Frankfurt viel Geschäft.
+  const palma = L.grundNachfrage(st, "london", "palma", 1), lf = L.grundNachfrage(st, "london", "frankfurt", 1);
+  assert.ok(anteil(palma, "geschaeft") < 0.15 && anteil(palma, "spar") + anteil(palma, "familie") > 0.75);
+  assert.ok(anteil(lf, "geschaeft") > 0.42);
+  assert.equal(L.stadtArt("palma"), "Urlaubsziel");
+  assert.equal(L.stadtArt("frankfurt"), "Geschäftsstadt");
 });
 
 test("Volles Flugzeug: Alle Gruppen bekommen im selben Verhältnis weniger Plätze, niemand hat Vorrang", () => {

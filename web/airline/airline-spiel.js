@@ -887,6 +887,7 @@
     else dkTeil = el("button", { class: "nebenknopf", onclick: () => drehkreuzFenster(id) }, "🛰️ Drehkreuz kaufen · " + geld(L.drehkreuzPreis(st, P, id)));
     tafel("flughafen", c.name, KLASSE[c.k] + " · " + L.KONTINENTE[c.r] + (dk === "deins" ? " · dein Drehkreuz" : ""),
       el("div", { class: "fh-oben" }, ansicht.svg),
+      gaesteBalken(L.stadtMischung(id), L.stadtArt(id) + " · wer hier reist"),
       el("div", { class: "fh-spalten" },
         el("div", { class: "fh-links" },
           zeile("gate", freiG), zeile("vorfeld", freiV),
