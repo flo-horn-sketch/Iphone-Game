@@ -58,7 +58,19 @@ const run=partie(grad,seed,tage,"europa",(st,t)=>{
   const finanzierung={kredit:aktiv.filter(a=>a.kredit>1).length,
     fremdaktionaere:aktiv.filter(a=>L.anteil(st,a.id,a.id)<99.99).length,
     beides:aktiv.filter(a=>a.kredit>1 && L.anteil(st,a.id,a.id)<99.99).length};
-  messungen.push({t,finanzierung,platz:L.platz(st),flotte:p.flotte.length,spitze:Math.max(0,...rivalen.map(a=>a.flotte.length)),
+  // Vergleich aus echten Bilanzen: Nettofinanzierung für einen oder drei A350.
+  // Nur eine Vorschau; die Entscheidung verändert die Testpartie nicht.
+  const kapitalvergleich=t>=150 ? aktiv.map(a=>{
+    const projekte=[1,3].map(anzahl=>{
+      const v=L.finanzierungsVergleich(st,a.id,anzahl*L.TYPEN.a350.preis);
+      const w=v.empfehlung;
+      return {bedarf:v.betrag,wahl:w?.art ?? null,kredit:w?.kredit,aktien:w?.aktien,
+        kosten:w?.kosten,zinsTag:w?.zinsTag,varianten:v.varianten.filter(x=>x.art!=="mischung")};
+    });
+    return {aid:a.id,gewinnTag:a.verlauf.slice(-7).reduce((sum,x)=>sum+x.gewinn,0)/Math.max(1,Math.min(7,a.verlauf.length)),
+      firmenwert:L.firmenwert(st,a.id),kasse:a.geld,schulden:a.kredit,eigen:L.anteil(st,a.id,a.id),projekte};
+  }) : [];
+  messungen.push({t,finanzierung,kapitalvergleich,platz:L.platz(st),flotte:p.flotte.length,spitze:Math.max(0,...rivalen.map(a=>a.flotte.length)),
     aktiv:rivalen.length,liquiditaet:p.geld,strecken,auslastung:sitzkm ? paxkm/sitzkm : 0});
 });
 console.log(JSON.stringify({fassung:6,kaufstrategie,grad,seed,rivalen,tage,hqTage,erfolge,uebernahmen,messungen,letzteWoche:wochenSitzKm && messungen.some(m=>m.t===tage) ? wochenPaxKm/wochenSitzKm : null,ende:run.ende}));
