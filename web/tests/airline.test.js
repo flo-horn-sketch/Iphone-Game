@@ -881,7 +881,7 @@ test("First in Schritten von einem Prozentpunkt", () => {
   assert.ok(L.kabineSetzen(st, P, r.fid, 0.2, 0.03));
   const s = L.sitzeVon(p, L.flugzeugVon(p, r.fid));
   assert.ok(Math.abs(L.flugzeugVon(p, r.fid).kabine.first - 0.03) < 1e-9);
-  assert.ok(s.first > 2 && s.first < 4);
+  assert.equal(s.first,L.TYPEN.albatros.sitze * 0.03 / L.KABINENDIENST.first.flaeche[p.dienst.first.sitz]);
 });
 
 test("Schätzung: Neue Strecken kennt man nur ungefähr, ein Analyst schätzt genauer, die echte Zahl liegt in der Spanne", () => {
@@ -1098,4 +1098,17 @@ test("Ein Startflugzeug allein bekommt keinen Flottenrabatt", () => {
   const st=L.neuesSpiel({seed:17}),a=st.airlines[P];
   L.linieAnlegen(st,P,L.angebote(st,"europa")[0].plan);
   assert.equal(L.strategie(st,a).standardisierung,0);
+});
+
+test("Flottenvorteil wächst auch vor dem sechsten gleichen Flugzeug und ist gedeckelt", () => {
+  const st=neu(), a=st.airlines[P];
+  const flugzeuge = (n) => {
+    a.flotte=Array.from({length:n},(_,i)=>({id:"p"+i,typ:"libelle",linie:null}));
+    L.geaendert(st);
+    return L.strategie(st,a).standardisierung;
+  };
+  assert.equal(flugzeuge(1),0);
+  assert.equal(flugzeuge(3),0.4);
+  assert.equal(flugzeuge(6),1);
+  assert.equal(flugzeuge(7),1);
 });

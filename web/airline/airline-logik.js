@@ -19,6 +19,7 @@
     nachfrage: 22.5, nachfrageExp: 0.8,   // Fluggäste pro Richtung und Tag = nachfrage × (Größe A × Größe B)^exp
     grundpreis: 96, proKm: 0.124, langAb: 1500, proKmLang: 0.079,
     reisende: 160,                   // Reisende pro Tag an einem Flughafen = reisende × Größe^1,7
+    buchungsBasis: 1.45,               // Gemeinsames Buchungsniveau nach Wegfall des alten Mitte-Bonus.
     zoegern: 0.6, preisGefuehl: 1, fuellen: 12,                           // je kleiner, desto mehr Gäste steigen bei wenig Angebot trotzdem ein
     plaetze: { 1: { gate: 2, vorfeld: 4 }, 2: { gate: 4, vorfeld: 6 }, 3: { gate: 6, vorfeld: 8 } },
     ausbau: { gate: 1, vorfeld: 2 }, ausbauMax: 2, ausbauTage: 7,
@@ -1000,7 +1001,7 @@
       const ohne = (e) => gewicht(e, gast) / e.zug[gast];
       const S0 = liste.reduce((x, e) => x + ohne(e), 0);
       const zug = liste.reduce((x, e) => x + ohne(e) * e.zug[gast], 0) / S0;
-      markt[gast] = n[gast] * S0 / (S0 + REGELN.zoegern) * Math.pow(zug, REGELN.preisGefuehl);
+      markt[gast] = n[gast] * REGELN.buchungsBasis * S0 / (S0 + REGELN.zoegern) * Math.pow(zug, REGELN.preisGefuehl);
     }
     // Alle Gäste buchen gleichzeitig. Wird ein Flugzeug voll, bekommen alle Gruppen im selben Verhältnis weniger
     // Plätze (früher füllten Urlauber zuerst, Geschäftsreisende bekamen nur den Rest). Wer keinen
@@ -3026,6 +3027,9 @@
     try { st = typeof json === "string" ? JSON.parse(json) : json; } catch (e) { return null; }
     // Ältere Stände (mit Slots) lassen sich nicht umrechnen: Dann beginnt ein neues Spiel (Florian, 2026-11-29).
     if (!st || st.version !== 5) return null;
+    for (const a of Object.values(st.airlines)) {
+      if (!Number.isFinite(a.sterne)) a.sterne = 3;
+    }
     st.manager = managerPruefen(st.manager);
     zieleUmrechnen(st);
     for (const aid of st.reihenfolge || []) { const a = st.airlines[aid]; if (aid !== SPIELER && a && a.verlauf && a.verlauf.length > 40) a.verlauf = a.verlauf.slice(-40); }
