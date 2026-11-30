@@ -8,6 +8,9 @@ const L = require("../airline/airline-logik.js");
 const P = L.SPIELER;
 // Zum Ausprobieren: REGELN='{"startGeld":1600000}' node web/tests/probepartie.js …
 if (process.env.REGELN) Object.assign(L.REGELN, JSON.parse(process.env.REGELN));
+// Der Bot würfelt mit festem Startwert: Dieselbe Partie läuft immer gleich ab, so lassen sich Änderungen sauber vergleichen.
+let wuerfel = 1;
+const zufall = () => { wuerfel = (wuerfel * 1664525 + 1013904223) >>> 0; return wuerfel / 4294967296; };
 
 // Der Bot schaut alle zwei Tage hin. Er rechnet nicht alles durch, sondern prüft ein paar Strecken wie ein Mensch am Handy.
 function botZug(st, opt) {
@@ -24,6 +27,16 @@ function botZug(st, opt) {
       const r = L.rat(st, P, f.linie.a, f.linie.b, { fid: f.id, typ: f.typ, pa: f.linie.pa, pb: f.linie.pb });
       if (r && r.v.gewinn > 0 && r.plan.stufe !== f.linie.stufe) L.preisStufe(st, P, f.id, r.plan.stufe);
       else if ((f.verlust || 0) >= 5) L.linieEinstellen(st, P, f.id);
+    }
+    // Ein Rivale auf derselben Strecke oder viele leere Plätze: Ein Mensch sieht nach, ob ein anderer Preis mehr bringt.
+    // Dazu bei jedem Blick ein paar andere Linien der Reihe nach (so kommt jede alle paar Wochen dran).
+    else if (e.auslastung < 0.8 || rg.angebote[L.paar(e.a, e.b)].length > 1 || (p.flotte.indexOf(f) + tag / 2) % 6 < 1) {
+      let best = null;
+      for (const stufe of Object.keys(L.STUFEN)) {
+        const d = stufe === f.linie.stufe ? 0 : L.wirkung(st, P, { a: f.linie.a, b: f.linie.b, typ: f.typ, fid: f.id, pa: f.linie.pa, pb: f.linie.pb, stufe }).delta;
+        if (!best || d > best.d) best = { stufe, d };
+      }
+      if (best.d > 1500) L.preisStufe(st, P, f.id, best.stufe);
     }
   }
   const eigene = [...new Set(p.flotte.filter((f) => f.linie).flatMap((f) => [f.linie.a, f.linie.b]))];
@@ -42,7 +55,7 @@ function botZug(st, opt) {
     }
   }
   // Ziel 4: Anteile an der kleinsten Airline kaufen, bei der die Mehrheit zu haben ist.
-  if ((st.ziel === 3 || (st.ziel > 3 && p.geld > 6000000 && Math.random() < 0.5)) && !sparen) {
+  if ((st.ziel === 3 || (st.ziel > 3 && p.geld > 6000000 && zufall() < 0.5)) && !sparen) {
     const ziele = st.reihenfolge.filter((x) => x !== P && !st.airlines[x].weg && L.anteil(st, P, x) + L.aktienKaufbar(st, P, x) >= L.REGELN.mehrheit);
     ziele.sort((x, y) => (L.anteil(st, P, y) > 0) - (L.anteil(st, P, x) > 0) || L.kurs(st, x) - L.kurs(st, y));
     const z = ziele[0];
@@ -75,12 +88,12 @@ function botZug(st, opt) {
       const heim = L.ALLE.filter((c) => c.r === kont);
       // Wer ein Drehkreuz hat, baut gern von dort aus: Jede Linie mehr bringt den anderen Umsteiger.
       const meineHubs = eigene.filter((c) => L.flughafen(st, c).drehkreuz === P);
-      const von = hubZiel && L.linienAm(st, P, hubZiel) < L.REGELN.drehkreuzLinien && Math.random() < 0.7 ? hubZiel
-        : meineHubs.length && Math.random() < 0.5 ? meineHubs[Math.floor(Math.random() * meineHubs.length)]
-        : Math.random() < 0.3 ? heim[Math.floor(Math.random() * heim.length)].id : eigene[Math.floor(Math.random() * eigene.length)];
-      let pool = Math.random() < (st.ziel >= 5 ? 0.4 : 0.85) ? L.ALLE.filter((c) => c.r === kont) : L.ALLE;
-      if (st.ziel === 1 && Math.random() < 0.6) pool = pool.filter((c) => c.k >= 2);       // Ziel 2: ein großer Flughafen
-      const nach = pool[Math.floor(Math.random() * pool.length)].id;
+      const von = hubZiel && L.linienAm(st, P, hubZiel) < L.REGELN.drehkreuzLinien && zufall() < 0.7 ? hubZiel
+        : meineHubs.length && zufall() < 0.5 ? meineHubs[Math.floor(zufall() * meineHubs.length)]
+        : zufall() < 0.3 ? heim[Math.floor(zufall() * heim.length)].id : eigene[Math.floor(zufall() * eigene.length)];
+      let pool = zufall() < (st.ziel >= 5 ? 0.4 : 0.85) ? L.ALLE.filter((c) => c.r === kont) : L.ALLE;
+      if (st.ziel === 1 && zufall() < 0.6) pool = pool.filter((c) => c.k >= 2);       // Ziel 2: ein großer Flughafen
+      const nach = pool[Math.floor(zufall() * pool.length)].id;
       if (!von || nach === von) continue;
       const km = L.entfernung(von, nach);
       if (km < 250) continue;
@@ -142,6 +155,7 @@ function botZug(st, opt) {
 }
 
 function partie(stufe, seed, tage, kontinent) {
+  wuerfel = (seed * 2654435761) >>> 0;
   const st = L.neuesSpiel({ seed, gegner: stufe, airline: seed % 17 });
   const an = L.angebote(st, kontinent);
   L.linieAnlegen(st, P, an[0].plan);
