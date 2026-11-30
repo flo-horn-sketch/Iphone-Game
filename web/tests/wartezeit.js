@@ -34,6 +34,25 @@ function moeglichkeit(st, budget) {
       if (L.wirkung(st, P, { a: f.linie.a, b: f.linie.b, typ: f.typ, fid: f.id, pa: f.linie.pa, pb: f.linie.pb, stufe }).delta > 2500) return "Preis " + f.linie.a + "-" + f.linie.b;
     }
   }
+  // Auch Entscheidungen am vorhandenen Flugzeug zählen. Derselbe Schritt wie im Linienfenster.
+  for (const f of p.flotte) {
+    if (!f.linie) continue;
+    const plan = { ...f.linie, typ: f.typ, fid: f.id, kabine: f.kabine };
+    for (const [seite, ort] of [["pa", plan.a], ["pb", plan.b]]) {
+      const art = plan[seite] === "gate" ? "vorfeld" : "gate";
+      if (L.frei(st, ort, art, P) > 0 && L.wirkung(st, P, { ...plan, [seite]: art }).delta > 2000) return "Standplatz " + ort;
+    }
+    const grenze = L.kabineGrenzen(f.typ);
+    for (const [klasse, schritt] of [["business", 0.05], ["first", 0.01]]) {
+      if (klasse === "first" && L.entfernung(plan.a, plan.b) < 3000) continue;
+      for (const richtung of [-1, 1]) {
+        const anteil = Math.round((f.kabine[klasse] + richtung * schritt) * 100) / 100;
+        if (anteil < 0 || anteil > grenze[klasse]) continue;
+        const kabine = { ...f.kabine, [klasse]: anteil };
+        if (L.wirkung(st, P, { ...plan, kabine }).delta > 2000) return "Sitzklassen " + plan.a + "-" + plan.b;
+      }
+    }
+  }
   // 2. Ein Drehkreuz, das sich in etwa 100 Tagen bezahlt.
   const eigene = [...new Set(p.flotte.filter((f) => f.linie).flatMap((f) => [f.linie.a, f.linie.b]))];
   for (const s of eigene) {
@@ -120,10 +139,10 @@ for (const stufe of stufen) {
     heute = null;
     for (const key of Object.keys(kauf)) kauf[key].push(b[key] ?? null);
     // Wartephasen: von jedem Tag mit Handlung bis zur nächsten Handlung und bis zur nächsten Möglichkeit.
-    const taten = log.filter((x) => x.tat.length).map((x) => x.d);
+    const taten = [0, ...log.filter((x) => x.tat.length).map((x) => x.d)];
     let laengsteKasse = 0, laengsteKredit = 0, verlauf = "";
     for (let t = 0; t < taten.length; t++) {
-      const d = taten[t], ph = PHASEN.findIndex(([a, z]) => d >= a && d <= z);
+      const d = taten[t], ph = PHASEN.findIndex(([a, z]) => Math.max(1, d) >= a && d <= z);
       if (ph < 0) continue;
       const naechste = taten[t + 1];
       if (naechste != null) getan[ph].push(naechste - d);
@@ -133,7 +152,7 @@ for (const stufe of stufen) {
       if (k1 || d <= 30) kasse[ph].push(wk);
       if (k2 || d <= 30) kredit[ph].push(wr);
       if (d <= 30) {
-        if (wk > laengsteKasse) { laengsteKasse = wk; verlauf = `Start ${seed}: nach Tag ${d} (${log.find((x) => x.d === d).tat.join(", ")}) erst an Tag ${k1 ? k1.d : "?"} wieder: ${k1 ? k1.kasse : "nichts"}; Kasse an Tag ${d + 1}: ${(log.find((x) => x.d === d + 1) || {}).geld} Tsd, ${(log.find((x) => x.d === d + 1) || {}).flz} Flugzeuge`; }
+        if (wk > laengsteKasse) { laengsteKasse = wk; verlauf = `Start ${seed}: nach Tag ${d} (${(log.find((x) => x.d === d)?.tat || ["Eröffnung"]).join(", ")}) erst an Tag ${k1 ? k1.d : "?"} wieder: ${k1 ? k1.kasse : "nichts"}; Kasse an Tag ${d + 1}: ${(log.find((x) => x.d === d + 1) || {}).geld} Tsd, ${(log.find((x) => x.d === d + 1) || {}).flz} Flugzeuge`; }
         laengsteKredit = Math.max(laengsteKredit, wr);
       }
     }
@@ -142,7 +161,7 @@ for (const stufe of stufen) {
   }
   console.log(`\n== ${stufe} (${partien} Partien ab Start ${start}, ${tage} Tage, ${Math.round((Date.now() - t0) / 1000)} s)`);
   PHASEN.forEach(([a, z], i) => {
-    console.log(`Tag ${a}-${z}`);
+    console.log(`Tag ${a}-${Math.min(z, tage)}`);
     console.log("  " + zeile("getan", getan[i]));
     console.log("  " + zeile("möglich aus der Kasse", kasse[i]));
     console.log("  " + zeile("möglich mit Kredit", kredit[i]));
