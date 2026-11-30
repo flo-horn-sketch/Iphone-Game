@@ -1346,6 +1346,15 @@
     return { empfohlen, quote, tage };
   }
 
+  function wettbewerbsbericht(st, f) {
+    const m = f.markteintritt;
+    if (st.gegner !== "mittel" || !m?.vorher || !st.airlines[SPIELER].assistenten?.analyst || !f.linie ||
+        tagVon(st) - m.tag > 7 || !fliegtDort(st, m.aid, f.linie.a, f.linie.b)) return null;
+    const nachher = (f.buchungen || []).find(x => x.tag >= m.tag && x.tag < tagVon(st) && x.plaetze && Number.isFinite(x.gewinn));
+    if (!nachher) return null;
+    return { aid: m.aid, vorherTag: m.tag - 1, tag: nachher.tag, vorher: m.vorher, nachher: { quote: nachher.gaeste / nachher.plaetze, gewinn: nachher.gewinn } };
+  }
+
   // Was bringt ein Plan der ganzen Airline am Tag? Der Gewinn der neuen Linie, dazu, was die eigenen anderen Linien
   // gewinnen (Umsteiger) oder verlieren (Gäste, die jetzt hier fliegen), und für ein weiteres Flugzeug die zusätzliche
   // Verwaltung. Neue Strecken rechnet der Spieler mit seiner Schätzung.
@@ -1490,11 +1499,12 @@
   }
 
   // ---------- Linie anlegen, ändern, einstellen ----------
-  function linieAnlegen(st, aid, plan) {
+  function linieAnlegen(st, aid, plan, startflotte = false) {
     const a = st.airlines[aid];
     const fehler = pruefen(st, aid, plan);
     if (fehler) return { ok: false, grund: fehler };
     let f = plan.fid ? flugzeugVon(a, plan.fid) : null;
+    const neuImMarkt = !startflotte && !fliegtDort(st, aid, plan.a, plan.b);
     if (!f) {
       a.geld -= flugzeugPreis(plan.typ);
       f = { id: aid + "f" + a.naechste++, typ: plan.typ, kabine: plan.kabine || kabineStandard(plan.typ, a), linie: null, gekauft: tagVon(st) };
@@ -1502,6 +1512,7 @@
     } else if (plan.kabine) f.kabine = plan.kabine;
     f.linie = { a: plan.a, b: plan.b, pa: plan.pa, pb: plan.pb, stufe: plan.stufe || "normal" };
     delete f.buchungen;
+    delete f.markteintritt;
     f.seit = tagVon(st);
     f.verlauf = [];
     // Eine reservierte Stelle (gewonnene Versteigerung) ist damit belegt.
@@ -1511,7 +1522,16 @@
       if (i >= 0) fh.reserviert.splice(i, 1);
     }
     geaendert(st);
-    if (aid === SPIELER) { if (!st.heimat) st.heimat = STADT[plan.a].r; kiAergern(st, plan.a, plan.b); }
+    if (aid === SPIELER && !st.heimat) st.heimat = STADT[plan.a].r;
+    if (aid === SPIELER || (st.gegner === "mittel" && neuImMarkt)) kiAergern(st, plan.a, plan.b, aid);
+    if (aid !== SPIELER && st.gegner === "mittel" && neuImMarkt) {
+      const tag = tagVon(st);
+      for (const linie of st.airlines[SPIELER].flotte) {
+        if (!linie.linie || paar(linie.linie.a, linie.linie.b) !== paar(plan.a, plan.b)) continue;
+        const vorher = (linie.buchungen || []).find(x => x.tag === tag - 1 && x.plaetze && Number.isFinite(x.gewinn));
+        linie.markteintritt = { aid, tag, vorher: vorher && { quote: vorher.gaeste / vorher.plaetze, gewinn: vorher.gewinn } };
+      }
+    }
     return { ok: true, fid: f.id };
   }
   // Das Flugzeug einer Linie gegen einen anderen Typ tauschen (Florian, 2026-11-29: "kleinere Flieger mit größeren
@@ -1540,6 +1560,7 @@
     if (grund) return { ok: false, grund };
     a.geld -= tauschPreis(f, typ);
     delete f.buchungen;
+    delete f.markteintritt;
     f.typ = typ; f.kabine = kabineStandard(typ, a); f.gekauft = tagVon(st); f.seit = tagVon(st); f.verlauf = []; f.verlust = 0;
     geaendert(st);
     return { ok: true };
@@ -2351,7 +2372,7 @@
     const out = [];
     for (const aid of st.reihenfolge) {
       const x = aid !== SPIELER && !st.airlines[aid].weg && st.airlines[aid].ki && st.airlines[aid].ki.einstieg;
-      if (x && paar(x.plan.a, x.plan.b) === paar(a, b)) out.push({ aid, ab: x.ab });
+      if (x && paar(x.plan.a, x.plan.b) === paar(a, b)) out.push({ aid, ab: x.ab, revier: x.revier });
     }
     return out;
   }
@@ -2380,17 +2401,17 @@
     opt = opt || {};
     const r = kiLinieSuchen(st, aid, opt);
     if (!r || r.delta <= (opt.start ? -2000 : 2000)) return false;
-    return linieAnlegen(st, aid, r.plan).ok;
+    return linieAnlegen(st, aid, r.plan, !!opt.start).ok;
   }
-  // Der Spieler hat etwas getan, das Rivalen ärgert: eine Linie auf ihrer Strecke oder ein Preiskampf dort.
-  function kiAergern(st, a, b) {
+  // Der Betreiber einer umkämpften Strecke merkt sich, wer dort eingestiegen ist.
+  function kiAergern(st, a, b, ausloeser = SPIELER) {
     const pr = paar(a, b), tag = tagVon(st);
     for (const aid of st.reihenfolge) {
-      if (aid === SPIELER) continue;
+      if (aid === SPIELER || aid === ausloeser) continue;
       const r = st.airlines[aid];
       if (r.weg || !r.flotte.some((f) => f.linie && paar(f.linie.a, f.linie.b) === pr)) continue;
       const ki = kiVon(r);
-      if (!ki.aerger.some((x) => x.paar === pr)) ki.aerger.push({ paar: pr, tag });
+      if (!ki.aerger.some((x) => x.paar === pr && (x.ausloeser || SPIELER) === ausloeser)) ki.aerger.push({ paar: pr, tag, ausloeser });
       if (ki.aerger.length > 6) ki.aerger.shift();
     }
   }
@@ -2609,8 +2630,11 @@
     const streit = ki.aerger.shift();
     if (streit && zufall(st) < C.streit * g.reaktion) {
       const f = a.flotte.find((x) => x.linie && paar(x.linie.a, x.linie.b) === streit.paar);
-      const spielerDa = st.airlines[SPIELER].flotte.some((x) => x.linie && paar(x.linie.a, x.linie.b) === streit.paar);
-      if (f && spielerDa) {
+      const ausloeser = streit.ausloeser || SPIELER;
+      const andere = st.airlines[ausloeser];
+      if (f && andere && !andere.weg && fliegtDort(st, ausloeser, f.linie.a, f.linie.b)) {
+        const sichtbar = fliegtDort(st, SPIELER, f.linie.a, f.linie.b);
+        const grund = ausloeser === SPIELER ? "du dort auch fliegst" : andere.name + " dort eingestiegen ist";
         const name = `${STADT[f.linie.a].name}–${STADT[f.linie.b].name}`;
         const schmerz = C.streit * 6000 * TYPEN[f.typ].groesse;       // so viel Gewinn am Tag ist ihm der Kampf wert
         if (C.gross) {
@@ -2618,11 +2642,11 @@
           const plan = { a: f.linie.a, b: f.linie.b, typ: f.typ, fid: f.id, stufe: f.linie.stufe, pa: frei(st, f.linie.a, "gate", aid) ? "gate" : f.linie.pa, pb: frei(st, f.linie.b, "gate", aid) ? "gate" : f.linie.pb };
           if ((plan.pa !== f.linie.pa || plan.pb !== f.linie.pb) && wirkung(st, aid, plan).delta > -schmerz) {
             f.linie.pa = plan.pa; f.linie.pb = plan.pb; f.kiStreit = tag; geaendert(st);
-            melden(st, { art: "preiskampf", aid, text: `${a.name} zieht auf ${name} ans Gate, weil du dort auch fliegst.` });
+            if (sichtbar) melden(st, { art: "preiskampf", aid, text: `${a.name} zieht auf ${name} ans Gate, weil ${grund}.` });
           }
         } else if (f.linie.stufe !== "angreifen" && wirkung(st, aid, { a: f.linie.a, b: f.linie.b, typ: f.typ, fid: f.id, pa: f.linie.pa, pb: f.linie.pb, stufe: "angreifen" }).delta > -schmerz) {
           f.linie.stufe = "angreifen"; f.kiStreit = tag; geaendert(st);
-          melden(st, { art: "preiskampf", aid, text: `${a.name} senkt die Preise auf ${name}, weil du dort auch fliegst.` });
+          if (sichtbar) melden(st, { art: "preiskampf", aid, text: `${a.name} senkt die Preise auf ${name}, weil ${grund}.` });
         }
       }
     }
@@ -3036,6 +3060,10 @@
         if (!f.linie) continue;
         const e = rg.linien[f.id];
         f.verlauf = (f.verlauf || []).concat([Math.round(e ? e.gewinn : 0)]).slice(-14);
+        if (aid === SPIELER && st.gegner === "mittel") {
+          const probe = f.buchungen?.at(-1);
+          if (probe?.tag === tag && e) probe.gewinn = Math.round(e.gewinn);
+        }
         f.verlust = e && e.gewinn < 0 ? (f.verlust || 0) + 1 : 0;
         gaesteUrteil(a,e);
         gates += (f.linie.pa === "gate") + (f.linie.pb === "gate"); ende += 2;
@@ -3160,7 +3188,7 @@
     GESCHLECHTER, AUSSEHEN, aussehenFuer, managerPruefen, managerSetzen, anrede,
     neuesSpiel, laden, istAlterStand, klonen, entfernung, tagVon, saison, ticket, economyPreis, grundNachfrage, reisende, staedte, profil,
     flughafen, plaetzeGesamt, belegung, frei, platzListe, istVoll, miete,
-    zielBewertung, zielMoeglich, reiseziele, gruende, planungsSpanne, preisbericht,
+    zielBewertung, zielMoeglich, reiseziele, gruende, planungsSpanne, preisbericht, wettbewerbsbericht,
     kabineGrenzen, kabineStandard, sitzeVon, umsteigerVon, umHerkunft, takt, kannFliegen, kannStrecke, streckenFarbe, streckenTage, landeGrund, mindestKlasse, bodenzeit, vorfeldZeit, linienAm, flugzeugPreis, verkaufWert, flugzeugVon, freieFlugzeuge,
     rechnung, berechnen, sichtFuer, netzWert, kiDrehkreuzNutzen, kiRevier, fixkosten, pruefen, vorschau, rat, linieAnlegen: mitTat(linieAnlegen), tauschPreis, tauschGrund, tauschVorschau, flugzeugTauschen: mitTat(flugzeugTauschen), platzWechseln: mitTat(platzWechseln), preisStufe: mitTat(preisStufe), linieEinstellen: mitTat(linieEinstellen), flugzeugVerkaufen: mitTat(flugzeugVerkaufen), kabineSetzen: mitTat(kabineSetzen), grundsatzSetzen, umbenennen,
     einstellen, drehkreuzPreis, drehkreuzMoeglich, drehkreuzKaufen: mitTat(drehkreuzKaufen), drehkreuzeVon,

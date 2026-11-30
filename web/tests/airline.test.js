@@ -1193,3 +1193,34 @@ test("Preisrat nutzt abgeschlossene Buchungstage und beginnt nach Tarifwechsel n
   L.preisStufe(st, P, fid, f.linie.stufe === "angreifen" ? "normal" : "angreifen");
   assert.deepEqual(L.preisbericht(st, P, f), { offen: 2 });
 });
+
+test("Auf Mittel bemerkt der bisherige Betreiber einen KI-Einstieg und der Analyst vergleicht abgeschlossene Tage", () => {
+  const st = neu(), plan = { a: "london", b: "rom", typ: "libelle", pa: "vorfeld", pb: "vorfeld", stufe: "normal" };
+  const [alt, neuAmOrt] = st.reihenfolge.filter(id => id !== P);
+  for (const id of st.reihenfolge) {
+    const a = st.airlines[id];
+    a.flotte = [];
+    a.geld = 2e7;
+    if (a.ki) a.ki.zug = 1000;
+  }
+  L.geaendert(st);
+  const spieler = L.linieAnlegen(st, P, plan);
+  assert.ok(spieler.ok && L.linieAnlegen(st, alt, plan).ok);
+  const f = L.flugzeugVon(st.airlines[P], spieler.fid);
+  L.vorruecken(st, 1);
+  assert.ok(L.linieAnlegen(st, neuAmOrt, plan).ok);
+  assert.ok(st.airlines[alt].ki.aerger.some(x => x.ausloeser === neuAmOrt));
+  assert.ok(!st.airlines[neuAmOrt].ki.aerger.some(x => x.ausloeser === neuAmOrt));
+  st.airlines[P].assistenten.analyst = 1;
+  assert.equal(L.wettbewerbsbericht(st, f), null);
+  L.vorruecken(st, 1);
+  const bericht = L.wettbewerbsbericht(st, f);
+  assert.equal(bericht.aid, neuAmOrt);
+  assert.equal(bericht.vorherTag, 1);
+  assert.equal(bericht.tag, 2);
+  assert.equal(bericht.vorher.gewinn, f.verlauf.at(-2));
+  assert.equal(bericht.nachher.gewinn, f.verlauf.at(-1));
+  assert.ok(bericht.nachher.quote >= 0 && bericht.nachher.quote <= 1);
+  st.airlines[P].assistenten.analyst = 0;
+  assert.equal(L.wettbewerbsbericht(st, f), null);
+});

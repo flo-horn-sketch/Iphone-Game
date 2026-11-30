@@ -1270,6 +1270,12 @@
       preisHinweis = "Analyst · " + Math.round(bericht.quote * 100) + " % der Plätze waren auf den ausgewerteten Flügen besetzt. " + rat
         + " Empfehlung: " + tarife[bericht.empfohlen].kurz + ".";
     }
+    const markt = L.wettbewerbsbericht(st, f);
+    if (markt) {
+      const quote = x => Math.round(x.quote * 100) + " %";
+      preisHinweis += " Seit dem Einstieg von " + airlineVon(markt.aid).name + " (Tag " + markt.vorherTag + " → " + markt.tag + "): Auslastung "
+        + quote(markt.vorher) + " → " + quote(markt.nachher) + ", Tagesgewinn " + geld(markt.vorher.gewinn) + " → " + geld(markt.nachher.gewinn) + ".";
+    }
     const andere = p.flotte.filter((x) => x.id !== fid && x.linie && [x.linie.a, x.linie.b].sort().join() === [l.a, l.b].sort().join());
     const rivalen = (L.rechnung(st).angebote[[l.a, l.b].sort().join("|")] || []).filter((x) => x.aid !== P);
     const platzZeile = (s, seite) => {
@@ -1291,7 +1297,7 @@
           L.STUFEN[k].kurz, el("small", { text: "ca. " + Math.round(L.economyPreis(p, km, e.pax || L.grundNachfrage(st, l.a, l.b, L.tagVon(st)), L.ticket(km) * L.STUFEN[k].preis)) + " €" })))),
       el("small", { class: "blass", text: preisHinweis }),
       dienstAnalyse({...l,typ:f.typ,kabine:f.kabine}),
-      L.einstiegeAuf(st, l.a, l.b).map((x) => el("div", { class: "hinweis", text: airlineVon(x.aid).name + " will ab Tag " + x.ab + " auch hier fliegen. Ein niedrigerer Preis oder mehr Plätze können sie abhalten." })),
+      L.einstiegeAuf(st, l.a, l.b).map((x) => el("div", { class: "hinweis", text: airlineVon(x.aid).name + " will ab Tag " + x.ab + " auch hier fliegen." + (st.gegner === "mittel" ? (x.revier ? " Sie verteidigt ihren Standort in " + name(x.revier) + "." : " Sie erwartet hier eine rentable Linie.") : " Ein niedrigerer Preis oder mehr Plätze können sie abhalten.") })),
       el("div", { class: "spaltentitel", text: "Plätze" }), platzZeile(l.a, "pa"), platzZeile(l.b, "pb"),
       kabineZeilen(f, fid),
       rivalen.length ? el("button", { class: "nebenknopf", onclick: () => vergleichFenster(fid) }, "⚔️ Vergleich mit " + (rivalen.length === 1 ? airlineVon(rivalen[0].aid).name : rivalen.length + " Rivalen")) : null,
