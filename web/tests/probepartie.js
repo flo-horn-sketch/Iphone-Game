@@ -43,9 +43,11 @@ function botZug(st, opt) {
   }
   const eigene = [...new Set(p.flotte.filter((f) => f.linie).flatMap((f) => [f.linie.a, f.linie.b]))];
   const kont = L.kontinentVonSpieler(st);
+  // Ziele nach Namen (die Reihenfolge kann sich ändern).
+  const zid = (L.ZIELE[st.ziel] || {}).id, hinter = (id) => st.ziel > L.ZIELE.findIndex((z) => z.id === id);
   // Ziel 3: aufs Drehkreuz sparen, sobald es in Reichweite ist.
   let sparen = 0, hubZiel = null;
-  if (st.ziel === 2) {
+  if (zid === "drehkreuz") {
     // Ein Drehkreuz gibt es erst mit drei eigenen Linien am Flughafen: Der Bot sammelt seine Linien an einem großen Flughafen.
     const gross = eigene.filter((s) => L.STADT[s].k >= 2 && !L.flughafen(st, s).drehkreuz).sort((x, y) => L.linienAm(st, P, y) - L.linienAm(st, P, x) || L.drehkreuzPreis(st, P, x) - L.drehkreuzPreis(st, P, y));
     hubZiel = gross[0] || null;
@@ -57,7 +59,7 @@ function botZug(st, opt) {
     }
   }
   // Später: ein weiteres Drehkreuz als Investition, wenn es sich in etwa 100 Tagen bezahlt (so rechnen auch die Rivalen).
-  if (st.ziel > 2 && L.REGELN.botZweitesDrehkreuz !== false) {
+  if (hinter("drehkreuz") && L.REGELN.botZweitesDrehkreuz !== false) {
     for (const s of eigene) {
       if (L.drehkreuzMoeglich(st, P, s)) continue;
       const preis = L.drehkreuzPreis(st, P, s);
@@ -65,7 +67,7 @@ function botZug(st, opt) {
     }
   }
   // Ziel 4: Anteile an der kleinsten Airline kaufen, bei der die Mehrheit zu haben ist.
-  if ((st.ziel === 3 || (st.ziel > 3 && p.geld > 6000000 && zufall() < 0.5)) && !sparen) {
+  if ((zid === "uebernahme" || (hinter("uebernahme") && p.geld > 6000000 && zufall() < 0.5)) && !sparen) {
     const ziele = st.reihenfolge.filter((x) => x !== P && !st.airlines[x].weg && L.anteil(st, P, x) + L.aktienKaufbar(st, P, x) >= L.REGELN.mehrheit);
     ziele.sort((x, y) => (L.anteil(st, P, y) > 0) - (L.anteil(st, P, x) > 0) || L.kurs(st, x) - L.kurs(st, y));
     const z = ziele[0];
@@ -78,7 +80,7 @@ function botZug(st, opt) {
         let pct = Math.min(fehlt, 10);
         while (pct > 0.25 && L.kaufKosten(st, P, z, pct).kosten > p.geld - 100000) pct = Math.round(pct * 50) / 100;
         if (pct > 0.25) L.aktienKaufen(st, P, z, pct);
-        if (st.ziel === 3) sparen = Infinity;
+        if (zid === "uebernahme") sparen = Infinity;
       }
     } else opt.merk.ziel4 = null;
   }
@@ -101,8 +103,8 @@ function botZug(st, opt) {
       const von = hubZiel && L.linienAm(st, P, hubZiel) < L.REGELN.drehkreuzLinien && zufall() < 0.7 ? hubZiel
         : meineHubs.length && zufall() < 0.5 ? meineHubs[Math.floor(zufall() * meineHubs.length)]
         : zufall() < 0.3 ? heim[Math.floor(zufall() * heim.length)].id : eigene[Math.floor(zufall() * eigene.length)];
-      let pool = zufall() < (st.ziel >= 5 ? 0.4 : 0.85) ? L.ALLE.filter((c) => c.r === kont) : L.ALLE;
-      if (st.ziel === 1 && zufall() < 0.6) pool = pool.filter((c) => c.k >= 2);       // Ziel 2: ein großer Flughafen
+      let pool = zufall() < (hinter("kontinent") ? 0.4 : zid === "fern" ? 0.3 : 0.85) ? L.ALLE.filter((c) => c.r === kont) : L.ALLE;
+      if (zid === "gross" && zufall() < 0.6) pool = pool.filter((c) => c.k >= 2);       // Ziel 2: ein großer Flughafen
       const nach = pool[Math.floor(zufall() * pool.length)].id;
       if (!von || nach === von) continue;
       const km = L.entfernung(von, nach);
@@ -128,9 +130,10 @@ function botZug(st, opt) {
       const netto = L.REGELN.netzBewertung ? r.netz : r.v.gewinn - (fid ? 0 : buero);
       const rendite = fid ? netto : netto / L.TYPEN[k.typ].preis;
       // Für Ziel 2 (großer Flughafen, 500 Tsd Belohnung) reicht eine Linie, die nichts kostet.
-      const fuersZiel = (st.ziel === 1 && netto > 0 && (L.STADT[k.von].k >= 2 || L.STADT[k.nach].k >= 2))
+      const fuersZiel = (zid === "gross" && netto > 0 && (L.STADT[k.von].k >= 2 || L.STADT[k.nach].k >= 2))
         // Fürs Drehkreuz fehlen noch Linien am großen Flughafen: Dann reicht eine, die nichts kostet.
-        || (st.ziel === 2 && hubZiel && netto > 0 && (k.von === hubZiel || k.nach === hubZiel) && L.linienAm(st, P, hubZiel) < L.REGELN.drehkreuzLinien);
+        || (zid === "fern" && netto > 0 && L.STADT[k.von].r !== L.STADT[k.nach].r)
+        || (zid === "drehkreuz" && hubZiel && netto > 0 && (k.von === hubZiel || k.nach === hubZiel) && L.linienAm(st, P, hubZiel) < L.REGELN.drehkreuzLinien);
       if (fuersZiel && L.TYPEN[k.typ].preis <= p.geld - 50000) return { ...r, rendite: 1, typ: k.typ };
       if (netto > 2000 && (fid || rendite > 1 / 110) && (!best || rendite > best.rendite)) best = { ...r, rendite, typ: k.typ };
     }
