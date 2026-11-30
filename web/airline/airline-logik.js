@@ -2642,10 +2642,12 @@
           const plan = { a: f.linie.a, b: f.linie.b, typ: f.typ, fid: f.id, stufe: f.linie.stufe, pa: frei(st, f.linie.a, "gate", aid) ? "gate" : f.linie.pa, pb: frei(st, f.linie.b, "gate", aid) ? "gate" : f.linie.pb };
           if ((plan.pa !== f.linie.pa || plan.pb !== f.linie.pb) && wirkung(st, aid, plan).delta > -schmerz) {
             f.linie.pa = plan.pa; f.linie.pb = plan.pb; f.kiStreit = tag; geaendert(st);
+            st.beiStreckenreaktion?.("gate", ausloeser);
             if (sichtbar) melden(st, { art: "preiskampf", aid, text: `${a.name} zieht auf ${name} ans Gate, weil ${grund}.` });
           }
         } else if (f.linie.stufe !== "angreifen" && wirkung(st, aid, { a: f.linie.a, b: f.linie.b, typ: f.typ, fid: f.id, pa: f.linie.pa, pb: f.linie.pb, stufe: "angreifen" }).delta > -schmerz) {
           f.linie.stufe = "angreifen"; f.kiStreit = tag; geaendert(st);
+          st.beiStreckenreaktion?.("preis", ausloeser);
           if (sichtbar) melden(st, { art: "preiskampf", aid, text: `${a.name} senkt die Preise auf ${name}, weil ${grund}.` });
         }
       }

@@ -186,9 +186,10 @@ function botChance(st) {
 }
 
 // jederTag(st, d): wird vor dem Zug des Bots an jedem Tag aufgerufen (für Messungen).
-function partie(stufe, seed, tage, kontinent, jederTag, strategie) {
+function partie(stufe, seed, tage, kontinent, jederTag, strategie, beiReaktion) {
   wuerfel = (seed * 2654435761) >>> 0;
   const st = L.neuesSpiel({ seed, gegner: stufe, airline: seed % 17 });
+  if (beiReaktion) st.beiStreckenreaktion = beiReaktion;
   if (strategie) {
     const a=st.airlines[P];
     const vorlage=["Billig","Regional"].includes(strategie)?"billig":strategie==="Premium"?"premium":"standard";
