@@ -808,6 +808,159 @@ button.gt-zeile.offen { border-color: rgba(255,255,255,.22); background: rgba(25
 .wahl-leiste .legende { flex-wrap: nowrap; }
 .tipp { z-index: 11 !important; }
 .meldung { top: auto !important; bottom: calc(48px + var(--sb)); }
+/* ---------- Homebase-System (2026-11-30): Hauptquartier, Flugsteig, Kabine, Küche, Linie mit Sitzen und Ticketpreis ---------- */
+.gelb { color: var(--gelb); }
+.hq-knopf .ico { width: 24px; height: 24px; }
+.fenster-hq .rumpf { gap: 8px; }
+.hb-kopf { display: flex; align-items: center; gap: 12px; }
+.hb-kopf .segment { flex: 1; max-width: 430px; }
+.hb-geld { margin-left: auto; font-weight: 700; font-size: 14px; color: var(--gold); }
+.hb-spalten { display: grid; grid-template-columns: 250px 1fr; gap: 12px; flex: 1; min-height: 0; }
+.hb-links, .ku-links { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.hb-bild { height: 112px; border-radius: 12px; overflow: hidden; background: linear-gradient(180deg, #24496a, #13283c); display: grid; place-items: center; font-size: 34px; position: relative; flex: none; }
+.hb-bild img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hb-titel { display: flex; align-items: baseline; gap: 8px; }
+.hb-titel b { font-size: 17px; font-weight: 800; }
+.hb-titel small { font-size: 11px; }
+.hb-zeile { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; }
+.hb-balken { height: 8px; border-radius: 4px; background: rgba(160,200,230,.16); overflow: hidden; }
+.hb-balken i { display: block; height: 100%; border-radius: 4px; }
+.hauptknopf.hb-ausbau { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 8px; margin-top: auto; }
+.hb-ausbau b { font-size: 13px; font-weight: 800; }
+.hb-ausbau small { font-size: 10px; font-weight: 500; line-height: 1.15; }
+.hb-raster { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 7px; min-height: 0; }
+.hb-karte { display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 12px; background: rgba(160,200,230,.07); border: 1px solid rgba(160,200,230,.16); text-align: left; min-width: 0; }
+.hb-karte.geht { border-color: rgba(242,193,78,.5); }
+.hb-karte.leer .hb-ico { opacity: .6; }
+.hb-k-kopf { display: flex; align-items: center; gap: 7px; }
+.hb-k-kopf b { font-size: 13px; font-weight: 700; }
+.hb-ico { width: 30px; height: 30px; border-radius: 8px; overflow: hidden; flex: none; display: grid; place-items: center; background: rgba(242,193,78,.1); font-size: 12px; font-weight: 800; color: var(--gold); position: relative; }
+.hb-ico img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hb-pips { display: flex; gap: 3px; }
+.hb-pips i { width: 14px; height: 5px; border-radius: 3px; background: rgba(160,200,230,.22); }
+.hb-pips i.an { background: var(--gold); }
+.hb-k-text { font-size: 10.5px; line-height: 1.2; color: var(--blass); flex: 1; }
+.hb-k-text.plus { color: var(--gruen); }
+.hb-k-fuss { font-size: 10.5px; font-weight: 700; color: var(--blass); }
+.hb-k-fuss.gold { color: var(--gold); }
+/* Flugsteig */
+.fs-spalten { display: grid; grid-template-columns: 1fr 230px; gap: 12px; flex: 1; min-height: 0; }
+.fs-plan { position: relative; border-radius: 14px; overflow: hidden; background: #1d3a40; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; min-height: 230px; }
+.fs-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .28; pointer-events: none; }
+.fs-plan > *:not(.fs-bg) { position: relative; }
+.fs-kopf { display: flex; flex-direction: column; }
+.fs-kopf b { font-size: 18px; font-weight: 800; }
+.fs-gates { display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start; flex: 1; overflow-y: auto; touch-action: pan-y; }
+.fs-gate { width: 66px; height: 52px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.fs-gate b { font-size: 11px; font-weight: 800; }
+.fs-gate small { font-size: 9px; max-width: 62px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fs-gate.belegt { background: var(--gold); color: #0B1622; }
+.fs-gate.frei { border: 1.5px dashed #9FB4C4; color: #9FB4C4; background: rgba(9,18,28,.45); }
+.fs-gate.plus { border: 1.5px dashed var(--gold); background: rgba(242,193,78,.14); color: var(--gold); }
+.fs-gate.plus b { font-size: 24px; font-weight: 500; }
+.fs-fuss { font-size: 10.5px; line-height: 1.25; }
+.fs-rechts { display: flex; flex-direction: column; gap: 7px; padding: 10px; border-radius: 14px; background: rgba(160,200,230,.06); border: 1px solid rgba(160,200,230,.16); }
+/* Kabine */
+.kb-spalten { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; flex: 1; min-height: 0; }
+.kb-spalte { display: flex; flex-direction: column; gap: 5px; padding: 9px; border-radius: 14px; background: rgba(160,200,230,.07); border: 1px solid rgba(160,200,230,.16); min-width: 0; }
+.kb-spalte.leer { background: rgba(160,200,230,.03); border-style: dashed; }
+.kb-spalte.leer .kb-kopf b, .kb-spalte.leer .kb-text { color: var(--blass); }
+.kb-spalte.leer .kb-bild { opacity: .5; }
+.kb-kopf { display: flex; justify-content: space-between; align-items: baseline; }
+.kb-kopf b { font-size: 15px; font-weight: 800; }
+.kb-bild { height: 84px; border-radius: 10px; overflow: hidden; background: linear-gradient(180deg, #24496a, #13283c); position: relative; display: grid; place-items: center; flex: none; }
+.kb-bild img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.kb-text { font-size: 11.5px; line-height: 1.25; flex: 1; }
+.kb-spalte small.plus { font-size: 10px; }
+.kb-zu { height: 40px; border-radius: 11px; border: 1px solid rgba(160,200,230,.25); display: flex; align-items: center; justify-content: center; color: var(--blass); font-size: 12px; margin-top: auto; }
+/* Küche */
+.ku-spalten { display: grid; grid-template-columns: 250px 1fr; gap: 12px; flex: 1; min-height: 0; }
+.ku-stufen { display: flex; flex-direction: column; gap: 5px; }
+.ku-stufe { display: flex; align-items: center; gap: 9px; padding: 6px 9px; border-radius: 10px; background: rgba(160,200,230,.05); border: 1px solid transparent; }
+.ku-stufe.fertig { background: rgba(74,222,128,.08); }
+.ku-stufe.naechste { border-color: rgba(242,193,78,.5); }
+.ku-stufe .mitte { display: flex; flex-direction: column; min-width: 0; }
+.ku-stufe b { font-size: 12px; font-weight: 600; }
+.ku-stufe small { font-size: 10px; }
+.ku-nr { width: 22px; height: 22px; border-radius: 50%; background: rgba(160,200,230,.14); display: grid; place-items: center; font-size: 11px; font-weight: 800; flex: none; }
+.ku-stufe.fertig .ku-nr { background: var(--gruen); color: #06210f; }
+/* Kauf: heute und danach */
+.fenster-kauf { width: 560px; }
+.kf-tabelle { display: flex; flex-direction: column; gap: 3px; }
+.kf-zeile { display: grid; grid-template-columns: 130px 1fr 1fr; gap: 8px; align-items: center; padding: 4px 8px; border-radius: 8px; background: rgba(160,200,230,.05); font-size: 11.5px; line-height: 1.2; }
+.kf-zeile.kf-kopf { background: none; font-size: 10px; font-weight: 700; color: var(--blass); text-transform: uppercase; letter-spacing: .4px; padding-bottom: 0; }
+.kf-alt { color: var(--blass); }
+.kf-neu { font-weight: 700; }
+.kf-zeile img { width: 100%; height: 54px; object-fit: cover; border-radius: 7px; display: block; }
+.hinweis.gruen { background: rgba(74,222,128,.1); border-color: rgba(74,222,128,.35); }
+/* Linie: Sitze, Ticketpreis, Analyse */
+.li-sitze { display: flex; flex-direction: column; gap: 4px; }
+.kab-reihe { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.kab-karte { display: flex; gap: 6px; align-items: center; padding: 4px; border-radius: 9px; background: rgba(255,255,255,.05); min-width: 0; }
+.kab-karte.leer { opacity: .55; }
+.kab-bild { width: 44px; height: 34px; border-radius: 6px; overflow: hidden; flex: none; position: relative; background: linear-gradient(180deg, #24496a, #13283c); display: grid; place-items: center; font-size: 11px; font-weight: 800; }
+.kab-bild img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.kab-text { display: flex; flex-direction: column; min-width: 0; }
+.kab-text b { font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kab-text small { font-size: 9px; color: var(--blass); line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.kl-zeile > small { flex: 1; font-size: 10.5px; }
+.li-preis { padding: 2px 4px; border-radius: 10px; background: rgba(255,255,255,.04); }
+.li-preis .regler-wert { width: 58px; }
+.li-preis-fuss { display: flex; gap: 8px; align-items: center; padding: 0 2px 3px; }
+.li-preis-fuss small { flex: 1; line-height: 1.2; }
+.pl-eigen { font-size: 11px; font-weight: 600; padding: 7px 8px; border-radius: 10px; background: rgba(242,193,78,.08); line-height: 1.2; }
+button.pl-eigen { color: var(--gold); border: 1px dashed rgba(242,193,78,.6); text-align: left; }
+.an-block { display: flex; flex-direction: column; gap: 3px; padding: 6px 7px; border-radius: 10px; background: rgba(160,200,230,.07); margin-top: 2px; }
+.an-block.fertig { border: 1px solid rgba(74,222,128,.4); }
+.an-block .k { font-size: 9.5px; }
+.an-knoepfe { display: flex; gap: 4px; margin-top: 2px; }
+.an-knoepfe > * { flex: 1; padding: 5px 3px !important; font-size: 10.5px !important; width: auto; }
+.an-knoepfe .hauptknopf { flex: 1.6; }
+.an-neu { font-size: 10px; color: var(--blass); text-decoration: underline; align-self: flex-start; padding: 2px 0; }
+.tafel .li-preis .regler-pm { width: 26px; height: 26px; }
+.team-knopf { border: 1px solid var(--gold); color: var(--gold); }
+.wartung-zeile .ico { width: 1.1em; height: 1.1em; }
+/* Assistenz */
+.fenster-assistenz { width: 540px; }
+.as-liste { display: flex; flex-direction: column; gap: 4px; }
+.as-wahl .mitte { display: flex; flex-direction: column; min-width: 0; }
+.as-wahl .mitte b { font-size: 12px; }
+.as-wahl .mitte span { font-size: 10.5px; color: var(--blass); line-height: 1.2; }
+.as-wahl.an { border-color: var(--gold); background: rgba(242,193,78,.12); }
+.as-punkt { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(160,200,230,.5); flex: none; }
+.as-wahl.an .as-punkt { border-color: var(--gold); background: radial-gradient(circle, var(--gold) 45%, transparent 50%); }
+/* Standort am Flughafen */
+.so-box { display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; border-radius: 10px; background: rgba(160,200,230,.07); border: 1px solid rgba(160,200,230,.16); }
+.so-box.aktiv { border-color: rgba(74,222,128,.45); }
+.so-box b { font-size: 11.5px; }
+.so-box small { font-size: 10px; line-height: 1.25; }
+.so-box .nebenknopf { margin-top: 2px; }
+.fh-dk { display: flex; flex-direction: column; gap: 4px; }
+/* Finanzierung im Vergleich, Übernahme */
+.fin-karten { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.fin-karte { display: flex; flex-direction: column; gap: 3px; padding: 7px 9px; border-radius: 12px; background: rgba(160,200,230,.07); border: 1px solid rgba(160,200,230,.16); min-width: 0; }
+.fin-karte.fin-rat { border-color: rgba(74,222,128,.55); }
+.fin-karte.leer { opacity: .6; }
+.fin-karte > b { font-size: 12.5px; display: flex; align-items: center; }
+.fin-karte .nebenknopf { margin-top: 3px; }
+.fin-karte small { font-size: 10px; line-height: 1.2; }
+.ueb-karte { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 10px; background: rgba(242,193,78,.08); border: 1px solid rgba(242,193,78,.35); }
+.ueb-karte[hidden] { display: none; }
+.bo-sort { flex: none; position: sticky; top: 0; z-index: 1; background: #0C1A28; }
+.minus { color: var(--rot); }
+/* Wahl der Homebase */
+.hw-reihe { grid-template-columns: 1fr 250px; max-width: 800px; flex: 1; min-height: 0; }
+.hw-links { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.hw-gitter { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; overflow-y: auto; touch-action: pan-y; align-content: start; max-height: 232px; padding-right: 2px; }
+.hw-ort { display: flex; flex-direction: column; align-items: flex-start; padding: 6px 8px; border-radius: 10px; background: rgba(255,255,255,.06); border: 1.5px solid transparent; text-align: left; min-width: 0; }
+.hw-ort.an { border-color: var(--gold); background: rgba(242,193,78,.14); }
+.hw-ort b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.hw-ort small { font-size: 9.5px; color: var(--blass); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.hw-vorschau { padding: 10px; border-radius: 14px; background: rgba(9,18,28,.75); border: 1px solid var(--linie); }
+.hw-name { font-size: 19px; font-weight: 800; }
+.hw-punkt { display: flex; align-items: center; gap: 8px; font-size: 11px; line-height: 1.2; }
+.hw-punkt .gross-icon { width: 22px; text-align: center; flex: none; }
+.hw-vorschau .hauptknopf { margin-top: auto; }
 </style>
 
 <div id="rahmen"><div id="feld"></div></div>

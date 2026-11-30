@@ -24,6 +24,7 @@ jobs:
         with:
           node-version: 22
       - name: Spiellogik testen
+        # Nur die kurzen Regeltests. Die langen Simulationen: node --test web/tests/airline-langzeit.js
         run: node --test web/tests/*.test.js
       - name: Seite zusammenstellen
         run: |
