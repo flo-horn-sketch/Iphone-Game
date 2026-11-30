@@ -813,6 +813,26 @@
     feld.append(m);
     setTimeout(() => m.remove(), 4800);
   }
+  // Eine Chance (L.chance): ein leiser Hinweis in den ersten Wochen, wenn der Spieler länger nichts getan hat und es
+  // wirklich etwas Lohnendes gibt. Er nennt den Grund, nicht die fertige Lösung. Antippen öffnet die passende Stelle.
+  let chanceGeprueft = -1;
+  function chancePruefen() {
+    if (!st || st.ende || tour || tippEl || ui.modal || ui.zielWahl || ui.tafel || finger.size || feld.querySelector(".meldung")) return;
+    const tag = L.tagVon(st);
+    if (tag === chanceGeprueft) return;
+    chanceGeprueft = tag;
+    const c = L.chance(st);
+    if (!c) return;
+    L.chanceGezeigt(st, c);
+    const m = el("button", { class: "meldung chance", onclick: () => {
+      m.remove();
+      if (c.art === "linie") zielWahlStarten(c.stadt, null);        // die Karte zeigt die lohnenden Ziele in Grün, wählen muss er selbst
+      else if (c.art === "drehkreuz") zeigeFlughafen(c.stadt);
+      else if (c.fid && L.flugzeugVon(ich(), c.fid)) zeigeLinie(c.fid);
+    } }, el("span", { class: "chance-text", text: c.text }), el("span", { class: "chance-los", text: "Ansehen" }));
+    feld.append(m);
+    setTimeout(() => m.remove(), 14000);
+  }
 
   // ---------- Flughafen von oben ----------
   // Gezeichnet aus den echten Zahlen: Nach einem Ausbau sind mehr Gates und Stellplätze zu sehen (Florian, 2026-11-29).
@@ -1703,7 +1723,7 @@
     }
     if (st.auktion && !auk) wennFingerWeg(auktionPruefen);
     fliegerZeichnen();
-    if (jetzt - letzteHud > 250) { hudAktualisieren(); tippAusrichten(); hinweisePruefen(); letzteHud = jetzt; }
+    if (jetzt - letzteHud > 250) { hudAktualisieren(); tippAusrichten(); hinweisePruefen(); chancePruefen(); letzteHud = jetzt; }
     if (jetzt - letztesSpeichern > 5000) { speichern(); letztesSpeichern = jetzt; }
   }
 

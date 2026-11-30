@@ -12,7 +12,6 @@
 const L = require("../airline/airline-logik.js");
 const { partie } = require("./probepartie.js");
 const P = L.SPIELER;
-if (process.env.STUFEN) for (const [k, v] of Object.entries(JSON.parse(process.env.STUFEN))) Object.assign(L.STUFEN[k], v);
 const tage = +process.argv[2] || 300, partien = +process.argv[3] || 6, stufen = (process.argv[4] || "leicht,mittel,schwer").split(","), kontinent = process.argv[5] || "europa", start = +process.argv[6] || 100, einzeln = process.argv[7] === "einzeln";
 const pz = (x, n) => (n ? Math.round(100 * x / n) + " % (" + x + " von " + n + ")" : "- (0)");
 const med = (a) => { const s = a.filter((x) => x != null && !isNaN(x)).sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : "-"; };

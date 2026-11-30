@@ -960,3 +960,24 @@ test("Börse: Aktien gibt es erst mit dem ersten Drehkreuz, für Spieler und Riv
     assert.ok(L.aktienKaufen(alt, P, P, 5).ok);
   } finally { L.REGELN.boerseAbDrehkreuz = false; }
 });
+
+test("Chancen: leiser Hinweis erst nach drei Tagen ohne Handlung, nicht doppelt und nur in den ersten Wochen", () => {
+  const { st } = mitLinie();
+  st.airlines[P].geld = 5000000;
+  assert.equal(L.chance(st), null, "direkt nach einer Handlung kommt kein Hinweis");
+  tage(st, 4);
+  const c = L.chance(st);
+  assert.ok(c && c.text && ["preis", "platz", "drehkreuz", "linie"].includes(c.art), "nach vier ruhigen Tagen mit voller Kasse gibt es einen Hinweis");
+  L.chanceGezeigt(st, c);
+  assert.equal(L.chance(st), null, "nicht gleich der nächste Hinweis");
+  tage(st, 4);
+  const d = L.chance(st);
+  assert.ok(!d || d.key !== c.key || d.sig !== c.sig, "derselbe Hinweis kommt bei gleicher Lage nicht noch einmal");
+  // Eine Handlung des Spielers setzt die Wartezeit zurück.
+  const f = st.airlines[P].flotte[0];
+  assert.ok(L.preisStufe(st, P, f.id, f.linie.stufe === "normal" ? "abschoepfen" : "normal"));
+  assert.equal(st.tatTag, L.tagVon(st));
+  assert.equal(L.chance(st), null);
+  tage(st, 30);
+  assert.equal(L.chance(st), null, "nach Tag 30 kommen keine Hinweise mehr");
+});

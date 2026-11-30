@@ -8,6 +8,8 @@ const L = require("../airline/airline-logik.js");
 const P = L.SPIELER;
 // Zum Ausprobieren: REGELN='{"startGeld":1600000}' node web/tests/probepartie.js …
 if (process.env.REGELN) Object.assign(L.REGELN, JSON.parse(process.env.REGELN));
+// Preisstufen probeweise ändern: STUFEN='{"angreifen":{"preis":0.86}}' node web/tests/balance.js …
+if (process.env.STUFEN) for (const [k, v] of Object.entries(JSON.parse(process.env.STUFEN))) Object.assign(L.STUFEN[k], v);
 // Der Bot würfelt mit festem Startwert: Dieselbe Partie läuft immer gleich ab, so lassen sich Änderungen sauber vergleichen.
 let wuerfel = 1;
 const zufall = () => { wuerfel = (wuerfel * 1664525 + 1013904223) >>> 0; return wuerfel / 4294967296; };
@@ -156,6 +158,17 @@ function botZug(st, opt) {
   if (p.kredit > 0 && p.geld > 4000000) L.tilgen(st, P, p.geld - 3000000);
 }
 
+// Der Bot folgt den leisen Hinweisen der ersten Wochen (L.chance), so wie ein Mensch, der sie antippt.
+function botChance(st) {
+  const c = L.chance(st);
+  if (!c) return;
+  L.chanceGezeigt(st, c);
+  if (c.art === "preis") L.preisStufe(st, P, c.fid, c.stufe);
+  else if (c.art === "platz") L.platzWechseln(st, P, c.fid, c.stadt, c.platz);
+  else if (c.art === "drehkreuz") L.drehkreuzKaufen(st, P, c.stadt);
+  else if (c.art === "linie") { const r = L.rat(st, P, c.a, c.b, null); if (r && !r.plan.fid) L.linieAnlegen(st, P, r.plan); }
+}
+
 // jederTag(st, d): wird vor dem Zug des Bots an jedem Tag aufgerufen (für Messungen).
 function partie(stufe, seed, tage, kontinent, jederTag) {
   wuerfel = (seed * 2654435761) >>> 0;
@@ -177,6 +190,7 @@ function partie(stufe, seed, tage, kontinent, jederTag) {
     }
     while (letztesZiel < st.ziel) zielTag[letztesZiel++] = d;
     if (jederTag) jederTag(st, d);
+    if (d <= L.REGELN.chancenBis) botChance(st);
     if (d % 2 === 0) botZug(st, { merk });
     if (d === 10 || d === 20 || d === 30 || d === 60 || d === 120 || d === 200 || d === tage) {
       const p = st.airlines[P];
