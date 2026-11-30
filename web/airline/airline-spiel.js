@@ -697,6 +697,13 @@
   }
   function tempo(t) { ui.tempo = t ? 1 : 0; hudAktualisieren(); }
 
+  // Geht ein Fenster unten weiter, blendet der Rand aus: So sieht man, dass sich Wischen lohnt.
+  function mehrZeigen(rumpf) {
+    const pruefen = () => rumpf.classList.toggle("mehr", rumpf.scrollTop + rumpf.clientHeight < rumpf.scrollHeight - 4);
+    rumpf.addEventListener("scroll", pruefen, { passive: true });
+    requestAnimationFrame(pruefen);
+    setTimeout(pruefen, 400);
+  }
   // ---------- Seitentafel (rechts) ----------
   let tafelEl = null;
   function tafel(art, titel, untertitel, ...inhalt) {
@@ -711,6 +718,7 @@
     tafelEl.dataset.schluessel = schluessel;
     feld.append(tafelEl);
     if (alt) tafelEl.querySelector(".rumpf").scrollTop = alt;
+    mehrZeigen(tafelEl.querySelector(".rumpf"));
     feld.classList.add("tafel-an");
     karteZeichnen();
     return tafelEl;
@@ -746,6 +754,7 @@
     fensterEl.dataset.art = art;
     feld.append(fensterEl);
     if (alt) fensterEl.querySelector(".rumpf").scrollTop = alt;
+    mehrZeigen(fensterEl.querySelector(".rumpf"));
     hudAktualisieren();
     return fensterEl;
   }
@@ -1066,7 +1075,7 @@
     const kaufText = fehler ? GRUND[fehler] || "Geht nicht" : plan.fid ? "Linie eröffnen" : "Kaufen und Linie eröffnen · " + geld(v.kaufpreis);
     // Liegt die Spanne eng beieinander (volles Flugzeug, sehr guter Analyst), reicht eine Zahl.
     const eng = !v.geschaetzt || v.spanne[1] - v.spanne[0] < Math.max(2000, Math.abs(v.gewinn) * 0.08);
-    const spanneText = eng ? geld(v.gewinn, true) : geld(v.spanne[0], true) + " bis " + geld(v.spanne[1], true);
+    const spanneText = eng ? geld(v.gewinn, true) : geldSpanne(v.spanne[0], v.spanne[1]);
     const g = v.gewinn;
     fenster("linie", strecke2(plan.a, plan.b), (start && start.zuerst ? "Deine erste Linie · " : "Neue Linie · ") + km.toLocaleString("de-DE") + " km · etwa " + Math.round(L.summe(n)) + " Reisende am Tag", [
       el("div", { class: "li-spalten" },
@@ -1087,7 +1096,7 @@
           el("div", { class: "auslastung" }, el("i", { style: { width: Math.round(Math.min(1, v.auslastung) * 100) + "%", background: v.auslastung > 0.9 ? "#4ADE80" : v.auslastung > 0.6 ? "#FACC15" : "#F87171" } })),
           el("small", { class: "blass", text: v.auslastung > 0.97 ? "Immer voll: ein größeres Flugzeug oder teurer lohnt sich" : Math.round(v.auslastung * 100) + " % der Sitze besetzt" }),
           el("div", { class: "li-gewinn" }, el("small", { class: "blass", text: !v.geschaetzt ? "Gewinn am Tag" : analyst ? "Gewinn am Tag (Analyst schätzt)" : "Gewinn am Tag (grob geschätzt)" }),
-            el("b", { class: "zahl", style: { color: HEAT[L.streckenFarbe(g, plan.typ)] }, text: spanneText })),
+            el("b", { class: "zahl", style: { color: zahlFarbe(g, plan.typ) }, text: spanneText })),
           v.buero > 0 ? el("small", { class: "blass mini", text: "Dazu Verwaltung: " + geld(-v.buero, true) + " am Tag (wächst mit der Flotte)" }) : null,
           !v.geschaetzt ? null : el("small", { class: "blass mini", text: analyst >= 3 ? "Genau weiß man es erst, wenn die Linie fliegt." : analyst ? "Genau weiß man es erst, wenn die Linie fliegt. Ein besserer Analyst schätzt genauer." : "Genau weiß man es erst, wenn die Linie fliegt. Ein Analyst schätzt genauer und empfiehlt. Einstellen unter Meine Airline." }),
           el("button", { class: "hauptknopf", disabled: !!fehler, onclick: () => {
@@ -1121,6 +1130,19 @@
   // Warum lohnt sich die Linie? Dieselbe Farbe wie der Kreis auf der Karte und die zwei, drei wichtigsten Gründe.
   // Ändert man Flugzeug, Preis oder Platz, ändern sich Farbe und Gründe sofort mit (Florian, 2026-11-29).
   const GRUND_ICON = { tage: "⏱", reisende: "🧳", konkurrenz: "⚔", zug: "🚆", flughafen: "🪙", voll: "👥", kerosin: "⛽", umsteiger: "🔁" };
+  // Eine Spanne in einer Einheit: "+4 bis +12 Tsd" statt "+4.383 bis +12 Tsd".
+  function geldSpanne(x, y) {
+    const gross = Math.max(Math.abs(x), Math.abs(y));
+    if (gross < 1e4) return geld(x, true) + " bis " + geld(y, true);
+    const [teiler, einheit, stellen] = gross >= 1e6 ? [1e6, " Mio", 1] : [1e3, " Tsd", 0];
+    const zahl = (v) => { const r = v / teiler; return (r > 0 ? "+" : r < 0 ? "−" : "") + Math.abs(r).toLocaleString("de-DE", { maximumFractionDigits: stellen }); };
+    return zahl(x) + " bis " + zahl(y) + einheit;
+  }
+  // Ein Gewinn steht nie in Rot. "Lohnt kaum" zeigt schon das Kärtchen oben links.
+  function zahlFarbe(g, typ) {
+    const farbe = L.streckenFarbe(g, typ);
+    return farbe === "rot" && g > 0 ? "var(--text)" : HEAT[farbe];
+  }
   function gruendeBox(plan, v) {
     const liste = L.gruende(st, P, plan, v);
     if (!liste.length) return null;

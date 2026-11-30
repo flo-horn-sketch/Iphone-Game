@@ -1312,7 +1312,7 @@
     // 7. Wie schnell sich das Flugzeug bezahlt macht (danach richtet sich auch die Farbe).
     const farbe = streckenFarbe(v.gewinn, plan.typ), tage = streckenTage(v.gewinn, plan.typ);
     if (v.gewinn > 0 && farbe === "gruen") dazu("tage", true, "Schnell bezahlt", "Das Flugzeug hat sich nach etwa " + Math.round(tage) + " Tagen bezahlt gemacht.", 0.25);
-    else if (v.gewinn > 0) dazu("tage", false, "Lange Abzahlung", "Die Linie bringt Gewinn, aber das Flugzeug ist erst nach etwa " + Math.round(tage) + " Tagen bezahlt.", farbe === "rot" ? 0.9 : 0.5);
+    else if (v.gewinn > 0) dazu("tage", false, "Spät bezahlt", "Die Linie bringt Gewinn, aber das Flugzeug ist erst nach etwa " + Math.round(tage) + " Tagen bezahlt.", farbe === "rot" ? 0.9 : 0.5);
     const ton = farbe === "gruen" ? 1 : farbe === "rot" ? -1 : 0;
     const rang = (x) => x.wucht + (ton === 0 ? 0 : (x.gut === (ton > 0)) ? 1 : 0);
     return kand.sort((x, y) => rang(y) - rang(x)).slice(0, 3);
