@@ -44,7 +44,7 @@ Heute: Start irgendwo auf der Welt mit 1,1 Mio und ohne Flugzeug. Rivalen starte
     - Der **Platz je Sitz bleibt in jeder Stufe gleich** (ein fester Standard je Klasse). Nur die Qualität steigt. Sitzabstand ist nicht mehr einstellbar.
     - **Bessere Qualität erlaubt höhere Preise.**
     - Die **vier Gästearten bleiben** (Sparfüchse, Familien, Geschäftsreisende, Genießer). Florian wollte sie erst weglassen, dann: "Nee, obwohl lass die Gästearten drin. Das finde ich gut." Jede Gästeart hat weiter eine Erwartung an ihre Klasse, für den Sitzkomfort gemessen an der Klassen-Stufe, für das Essen an der Küchenstufe.
-    - Florian sagt selbst: **muss noch ausgearbeitet werden.** Dieser Teil ist ein Entwurf, siehe "Offene Fragen zum Service".
+    - Florian sagt selbst: **muss noch ausgearbeitet werden.** Dieser Teil ist ein Entwurf, siehe "Entscheidungen und Fragen zum Service".
 14. Die **Verwaltungskosten** (`REGELN.verwaltung`) fallen weg. Das baut gerade ein eigener Pull Request aus (Branch eines anderen Claude-Threads); bitte auf dessen Stand aufbauen, sobald er auf main ist.
 
 ## Claudes Lesart (Florian hat sie gesehen, Änderungen kommen noch)
@@ -99,7 +99,7 @@ Vorschlag Wirkung: Jede Stufe hebt den Preis, den Reisende in dieser Klasse gern
 | Wartung | alle 3 Tage 8 Std. Ausfall, Fremdwartung teurer | alle 5 Tage, 6 Std. | alle 8 Tage, 4 Std. | alle 12 Tage, 3 Std., Technik −10 % | A-Check, Lufthansa Technik |
 | Schulung | – | Reisende wählen dich bei gleichem Preis etwas lieber (+3 %), Sterne höher | +6 % | +10 % | Singapore Airlines, Crew-Akademien |
 | Finanzen | keine Börse | Aktien kaufen/verkaufen, eigene Anteile verkaufen, Wochenbericht | Kreditzins −25 %, halbe Börsengebühr | Übernahmen ab 51 % | Investor Relations, M&A-Abteilung |
-| Analyse | Schätzung ±30 % | ±18 %, empfiehlt Flugzeug, Preis, Platz | ±9 %, schlägt Sitzklassen vor | ±3 %, sagt bei laufenden Linien, was man ändern sollte | Netzplanung, Revenue Management |
+| Analyse | Schätzung ±30 % | ±18 %, erste Empfehlung für Sitzaufteilung und Ticketpreis | ±9 %, treffsichere Empfehlungen für beides | ±3 %, feinste Schätzung für beides und Hinweise zu laufenden Linien | Netzplanung, Revenue Management |
 
 Wartung: Die heutige Kostenstelle `technik` enthält schon Wartung. Bitte nicht doppelt rechnen. Ein Flugzeug in Wartung fliegt in dieser Zeit nicht, die Linie verliert die Flüge (keine Strafe darüber hinaus).
 
@@ -114,6 +114,7 @@ Claude baut die Oberfläche auf diese Funktionen. Bitte genau diese Namen export
 - `HQ_STUFEN` (Liste: `id`, `name`, `flotteMax`, `preis`, `unterhalt`) und `ABTEILUNGEN` (je `id`: `name`, `stufen` mit `preis`, `unterhalt`, `abHq`, `text` in einfachen Worten).
 - `hqAusbauen(st, aid)` und `abteilungKaufen(st, aid, id)`: geben `{ ok, grund }` zurück (`grund`: `"geld"`, `"hq"`, `"max"`).
 - `ausbauVorschau(st, aid, id)` (für `"hq"`, jede Abteilung einschließlich `"kueche"` und `"gate"`): `{ preis, unterhalt, wirkung: [{ text, vorher, nachher }], gewinnVorher, gewinnNachher, tageBisBezahlt }`. Damit sieht man vor jedem Kauf, was er bewirkt.
+- Der Linienrat liefert Sitzanzahlen je Klasse und einen numerischen Ticketpreis für dieselbe Strecke. Vorschauen verändern den Spielstand nicht. Vor dem Übernehmen die Sitzaufteilung erneut gegen Flugzeug und freigeschaltete Klassen prüfen.
 - `flottenGrenze(st, aid)`: `{ jetzt, max, naechsteStufe }`.
 - `drehkreuzWahl(airlineIndex)`: erlaubte Orte und vorausgewählter Ort. `neuesSpiel({ ..., drehkreuz })`.
 - `flugsteig(st, aid)`: `{ stadt, gates, belegt }`, `gateAnbauen(st, aid)`.
@@ -125,12 +126,14 @@ Claude baut die Oberfläche auf diese Funktionen. Bitte genau diese Namen export
 
 Bitte nach den Regeln in `BILDER-AUFTRAG.md` erstellen und hochladen, Abschnitt **9. Hauptquartier und Flugsteig** (Dateinamen und Prompts stehen dort). Fehlt ein Bild, zeigt das Spiel einen Platzhalter.
 
-## Offene Fragen zum Service (klärt Florian noch, bitte deine Meinung dazu)
+## Entscheidungen und Fragen zum Service
 
-1. Bleibt die Aufteilung der Sitzklassen je Linie einstellbar (wie viel Business im Flugzeug), sobald die Klasse gebaut ist?
+1. **Sitzaufteilung je Linie:** Der Spieler legt die Anzahl der Plätze in Economy, Business und First manuell fest. Der Analyst empfiehlt eine konkrete, im jeweiligen Flugzeug umsetzbare Aufteilung. Er berücksichtigt die gebauten Klassen, ihren festen Platzbedarf, die Nachfrage und die Konkurrenz auf dieser Strecke.
 2. Welche Klassen-Stufe erwartet jede Gästeart? Vorschlag: Sparfüchse Economy 1, Familien Economy 2, Geschäftsreisende Economy 3 oder Business 2, Genießer Economy 4, Business 3, First 2. Die Sterne entstehen weiter aus "bekommen gegen erwartet", dazu separat das Essen aus der Küche, Schulung und Pünktlichkeit (Wartung).
-3. Bleiben die drei Preisstufen (Billiger, Normal, Teurer) je Linie, oder legt die Klassen-Stufe den Preis fest?
+3. **Ticketpreis je Linie:** Der Spieler gibt einen konkreten Geldbetrag ein. Damit entfallen die drei Preisstufen. Der Analyst empfiehlt einen konkreten Preis passend zur Sitzaufteilung und zur Nachfrage. Auch ohne Analyse-Abteilung kann der Spieler Preis und Sitzaufteilung von Hand einstellen.
 4. Können die Gründe den konkreten Wunsch nennen, etwa „Auf Nachtflügen wünschen sie sich ein Flachbett“ oder „Sie wünschen sich eine warme Mahlzeit“, und auf den passenden Ausbau verweisen?
+
+**Bedienung im Linienfenster:** „Sitzaufteilung übernehmen“ und „Preis übernehmen“ wenden jeweils nur den angezeigten Vorschlag an. Beide Werte bleiben danach einzeln editierbar. Neue Empfehlungen überschreiben keine Eingaben. Bei laufenden Linien fließen abgeschlossene Buchungstage ein. Eine höhere Analysestufe verbessert die Schätzung für beide Entscheidungen; die Prozentwerte in der Tabelle sind Entwurfswerte für die Prognose, keine garantierte Gewinnabweichung.
 
 ## Was wir von dir wissen wollen
 
@@ -154,11 +157,12 @@ Bitte nach den Regeln in `BILDER-AUFTRAG.md` erstellen und hochladen, Abschnitt 
 ### Wo im Code (Stand main 1fff2c7, Zeilen ungefähr)
 - `REGELN` (ab Zeile 15): Stellschrauben. Weg: `drehkreuzPreis`, `drehkreuzErstes`, `drehkreuzAufschlag`, `drehkreuzLinien`, `kiDrehkreuze`, `drehkreuzPlaetze`, `boerseAbDrehkreuz` (Börse hängt jetzt an der Finanzabteilung). Bleibt: `drehkreuzRabatt`, `drehkreuzGaeste`, alles zu Umsteigern.
 - `GRUNDSAETZE`, `VORLAGEN`, `KABINENDIENST`, `kabinenDienst`, `dienstSetzen`, `urteil`, `dienstFaktor` (ab Zeile 95): ersetzt durch die drei Sitzklassen-Ausbauten und die Küche. Sitzabstand fällt weg.
-- Gästearten (`GAESTE`, `mischung`, `STUFEN`, `gastGruende`, `gaesteUrteil`) bleiben. Die Erwartung je Gästeart und Klasse (heute `KABINENDIENST[..].soll` mit Sitz und Essen) wird getrennt für Sitzkomfort und Essen bewertet. Für den Sitz gilt als Richtwert eine Klassen-Stufe, z. B. Geschäftsreisende erwarten Business Stufe 2, Genießer Stufe 3. Darunter kommen deutlich weniger, darüber etwas mehr und sie zahlen mehr (wie heute in `urteil`).
+- Gästearten (`GAESTE`, `mischung`, `gastGruende`, `gaesteUrteil`) bleiben. Die Erwartung je Gästeart und Klasse (heute `KABINENDIENST[..].soll` mit Sitz und Essen) wird getrennt für Sitzkomfort und Essen bewertet. Für den Sitz gilt als Richtwert eine Klassen-Stufe, z. B. Geschäftsreisende erwarten Business Stufe 2, Genießer Stufe 3. Darunter kommen deutlich weniger, darüber etwas mehr und sie zahlen mehr (wie heute in `urteil`).
 - `strategie`, `betriebsProfil` (ab Zeile 3188), ihre Nutzung in den Kosten (um Zeile 1123, 1237, 2330) und `verleihen` (Zeile 3253): Strategien und die Wertungen Billig/Urlaub/Premium/Regional fallen weg, nur "Gesamt" bleibt.
 - `takt`, `bodenzeit` (ab Zeile 765): Wartung nimmt Flugstunden weg.
 - Kosten je Linie (um Zeile 1134 und 2331): Kerosin mal Tanklager-Rabatt, Technik mal Wartungsstufe, Bordessen je verpflegtem Gast nach Küchenstufe, Sitzumbau nach Klassen-Stufe.
 - `verwaltung` (Zeile 1414): fällt weg (anderer PR), dafür Unterhalt von Hauptquartier und Abteilungen in den festen Kosten.
+- Die bisherigen drei Tarife aus `STUFEN` durch einen numerischen Linienpreis ersetzen. Nachfrage, Prognose, Abrechnung, Analyst und Rivalen verwenden denselben Preis. Bestehende Aufrufer bis zum gemeinsamen UI-Wechsel kompatibel halten.
 - `rat`, `vorschau`, `sichtFuer`, `REGELN.schaetzFehler`: hängen an der Analyse-Abteilung statt an `assistenten.analyst`.
 - `ASSISTENTEN`, `einstellen` (ab Zeile 1779): fallen weg.
 - `drehkreuzPreis`, `drehkreuzMoeglich`, `drehkreuzKaufen` (ab Zeile 1791): fallen weg, das Drehkreuz entsteht in `neuesSpiel`.
@@ -168,6 +172,7 @@ Bitte nach den Regeln in `BILDER-AUFTRAG.md` erstellen und hochladen, Abschnitt 
 - Tests: `web/tests/probepartie.js`, `web/tests/balance.js`: Test-Spieler baut Hauptquartier und Abteilungen nach einfacher Regel.
 
 ### Messen (Stufe Mittel zuerst, sechs Partien, Tag 300, siehe `BALANCE-AUFTRAG.md`)
+- Analysten auf identischen Strecken nach Stufe vergleichen: Wie nah liegt der erzielte Ertrag am besten nachträglich geprüften Preis bzw. Sitzmix? Beide Empfehlungen getrennt auswerten. Regeltests für gesperrte Klassen, Kapazität, getrennte Übernahme und dauerhaftes manuelles Überschreiben.
 - An welchem Tag erreichen Spieler und Rivalen die Hauptquartier-Stufen?
 - Wie viel Prozent der Flugzeuge stehen im Schnitt in Wartung, je Wartungsstufe?
 - Nach wie vielen Tagen bezahlt sich jede Abteilungsstufe, und in welcher Reihenfolge bauen gute Spieler? Ziel: Jede Stufe bezahlt sich in vernünftiger Zeit, aber nicht jede sofort; Business und First lohnen sich erst mit genug Langstrecken und großen Städten.
