@@ -525,6 +525,16 @@ body.anleitung-an > :not(.anleitung) { display: none !important; }
 .kl-zeile { display: flex; align-items: center; gap: 8px; font-size: 11.5px; }
 .kl-zeile > span { width: 60px; font-weight: 700; }
 .kl-zeile .segment { flex: 1; }
+.segment.zaehler { align-items: center; }
+.segment.zaehler b { flex: 2; text-align: center; font-size: 12px; font-weight: 600; }
+.segment.zaehler button { flex: 1; font-size: 16px; padding: 3px 2px; }
+.segment.zaehler button[disabled] { opacity: .3; }
+.gaeste { display: flex; flex-direction: column; gap: 3px; margin: 5px 0 2px; }
+.gaeste-balken { display: flex; height: 9px; border-radius: 5px; overflow: hidden; background: rgba(255,255,255,.08); }
+.gaeste-balken i { display: block; height: 100%; }
+.gaeste-namen { display: flex; flex-wrap: wrap; gap: 2px 9px; font-size: 10px; opacity: .9; }
+.gaeste-namen span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.gaeste-namen i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
 
 /* Flotte */
 .fz-zeile { display: flex; align-items: center; gap: 8px; padding: 6px 7px; border-radius: 10px; background: rgba(255,255,255,.06); text-align: left; width: 100%; box-sizing: border-box; }
