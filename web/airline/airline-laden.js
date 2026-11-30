@@ -17,6 +17,13 @@
   const VERSION = (document.querySelector('meta[name="luftlinie-version"]') || {}).content || "";
   const basis = new URL("../", location.href);
 
+  // Android (Chrome): Das Installieren-Angebot kommt früh. Merken, die Anleitung zeigt dann einen Knopf "Installieren".
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    window.luftlinieInstallieren = e;
+    document.dispatchEvent(new Event("luftlinie-installierbar"));
+  });
+
   let fertig;
   window.luftlinieBereit = new Promise((r) => { fertig = r; });
 

@@ -2589,6 +2589,27 @@
   window.addEventListener("pagehide", speichern);
   skalieren();
 
+  // Android: Die Zurück-Taste schließt erst ein offenes Fenster oder eine Tafel. Auf der freien Karte heißt
+  // der erste Druck "Nochmal zum Beenden", erst der zweite verlässt die App (gespeichert wird vorher).
+  if (/Android/.test(navigator.userAgent)) {
+    let wiederSeit = null;
+    const vormerken = () => { try { history.pushState({ airlines: 1 }, ""); } catch (e) { /* egal */ } };
+    vormerken();
+    window.addEventListener("popstate", () => {
+      clearTimeout(wiederSeit);
+      if (fensterEl) {
+        const zu = fensterEl.querySelector('.kopf .zu[aria-label="Schließen"]') || fensterEl.querySelector('.kopf .zu[aria-label="Zurück"]');
+        if (zu) zu.click();
+        vormerken();
+      } else if (tafelEl) { tafelZu(); vormerken(); }
+      else {
+        speichern();
+        if (st) meldung("Nochmal „Zurück“ zum Beenden");
+        wiederSeit = setTimeout(vormerken, 3000);
+      }
+    });
+  }
+
   // ---------- Tippen zuverlässig ----------
   // Auf dem iPhone geht ein Tipp verloren, wenn der Knopf zwischen Berühren und Loslassen neu gebaut wird
   // (die Uhr läuft weiter und baut Tafeln und Anzeigen neu). Darum:
@@ -2699,28 +2720,41 @@
     const ua = navigator.userAgent;
     const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
     const android = /Android/.test(ua);
+    const samsung = /SamsungBrowser/.test(ua);
     const schritte = ios ? [
       ["📤", "Tippe unten auf „Teilen“"],
       ["📲", "Wähle „Zum Home-Bildschirm“"],
       [null, "Tippe auf „Hinzufügen“ und starte Airlines über das neue Symbol"],
     ] : android ? [
-      ["⋮", "Tippe oben rechts auf das Menü"],
-      ["📲", "Wähle „App installieren“ oder „Zum Startbildschirm“"],
-      [null, "Starte Airlines über das neue Symbol"],
+      ["⋮", samsung ? "Tippe unten rechts auf das Menü ☰" : "Tippe in Chrome oben rechts auf das Menü ⋮"],
+      ["📲", "Wähle „App installieren“ oder „Zum Startbildschirm hinzufügen“"],
+      [null, "Starte Airlines über das neue Symbol auf dem Startbildschirm"],
     ] : [
-      ["📲", "Öffne diese Seite auf deinem iPhone in Safari"],
-      ["📤", "Tippe auf „Teilen“ und dann „Zum Home-Bildschirm“"],
+      ["📲", "Öffne diese Seite auf deinem Handy (iPhone: Safari, Android: Chrome)"],
+      ["📤", "iPhone: „Teilen“ und „Zum Home-Bildschirm“. Android: Menü ⋮ und „App installieren“"],
       [null, "Starte Airlines über das neue Symbol"],
     ];
+    // Android: Chrome bietet das Installieren direkt an, dann reicht ein Knopf.
+    const knopf = el("button", { class: "anleitung-knopf", hidden: true, text: "Airlines installieren", onclick: () => {
+      const e = window.luftlinieInstallieren;
+      if (!e) return;
+      e.prompt();
+      (e.userChoice || Promise.resolve()).then(() => { window.luftlinieInstallieren = null; knopf.hidden = true; oder.hidden = true; });
+    } });
+    const oder = el("p", { class: "anleitung-oder", hidden: true, text: "oder von Hand:" });
+    const knopfZeigen = () => { if (window.luftlinieInstallieren) { knopf.hidden = false; oder.hidden = false; } };
+    document.addEventListener("luftlinie-installierbar", knopfZeigen);
     document.body.classList.add("anleitung-an");
     document.body.append(el("div", { class: "anleitung" },
       el("img", { class: "anleitung-logo", src: "../app-icon-180.png", alt: "" }),
       el("h1", { text: "Airlines installieren" }),
-      el("p", { text: "Airlines läuft nur als App auf deinem Home-Bildschirm. So geht's:" }),
+      el("p", { text: android ? "Airlines läuft nur als App auf deinem Startbildschirm. So geht's:" : "Airlines läuft nur als App auf deinem Home-Bildschirm. So geht's:" }),
+      knopf, oder,
       el("ol", {}, schritte.map(([ic, text], i) => el("li", {},
         el("span", { class: "nr", text: String(i + 1) }),
         ic ? el("span", { class: "anleitung-ic", text: ic }) : el("img", { class: "anleitung-ic klein-logo", src: "../app-icon-180.png", alt: "" }),
         el("span", { class: "anleitung-text", text }))))));
+    knopfZeigen();
   }
 
 
