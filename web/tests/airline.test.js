@@ -1694,3 +1694,66 @@ test("Zusatzflugzeug wartet auf Zustimmung, verfügbare Gates und ausreichend Ge
   assert.equal(L.linienAm(st,P,"barcelona"),2);
   assert.equal(L.assistenzAntwort(st,h,"zusatz"),false);
 });
+
+test("Freiwilliger Mehrheitsverkauf: gleicher Preis, Integrationskosten und Eigentum für Spieler und Rivalen", () => {
+  for (const [kaeufer,ziel] of [[P,"r1"],["r1",P]]) {
+    const st=neu({drehkreuz:"frankfurt"}), k=st.airlines[kaeufer], z=st.airlines[ziel];
+    k.geld=3e7;
+    k.abteilungen={finanzen:3};
+    z.geld=3e7;
+    assert.ok(L.linieAnlegen(st,ziel,L.angebote(st,z.r,ziel)[0].plan).ok);
+    z.abteilungen={finanzen:1};
+    assert.ok(L.aktienVerkaufen(st,ziel,ziel,10).ok);
+    assert.equal(L.aktienKaufbar(st,kaeufer,ziel),10);
+    assert.ok(L.verkaufsbereitschaftSetzen(st,ziel,true));
+    assert.equal(L.aktienKaufbar(st,kaeufer,ziel),51);
+    const vor=JSON.stringify(st);
+    assert.equal(L.aktienKaufen(st,kaeufer,ziel,20).grund,"mehrheitspaket");
+    assert.equal(JSON.stringify(st),vor);
+    const v=L.uebernahmeVorschau(st,kaeufer,ziel,51), quote=L.kaufKosten(st,kaeufer,ziel,51);
+    assert.equal(quote.gruender,41);
+    assert.ok(quote.integration>0);
+    assert.equal(quote.kosten,v.kosten);
+    k.geld=quote.kosten-1;
+    assert.equal(L.aktienKaufen(st,kaeufer,ziel,51).grund,"geld");
+    assert.ok(!z.weg);
+    const kasse=z.geld, kredit=z.kredit;
+    k.geld=quote.kosten+100;
+    const gekauft=L.aktienKaufen(st,kaeufer,ziel,51);
+    assert.ok(gekauft.ok);
+    assert.equal(z.weg.von,kaeufer);
+    assert.ok(Math.abs(k.geld-kasse-100)<1e-6);
+    assert.equal(k.kredit,kredit);
+    assert.ok(Math.abs(L.anteil(st,kaeufer,kaeufer)-v.eigenerAnteil)<1e-8);
+    assert.ok(Math.abs(Object.values(st.aktien[kaeufer].halter).reduce((a,b)=>a+b,0)-100)<1e-8);
+  }
+});
+test("Verkaufsbereitschaft lässt sich bis zum Kauf widerrufen und ersetzt keinen Finanzausbau",()=>{
+  const st=neu({drehkreuz:"frankfurt"});
+  L.verkaufsbereitschaftSetzen(st,"r1",true);
+  st.airlines[P].abteilungen={finanzen:2};
+  assert.equal(L.aktienKaufbar(st,P,"r1"),0);
+  st.airlines[P].abteilungen.finanzen=3;
+  assert.equal(L.aktienKaufbar(st,P,"r1"),51);
+  L.verkaufsbereitschaftSetzen(st,"r1",false);
+  assert.equal(L.aktienKaufbar(st,P,"r1"),0);
+});
+test("KI nutzt ein bezahlbares Gründerangebot und lässt eine überteuerte Mehrheit liegen",()=>{
+  for (const teuer of [false,true]) {
+    const st=neu({drehkreuz:"frankfurt",gegner:"schwer"}), aid="r1", ziel="r2";
+    const k=st.airlines[aid], z=st.airlines[ziel];
+    k.geld=3e7;
+    assert.ok(L.linieAnlegen(st,aid,L.angebote(st,k.r,aid)[0].plan).ok);
+    k.hq=4;
+    k.abteilungen={finanzen:3};
+    z.geld=2e6;
+    z.verlauf=Array.from({length:7},(_,tag)=>({tag,gewinn:180000}));
+    st.aktien[aid].kurs=L.firmenwert(st,aid)/100;
+    st.aktien[ziel].kurs=teuer ? 1e7 : L.firmenwert(st,ziel)/100;
+    L.verkaufsbereitschaftSetzen(st,ziel,true);
+    for (const id of st.reihenfolge) if (id!==aid && id!==P) st.airlines[id].ki.zug=1000;
+    for (let tag=1;tag<=12 && !z.weg;tag++) {k.ki.zug=0; L.kiTag(st,tag);}
+    if (teuer) {assert.ok(!z.weg); assert.equal(L.anteil(st,aid,ziel),0);}
+    else assert.equal(z.weg?.von,aid);
+  }
+});

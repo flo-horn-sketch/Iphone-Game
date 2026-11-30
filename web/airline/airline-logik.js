@@ -2816,6 +2816,21 @@
     if (wer === ziel) return REGELN.angebotEigen;
     return anteil(st, wer, ziel) >= REGELN.angebotGrossAb ? REGELN.angebotGross : REGELN.rueckkaufAufschlag;
   }
+  // Ein freiwilliges Gründerangebot gilt nur für den Erwerb der Kontrolle.
+  // Der Erlös gehört den verkaufenden Gründern und fließt nicht als Kasse an den Käufer zurück.
+  function verkaufsbereitschaftSetzen(st,aid,offen) {
+    const a=st.airlines[aid];
+    if (st.version!==6 || !a || a.weg || typeof offen!=="boolean") return false;
+    a.verkaufsbereit=offen;
+    geaendert(st);
+    return true;
+  }
+  function gruenderPaket(st,kaeufer,ziel) {
+    if (st.version!==6 || kaeufer===ziel || !st.airlines[ziel].verkaufsbereit ||
+        niveau(st.airlines[kaeufer],"finanzen")<3) return 0;
+    const fehlt=r2(REGELN.mehrheit-anteil(st,kaeufer,ziel)-anteil(st,"boerse",ziel));
+    return fehlt>0 && anteil(st,ziel,ziel)>=fehlt ? fehlt : 0;
+  }
   // Wer außer der Börse abgibt: [{ wer, pct, aufschlag }], die Günstigsten zuerst.
   function aktienQuellen(st, kaeufer, ziel) {
     const h = st.aktien[ziel].halter;
@@ -2838,7 +2853,7 @@
   const boerseZu = (st, kaeufer, ziel) => !boerseOffen(st, kaeufer) || (st.version !== 6 && ziel === SPIELER && kaeufer !== SPIELER && !boerseOffen(st, SPIELER));
   function aktienKaufbar(st, kaeufer, ziel) {
     if (boerseZu(st, kaeufer, ziel)) return 0;
-    return r2((st.aktien[ziel].halter.boerse || 0) + aktienQuellen(st, kaeufer, ziel).reduce((x, q) => x + q.pct, 0));
+    return r2((st.aktien[ziel].halter.boerse || 0) + gruenderPaket(st,kaeufer,ziel) + aktienQuellen(st, kaeufer, ziel).reduce((x, q) => x + q.pct, 0));
   }
   // Was kosten pct Prozent, und von wem kommen sie? { kosten, vonBoerse, teile: [{ wer, pct, aufschlag, preis }] }
   function kaufKosten(st, kaeufer, ziel, pct) {
@@ -2851,7 +2866,19 @@
       teile.push({ wer: q.wer, pct: n, aufschlag: q.aufschlag, preis });
       kosten += preis; rest = r2(rest - n);
     }
-    return { kosten, vonBoerse, teile, pct: r2(pct - Math.max(0, rest)) };
+    let gruender=0;
+    if (rest>0 && anteil(st,kaeufer,ziel)+pct>=REGELN.mehrheit) {
+      gruender=Math.min(rest,gruenderPaket(st,kaeufer,ziel));
+      if (gruender) {
+        const jeProzent=Math.max(kurs(st,ziel)*kursNach(vonBoerse),firmenwert(st,ziel)/100);
+        kosten+=gruender*jeProzent*1.35;
+        rest=r2(rest-gruender);
+      }
+    }
+    const integration=st.version===6 && kaeufer!==ziel && anteil(st,kaeufer,ziel)+pct-rest>=REGELN.mehrheit
+      ? st.airlines[ziel].flotte.reduce((sum,f)=>sum+Math.round(verkaufWert(f)*0.05),0) : 0;
+    kosten+=integration;
+    return { kosten, vonBoerse, gruender, integration, teile, pct: r2(pct - Math.max(0, rest)) };
   }
   function aktienKaufen(st, kaeufer, ziel, pct) {
     if (boerseZu(st, kaeufer, ziel)) return { ok: false, grund: "drehkreuz" };
@@ -2860,8 +2887,10 @@
     if (st.version === 6 && ziel !== kaeufer && anteil(st,kaeufer,ziel) + pct >= REGELN.mehrheit && niveau(st.airlines[kaeufer], "finanzen") < 3) return { ok:false, grund:"finanzen" };
     if (pct <= 0 || st.airlines[ziel].weg) return { ok: false, grund: "keine" };
     const k = st.airlines[kaeufer], r = kaufKosten(st, kaeufer, ziel, pct);
+    if (r.pct<pct) return {ok:false,grund:"mehrheitspaket"};
     if (k.geld < r.kosten) return { ok: false, grund: "geld", kosten: r.kosten };
     k.geld -= r.kosten;
+    if (r.gruender) halterSetzen(st,ziel,ziel,-r.gruender);
     if (r.vonBoerse > 0) halterSetzen(st, ziel, "boerse", -r.vonBoerse);
     for (const t of r.teile) { halterSetzen(st, ziel, t.wer, -t.pct); st.airlines[t.wer].geld += t.preis; }
     halterSetzen(st, ziel, kaeufer, r.pct);
@@ -2886,7 +2915,9 @@
   function uebernahmeVorschau(st, kaeufer, ziel, kauf = 0) {
     if (!st.aktien[kaeufer] || !st.aktien[ziel] || kaeufer === ziel || st.airlines[ziel].weg) return null;
     const anzahl = Math.max(0, Math.min(kauf, st.aktien[ziel].halter.boerse || 0));
-    const nachKauf = anteil(st, kaeufer, ziel) + anzahl;
+    const paket=kauf>0 ? kaufKosten(st,kaeufer,ziel,kauf) : null;
+    const gruender=paket?.gruender || 0;
+    const nachKauf = anteil(st, kaeufer, ziel) + anzahl + gruender;
     if (nachKauf < REGELN.mehrheit) return null;
     const restwert = kurs(st, ziel) * kursNach(anzahl) * Math.max(0, 100 - nachKauf);
     const altwert = kurs(st, kaeufer) * 100;
@@ -2899,12 +2930,12 @@
     }
     for (const [wer, pct] of Object.entries(st.aktien[ziel].halter)) {
       if (wer === kaeufer) continue;
-      const rest = pct - (wer === "boerse" ? anzahl : 0);
+      const rest = pct - (wer === "boerse" ? anzahl : wer===ziel ? gruender : 0);
       if (rest <= 0) continue;
       const id = wer === ziel ? "gruender-" + ziel : wer;
       halter[id] = (halter[id] || 0) + 100 * neuAnteil * rest / (100 - nachKauf);
     }
-    return { restwert, verduennung: 100 * neuAnteil, eigenerAnteil: halter[kaeufer] || 0, halter };
+    return { restwert, kosten:paket?.kosten || 0, integration:paket?.integration || 0, verduennung: 100 * neuAnteil, eigenerAnteil: halter[kaeufer] || 0, halter };
   }
   function aktienTauschen(st, kaeufer, ziel) {
     const v = uebernahmeVorschau(st, kaeufer, ziel);
@@ -3555,7 +3586,25 @@
     const habe = anteil(st, aid, ziel), fehlt = Math.max(0, REGELN.mehrheit - habe);
     if (aktienKaufbar(st, aid, ziel) < fehlt) return null;
     // Von der Börse in Stücken gekauft steigt der Kurs mit, den Rest geben andere Aktionäre nur mit Aufschlag ab.
-    if (st.version === 6 && (niveau(st.airlines[aid], "finanzen") < 3 || (uebernahmeVorschau(st, aid, ziel, fehlt)?.eigenerAnteil ?? 0) < 51)) return null;
+    if (st.version===6) {
+      const v=uebernahmeVorschau(st,aid,ziel,fehlt);
+      if (niveau(st.airlines[aid],"finanzen")<3 || !v) return null;
+      const fremd=Math.max(0,...Object.entries(v.halter).filter(([id])=>id!==aid && id!=="boerse").map(([,p])=>p));
+      if (fremd>=50 || (v.eigenerAnteil<35 && v.eigenerAnteil<anteil(st,aid,aid))) return null;
+      const kapital=Math.max(100000,v.kosten+v.restwert);
+      const flotte=z.flotte.reduce((sum,f)=>sum+verkaufWert(f),0);
+      const substanz=z.geld-z.kredit+flotte+Object.entries(z.anteile || {}).reduce((sum,[id,p])=>sum+kurs(st,id)*p,0);
+      const sparbar=HQ_STUFEN[z.hq-1].unterhalt+Object.entries(z.abteilungen || {}).reduce(
+        (sum,[id,stufe])=>sum+(ABTEILUNGEN[id].stufen[stufe-1]?.unterhalt || 0),0);
+      // Für erworbene Gates, Flugzeuge und Schulden fallen weiterhin Kosten an.
+      const betrieb=wochenSchnitt(z)+sparbar*0.75;
+      // Ein eigenes Netz spart den Neuaufbau. Verluste und der Wert der für
+      // Minderheitsaktionäre ausgegebenen Käuferaktien mindern die Rendite.
+      const k=st.airlines[aid], eigenJeFlieger=Math.max(0,wochenSchnitt(k))/Math.max(1,k.flotte.length);
+      const umsetzen=z.flotte.length*eigenJeFlieger*0.55-z.kredit*REGELN.kreditZins;
+      const nutzen=Math.max(betrieb,umsetzen)+Math.max(0,substanz-kapital)/90;
+      return {kosten:v.kosten+Math.max(0,-z.geld),nutzen:nutzen*(1-v.verduennung/100),fehlt};
+    }
     const kosten = kaufKosten(st, aid, ziel, fehlt).kosten * 1.05;
     const kasse = Math.max(0, z.geld - z.kredit) * REGELN.mehrheit / 100;
     const flotte = z.flotte.reduce((x, f) => x + verkaufWert(f), 0);
@@ -3638,7 +3687,15 @@
     const a = st.airlines[aid], C = charakter(a), g = GEGNER[st.gegner], ki = kiVon(a);
     const rg = rechnung(st);
     const out = [];
-    const sehen = (o) => { o.rendite = o.nutzen / Math.max(1, o.kosten); o.gefuehl = o.rendite * (C.neigung[o.art] || 1) * (o.zug || 1) * (1 + (zufall(st) - 0.5) * 2 * g.fehler * 0.6); out.push(o); };
+    const sehen = (o) => {
+      o.rendite=o.nutzen/Math.max(1,o.kosten);
+      // Ein gekauftes Streckennetz ist eine betriebliche Investition. Auch
+      // Rivalen mit geringer Börsenneigung vergleichen es mit neuen Linien.
+      const neigung=a.hq && o.art==="aktien" && !o.anlage
+        ? 0.75+0.25*C.neigung.aktien : (C.neigung[o.art] || 1);
+      o.gefuehl=o.rendite*neigung*(o.zug || 1)*(1+(zufall(st)-0.5)*2*g.fehler*0.6);
+      out.push(o);
+    };
     const rahmen = Math.max(0, kreditRahmen(st, aid) - a.kredit) * C.mut * 0.6;
     const hoechstens = a.geld - kiReserve(a) + rahmen;
     // Neue Linie: einmal mit dem Geld, das da ist, und einmal mit dem, worauf man sparen könnte.
@@ -3709,7 +3766,7 @@
           sehen({art:"aktien",kosten:kauf.kosten,nutzen:kauf.nutzen*(z===dran ? 1.3 : 1),ziel:z,fehlt:kauf.fehlt});
           continue;
         }
-        const stueck = Math.min(5,aktienKaufbar(st,aid,z),20-anteil(st,aid,z));
+        const stueck = Math.min(5,anteil(st,"boerse",z),20-anteil(st,aid,z));
         if (stueck<=0) continue;
         const kosten=kaufKosten(st,aid,z,stueck).kosten;
         const ertrag=Math.max(0,wochenSchnitt(st.airlines[z]))*stueck/100;
@@ -3726,6 +3783,17 @@
   function kiZug(st, aid, tag) {
     const a = st.airlines[aid], C = charakter(a), g = GEGNER[st.gegner], ki = kiVon(a);
     if (a.hq) {
+      // Etablierte Gründer öffnen sich bei anhaltender Stagnation einem
+      // Premiumangebot. Solange die Firma aus eigener Kraft wächst, schließen sie es.
+      if (a.verlauf.length>=28 && a.flotte.length && a.ki.verkaufspruefung!==Math.floor(tag/14)) {
+        const damals=a.verlauf.at(-28).wert, heute=a.verlauf.at(-1).wert;
+        const markt=st.reihenfolge.map(id=>st.airlines[id]).filter(x=>!x.weg && x.verlauf.length>=28);
+        const aufholbar=markt.some(x=>x.verlauf.at(-1).wert>heute*2 &&
+          x.verlauf.at(-1).wert>x.verlauf.at(-28).wert*1.4);
+        const schwach=damals>0 && heute>0 && heute<damals*(aufholbar ? 1.25 : 1.08);
+        verkaufsbereitschaftSetzen(st,aid,schwach && wochenSchnitt(a)<firmenwert(st,aid)/100);
+        a.ki.verkaufspruefung=Math.floor(tag/14);
+      }
       // Einen Teil des Wachstums mit Eigenkapital finanzieren. Eine bereits
       // geplante Expansion oder hohe Schulden rechtfertigen stärkere Verwässerung.
       if (a.flotte.length && !niveau(a,"finanzen") && a.kredit>kreditRahmen(st,aid)*0.4 &&
@@ -3735,6 +3803,20 @@
         const untergrenze = ki.plan?.art === "flugzeug" || a.kredit > kreditRahmen(st,aid)*0.45 ? 35 : 55;
         const verkauf = Math.min(8,anteil(st,aid,aid)-untergrenze,kapitalbedarf/kurs(st,aid));
         if (verkauf >= 1) aktienVerkaufen(st,aid,aid,verkauf);
+      }
+      if (a.hq<3 && a.flotte.length && a.geld>kiReserve(a)+HQ_STUFEN[a.hq].preis) {
+        // Ein Käufer darf die Zentrale wie der Spieler vor Erreichen der Flottengrenze ausbauen.
+        const hqKosten=HQ_STUFEN.slice(a.hq,3).reduce((sum,x)=>sum+x.preis,0);
+        const finanzKosten=ABTEILUNGEN.finanzen.stufen.slice(niveau(a,"finanzen")).reduce((sum,x)=>sum+x.preis,0);
+        const fix=HQ_STUFEN[2].unterhalt-HQ_STUFEN[a.hq-1].unterhalt;
+        const budget=a.geld-kiReserve(a)-hqKosten-finanzKosten;
+        if (budget>0 && wochenSchnitt(a)>2*fix && st.reihenfolge.some(id=>{
+          const z=st.airlines[id];
+          if (id===aid || z.weg || !z.flotte.length || (!z.verkaufsbereit && anteil(st,"boerse",id)<51)) return false;
+          const preis=Math.max(kurs(st,id)*100,firmenwert(st,id))*0.75;
+          const ertrag=Math.max(wochenSchnitt(z),0.55*wochenSchnitt(a)*z.flotte.length/a.flotte.length);
+          return preis<budget && ertrag>fix+(preis+hqKosten+finanzKosten)/100;
+        })) hqAusbauen(st,aid);
       }
       if (a.flotte.length && a.geld > 1500000) {
         const reihenfolge = C.aktien >= 0.1
@@ -3848,7 +3930,7 @@
       const frei2 = a.geld - kiReserve(a);
       const rahmen = Math.max(0, kreditRahmen(st, aid) - a.kredit) * C.mut * 0.6;
       const beste = liste[0];
-      const kostet = (o) => (o.art === "aktien" ? Math.min(o.kosten, kurs(st, o.ziel) * 2) : o.kosten);     // Aktien kauft man in Stücken
+      const kostet = (o) => (o.art === "aktien" && !o.anlage && gruenderPaket(st,aid,o.ziel)>0 ? o.kosten : o.art === "aktien" ? Math.min(o.kosten, kurs(st, o.ziel) * 2) : o.kosten);     // Aktien kauft man in Stücken
       let wahl = null;
       if (kostet(beste) <= frei2 + rahmen) wahl = beste;
       else {
@@ -3879,7 +3961,8 @@
         if (a.kredit <= 0 && ki.plan.art === "tilgen") ki.plan = null;
       } else if (wahl.art === "aktien") {
         let paket;
-        if (a.hq) paket = wahl.anlage ? wahl.fehlt : Math.max(5,Math.floor(frei2/kurs(st,wahl.ziel)));
+        if (a.hq && !wahl.anlage && gruenderPaket(st,aid,wahl.ziel)>0) paket=wahl.fehlt;
+        else if (a.hq) paket = wahl.anlage ? wahl.fehlt : Math.max(5,Math.floor(frei2/kurs(st,wahl.ziel)));
         else paket = wahl.ziel===SPIELER ? 1+Math.round(zufall(st)*2) : 2+Math.round(zufall(st)*4);
         let pct=Math.min(aktienKaufbar(st,aid,wahl.ziel),wahl.fehlt,paket);
         while (pct > 0.5 && kaufKosten(st, aid, wahl.ziel, pct).kosten > a.geld - kiReserve(a) * 0.5) pct = r2(pct / 2);
@@ -4492,7 +4575,7 @@
     kabineGrenzen, kabineStandard, sitzeVon, umsteigerVon, umHerkunft, takt, kannFliegen, kannStrecke, streckenFarbe, streckenTage, landeGrund, mindestKlasse, bodenzeit, vorfeldZeit, linienAm, flugzeugPreis, verkaufWert, flugzeugVon, freieFlugzeuge,
     rechnung, berechnen, sichtFuer, netzWert, kiDrehkreuzNutzen, kiRevier, fixkosten, pruefen, vorschau, rat, linieAnlegen: mitTat(linieAnlegen), tauschPreis, tauschGrund, tauschVorschau, flugzeugTauschen: mitTat(flugzeugTauschen), platzWechseln: mitTat(platzWechseln), preisStufe: mitTat(preisStufe), linieEinstellen: mitTat(linieEinstellen), flugzeugVerkaufen: mitTat(flugzeugVerkaufen), kabineSetzen: mitTat(kabineSetzen), grundsatzSetzen, umbenennen,
     einstellen, drehkreuzPreis, drehkreuzMoeglich, drehkreuzKaufen: mitTat(drehkreuzKaufen), drehkreuzeVon,
-    uebernahmeVorschau, firmenwert, kurs, anteil, kaufPreis, verkaufErloes, kaufKosten, aktienQuellen, aktienKaufbar, aktienKaufen, aktienVerkaufen, boerseOffen, kursTrend, aktie,
+    uebernahmeVorschau, verkaufsbereitschaftSetzen, firmenwert, kurs, anteil, kaufPreis, verkaufErloes, kaufKosten, aktienQuellen, aktienKaufbar, aktienKaufen, aktienVerkaufen, boerseOffen, kursTrend, aktie,
     chance, chanceGezeigt, kreditRahmen, kreditAufnehmen, tilgen,
     angebote, schnell, wirkung, kiNeueLinie, kiTag, kiPlanText, geaendert, stadtMischung, stadtArt, kiChancen, kiEinstiegPlanen, kiEinstiegAusfuehren, sonderDividende, einstiegeAuf, paar, GAESTE, GAST, summe, charakter, CHARAKTER,
     auktionBieten, auktionKi, auktionEnde, auktionAuto, auktionStarten, mitbieten, ausschreibung,
