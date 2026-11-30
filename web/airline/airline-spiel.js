@@ -21,7 +21,6 @@
   let FELD_B = 844, FELD_H = 390;    // wächst mit dem Bildschirm; die Bedienung bleibt im sicheren Bereich 844 × 390
   const SEK_PRO_TAG = 20;              // ein Tag dauert bei normalem Tempo 20 Sekunden
   const SVG = "http://www.w3.org/2000/svg";
-  const TEMPI = [0, 1, 2, 4];
   // Finger, die gerade auf dem Bildschirm liegen (siehe "Tippen zuverlässig" unten).
   const finger = new Map();
   let fingerAufgaben = [], fingerWegSeit = 0, klickZahl = 0, nachgeholt = null, offeneTipps = [];
@@ -641,7 +640,7 @@
     const sai = L.saison(tag);
     textSetzen(hud.saison, sai.icon + " " + sai.name);
     hud.balken.style.width = ((st.zeit % 1) * 100).toFixed(1) + "%";
-    textSetzen(hud.tempo, ["❚❚", "▶", "▶▶", "▶▶▶"][TEMPI.indexOf(ui.tempo)]);
+    textSetzen(hud.tempo, ui.tempo === 0 ? "❚❚" : "▶");
     hud.tempo.classList.toggle("pause", ui.tempo === 0);
     const pl = st.platz || L.platz(st);
     if (hud.platzSig !== pl) {
@@ -697,10 +696,9 @@
   }
 
   function tempoWeiter() {
-    const i = TEMPI.indexOf(ui.tempo);
-    tempo(TEMPI[(i + 1) % TEMPI.length]);
+    tempo(ui.tempo === 0 ? 1 : 0);
   }
-  function tempo(t) { ui.tempo = t; hudAktualisieren(); }
+  function tempo(t) { ui.tempo = t ? 1 : 0; hudAktualisieren(); }
 
   // ---------- Seitentafel (rechts) ----------
   let tafelEl = null;
@@ -2122,7 +2120,7 @@
         bilder: [["🪙", "grün: lohnt"], ["⚠️", "rot: Verlust"]] },
       { ziel: () => tafelEl, seite: "links", wenn: () => ui.tafel === "linie", text: "Rechts deine Linie: wie voll das Flugzeug ist, der Preis und die Plätze. Alles lässt sich hier jederzeit ändern." },
       { ziel: () => hud.geldK, vorher: () => { if (ui.tafel) tafelZu(); }, text: "Dein Geld. Bei jeder Landung kommt der Ticketpreis sofort dazu, du siehst den Betrag kurz am Flughafen. Antippen öffnet „Meine Airline“." },
-      { ziel: () => hud.tempo, text: "Die Uhr. Ein Tag dauert 20 Sekunden. Hier hältst du an oder spulst vor. Solange ein Fenster offen ist, steht sie." },
+      { ziel: () => hud.tempo, text: "Die Uhr. Ein Tag dauert 20 Sekunden. Hier hältst du sie an und lässt sie weiterlaufen. Solange ein Fenster offen ist, steht sie." },
       { ziel: () => hud.ziel, seite: "oben", text: () => { const z = L.zielStand(st); return "Dein nächstes Ziel" + (z ? ": " + z.text : "") + ". Schaffst du es, gibt es Geld. Antippen zeigt dir den Weg."; } },
       { ziel: () => hud.flotte, text: "Deine Flotte: alle Flugzeuge und Linien auf einen Blick." },
       { ziel: a ? stadtPunkt(a) : null, wenn: () => !!a, warten: "flughafen", text: "Tippe jetzt auf " + (a ? name(a) : "einen Flughafen") + ". Du siehst den Flughafen von oben." },

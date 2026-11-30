@@ -809,7 +809,7 @@ test("Preisstufe wirkt je Gruppe: Teurer vertreibt Sparfüchse, Genießer bleibe
   assert.ok(t.pax.spar < n.pax.spar * 0.3 && t.pax.geniesser > n.pax.geniesser * 0.85);
   assert.ok(t.gewinn < n.gewinn, "halb leer: Teurer bringt weniger");
   // Kleines Flugzeug, viel mehr Reisende als Sitze: Dort bringt Teurer mehr.
-  assert.ok(mit("abschoepfen", "libelle", "hamburg", "muenchen").gewinn > mit("normal", "libelle", "hamburg", "muenchen").gewinn);
+  assert.ok(mit("abschoepfen", "libelle", "london", "rom").gewinn > mit("normal", "libelle", "london", "rom").gewinn);
 });
 
 test("Rivalen folgen dem Geld: Einstieg wird drei Tage vorher angekündigt, Plätze sind vorgemerkt, und er kann abgesagt werden", () => {
@@ -817,19 +817,19 @@ test("Rivalen folgen dem Geld: Einstieg wird drei Tage vorher angekündigt, Plä
   st.airlines[P].geld = 1e8;
   for (const aid of st.reihenfolge) if (aid !== P) st.airlines[aid].flotte = [];
   L.geaendert(st);
-  const r = L.linieAnlegen(st, P, { a: "hamburg", b: "muenchen", typ: "libelle", pa: "vorfeld", pb: "vorfeld", stufe: "abschoepfen" });
+  const r = L.linieAnlegen(st, P, { a: "london", b: "rom", typ: "libelle", pa: "vorfeld", pb: "vorfeld", stufe: "abschoepfen" });
   assert.ok(r.ok);
   const aid = st.reihenfolge.find((x) => x !== P), a = st.airlines[aid];
   a.geld = 2e7;
   const chancen = L.kiChancen(st, aid, a.geld);
   assert.ok(chancen.length > 0, "volle, teure Strecke ist eine Chance");
   const c = chancen[0];
-  assert.equal(L.paar(c.plan.a, c.plan.b), L.paar("hamburg", "muenchen"));
+  assert.equal(L.paar(c.plan.a, c.plan.b), L.paar("london", "rom"));
   assert.ok(c.delta >= L.REGELN.einstiegGewinn && c.preis / c.delta <= L.REGELN.einstiegTage);
   const tag = L.tagVon(st), freiVorher = L.frei(st, c.plan.a, c.plan.pa, P);
   L.kiEinstiegPlanen(st, aid, c.plan, tag);
-  assert.equal(L.einstiegeAuf(st, "muenchen", "hamburg").length, 1);
-  assert.equal(L.einstiegeAuf(st, "muenchen", "hamburg")[0].ab, tag + L.REGELN.einstiegVorlauf);
+  assert.equal(L.einstiegeAuf(st, "rom", "london").length, 1);
+  assert.equal(L.einstiegeAuf(st, "rom", "london")[0].ab, tag + L.REGELN.einstiegVorlauf);
   assert.equal(L.frei(st, c.plan.a, c.plan.pa, P), freiVorher - 1, "Platz ist vorgemerkt");
   assert.ok(st.meldungen.some((m) => m.art === "einstieg" && m.aid === aid));
   assert.equal(a.flotte.length, 0, "noch kein Flugzeug gekauft");
@@ -844,10 +844,10 @@ test("Rivalen folgen dem Geld: Einstieg wird drei Tage vorher angekündigt, Plä
   // Variante 2: Der Spieler stellt viele Plätze dazu und senkt den Preis. Dann lohnt es sich nicht mehr.
   const k2 = L.klonen(st);
   L.preisStufe(k2, P, r.fid, "angreifen");
-  for (const art of ["vorfeld", "gate", "gate"]) assert.ok(L.linieAnlegen(k2, P, { a: "hamburg", b: "muenchen", typ: "kranich", pa: art, pb: art, stufe: "angreifen" }).ok);
+  for (const art of ["vorfeld", "gate", "gate"]) assert.ok(L.linieAnlegen(k2, P, { a: "london", b: "rom", typ: "kranich", pa: art, pb: art, stufe: "angreifen" }).ok);
   assert.equal(L.kiEinstiegAusfuehren(k2, aid, tag + L.REGELN.einstiegVorlauf), false);
   assert.equal(k2.airlines[aid].flotte.length, 0);
-  assert.equal(L.einstiegeAuf(k2, "hamburg", "muenchen").length, 0);
+  assert.equal(L.einstiegeAuf(k2, "london", "rom").length, 0);
   assert.ok(k2.meldungen.some((m) => m.art === "einstieg" && /doch nicht/.test(m.text)));
 });
 
