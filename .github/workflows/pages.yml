@@ -39,6 +39,10 @@ jobs:
           VERSION="${GITHUB_SHA::12}"
           sed -i "s/__VERSION__/$VERSION/g" _site/airline/index.html
           printf '{"version": "%s"}\n' "$VERSION" > _site/version.json
+          # Für das Menü: wann veröffentlicht und aus welchem PR (Florian, 2026-11-30).
+          STAND="$(TZ=Europe/Berlin date '+%-d.%-m.%Y, %H:%M')"
+          PR="$(git log -1 --format=%s | grep -o '#[0-9]\+' | tail -1 | tr -d '#' || true)"
+          sed -i "s|__STAND__|$STAND|g; s|__PR__|$PR|g" _site/airline/index.html
           # Liste aller Dateien mit Prüfsumme: Die App lädt beim Start nur Neues oder Geändertes und speichert es offline.
           python3 .github/scripts/dateiliste.py _site "$VERSION"
       - name: GitHub-Pages-Paket hochladen

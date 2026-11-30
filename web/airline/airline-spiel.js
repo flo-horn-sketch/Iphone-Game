@@ -1628,6 +1628,13 @@
   }
 
   // ---------- Menü ----------
+  // Welche Fassung läuft gerade? Die Veröffentlichung stempelt Datum, Uhrzeit und PR ein (Florian, 2026-11-30).
+  function versionText() {
+    const meta = (n) => { const c = (document.querySelector('meta[name="luftlinie-' + n + '"]') || {}).content || ""; return c.startsWith("__") ? "" : c; };
+    const stand = meta("stand"), pr = meta("pr");
+    if (!stand) return "Version: Testfassung";
+    return "Version vom " + stand + " Uhr" + (pr ? " · PR " + pr : "");
+  }
   function menueZeigen() {
     const alt = feld.querySelector(".menue");
     if (alt) { alt.remove(); return; }
@@ -1637,7 +1644,8 @@
       punkt("📊", "Statistik", statistikZeigen),
       punkt("📋", "Letzter Wochenbericht", () => berichtZeigen(st.berichte[st.berichte.length - 1])),
       punkt("💾", "Spielstände", plaetzeFenster),
-      punkt(!window.Ton || window.Ton.an ? "🔊" : "🔇", "Ton", tonFenster));
+      punkt(!window.Ton || window.Ton.an ? "🔊" : "🔇", "Ton", tonFenster),
+      el("div", { class: "menue-version", text: versionText() }));
     feld.append(m);
     const weg = (e) => {
       if (m.isConnected && !m.contains(e.target) && !hud.menue.contains(e.target)) m.remove();
