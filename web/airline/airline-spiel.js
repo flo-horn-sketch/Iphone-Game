@@ -216,8 +216,6 @@
   const ART_ICON = { gate: "🚪", vorfeld: "🅿️" };
   const GRUND = { reichweite: "Zu weit für dieses Flugzeug", geld: "Zu wenig Geld", voll: "Kein Platz frei", gleich: "Start und Ziel sind gleich", gross: "Zu groß für einen kleinen Flughafen", welt: "Der A380 braucht zwei Weltdrehkreuze" };
   const LANDE_KURZ = { gross: "nur große Flughäfen", welt: "nur Weltdrehkreuze" };
-  const STUFE_FARBE = { leicht: "#4ADE80", mittel: "#F2C14E", schwer: "#F87171" };
-  const STUFE_TEXT = { leicht: "leicht", mittel: "mittel", schwer: "schwer" };
   const airlineVon = (aid) => st.airlines[aid];
   const punktEl = (farbe) => el("span", { class: "punkt", style: { background: farbe } });
   const chipAirline = (aid) => el("span", { class: "chip" }, punktEl(airlineVon(aid).farbe), airlineVon(aid).name + (aid === P ? " (du)" : ""));
@@ -936,7 +934,7 @@
   function zielWahlStarten(von, fid, opt) {
     if (tour) tourEnde(); else tippWeg();
     tafelZu(); fensterZu();
-    ui.zielWahl = { von, fid, ziel: null, pa: opt && opt.pa };
+    ui.zielWahl = { von, fid, ziel: null, pa: opt && opt.pa, erste: !!(opt && opt.erste) };
     heatCache = null;
     wahlLeiste();
     karteZeichnen(); hudAktualisieren();
@@ -946,10 +944,13 @@
     const z = ui.zielWahl;
     if (!z) { wahlEl = null; return; }
     const f = z.fid && L.flugzeugVon(ich(), z.fid);
-    const text = !z.von ? "Wo soll die Linie starten? Tippe einen Flughafen an." : "Wohin ab " + name(z.von) + "? Grün lohnt sich, grau geht nicht.";
+    const text = z.erste && !z.von ? "Deine erste Linie: Tippe den Flughafen an, an dem du anfangen willst. Wische und zoome, um die ganze Welt zu sehen."
+      : !z.von ? "Wo soll die Linie starten? Tippe einen Flughafen an." : "Wohin ab " + name(z.von) + "? Grün lohnt sich, grau geht nicht.";
+    // Bei der ersten Linie führt „Zurück“ wieder zur Wahl der Airline, sonst bricht man nur ab.
+    const zurueck = z.erste && !ich().flotte.length;
     wahlEl = el("div", { class: "wahl-leiste" }, el("span", { text: (f ? L.TYPEN[f.typ].kurz + ": " : "") + text }),
       z.von ? el("span", { class: "legende" }, [["gruen", "lohnt"], ["gelb", "geht so"], ["rot", "lohnt kaum"], ["grau", "geht nicht"]].map(([k, t]) => el("span", {}, el("i", { style: { background: HEAT[k] } }), t))) : null,
-      el("button", { class: "nebenknopf", text: "Abbrechen", onclick: zielWahlEnde }));
+      el("button", { class: "nebenknopf", text: zurueck ? "◀ Zurück" : "Abbrechen", onclick: zurueck ? zurueckZumStart : zielWahlEnde }));
     feld.append(wahlEl);
     if (!z.von) hinweis("wahl-start", "Tippe zuerst auf den Flughafen, an dem die Linie starten soll. Am einfachsten einer, an dem du schon fliegst.", () => wahlEl);
     else hinweis("wahl-farben", "Die Farben zeigen, was eine Linie ab " + name(z.von) + " bringt. Tippe auf ein grünes Ziel.", () => wahlEl && wahlEl.querySelector(".legende"),
@@ -973,9 +974,12 @@
         f ? "Zu weit für die " + L.TYPEN[f.typ].kurz + "." : "Zu weit für jedes Flugzeug.");
       return;
     }
-    const von = z.von, fid = z.fid, pa = z.pa;
+    const von = z.von, fid = z.fid, pa = z.pa, erste = z.erste && !ich().flotte.length;
     zielWahlEnde();
-    linieFenster({ a: von, b: id, fid, pa });
+    if (!erste) { linieFenster({ a: von, b: id, fid, pa }); return; }
+    // Erste Linie selbst gewählt: dasselbe Fenster wie bei den Vorschlägen, mit Einführung. „◀“ geht zurück auf die Karte.
+    linieFenster({ a: von, b: id, zuerst: true, zurueck: () => { fensterZu(); if (tour) tourEnde(); zielWahlStarten(null, null, { erste: true }); } });
+    tourErsteLinie();
   }
 
   // ---------- Linie anlegen: ein einziges Fenster (Florian, 2026-11-29) ----------
@@ -1829,7 +1833,7 @@
   }
 
   // Schritt 1: Welche Airline? 17 echte, nur die Farben zählen. Der Name ist änderbar.
-  const startWahl = { airline: 0, name: null, kontinent: "europa", angebot: 0 };
+  const startWahl = { airline: 0, name: null };
   function airlineWahl() {
     leeren();
     const seite = el("div", { class: "seite start-seite" });
@@ -1838,58 +1842,44 @@
       const nameFeld = el("input", { class: "namensfeld", value: startWahl.name || A.name, maxlength: 28, oninput: (e) => { startWahl.name = e.target.value; }, onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); } });
       seite.replaceChildren(
         el("button", { class: "kachel rundknopf zurueck-knopf", onclick: () => profilSeite(() => airlineWahl(), startSeite, "Weiter ▶"), "aria-label": "Zurück", text: "◀" }),
-        el("h1", {}, "Welche Airline führst du?", el("small", { text: "Schritt 1 von 2 · Nur die Farben zählen. Wo du startest, wählst du gleich danach." })),
+        el("h1", {}, "Welche Airline führst du?", el("small", { text: "Nur die Farben zählen. Danach suchst du dir auf der Karte deine erste Strecke aus." })),
         el("div", { class: "aw-reihe" },
           el("div", { class: "aw-gitter" }, L.AIRLINES.map((a, i) => el("button", { class: "aw-kachel" + (i === startWahl.airline ? " an" : ""), style: { "--f1": a.farbe, "--f2": a.farbe2 }, onclick: () => { startWahl.airline = i; startWahl.name = null; zeichnen(); } },
             el("i"), el("span", { text: a.name })))),
           el("div", { class: "aw-vorschau" },
             el("div", { class: "aw-bild", style: { "--f1": A.farbe, "--f2": A.farbe2 } }, (lack.has("air-flugzeug-a320-" + A.kurz + ".png") ? el("img", { src: "../grafiken/lack/air-flugzeug-a320-" + A.kurz + ".png", alt: "" }) : el("span", { class: "ersatz", text: "✈️" }))),
             el("small", { class: "blass", text: "Name, änderbar" }), nameFeld,
-            el("button", { class: "hauptknopf", text: "Weiter: Startort ▶", onclick: () => { startWahl.name = nameFeld.value.trim() || A.name; startortWahl(); } }))));
+            el("button", { class: "hauptknopf", text: "Weiter: Erste Strecke ▶", onclick: () => { startWahl.name = nameFeld.value.trim() || A.name; startortWahl(); } }))));
     };
     zeichnen();
     feld.append(seite);
   }
 
-  // Schritt 2: Kontinent und eine von drei kleinen Startlinien. Danach öffnet sich das Linien-Fenster fertig ausgefüllt.
+  // Schritt 2: Die erste Strecke sucht man sich selbst auf der Karte aus, irgendwo auf der Welt, ohne Vorschläge
+  // (Florian, 2026-11-30). Die Farben auf der Karte zeigen, was sich lohnt und was das Startgeld nicht hergibt.
   let startSpiel = null;
   function startortWahl() {
-    leeren();
     if (!startSpiel || startSpiel.gegner !== gegnerWahl) startSpiel = L.neuesSpiel({ airline: startWahl.airline, name: startWahl.name, gegner: gegnerWahl, manager: lesen("luftlinie-manager", null) });
     const s = startSpiel;
     s.airlines[P].name = startWahl.name || L.AIRLINES[startWahl.airline].name;
     const A = L.AIRLINES[startWahl.airline];
     Object.assign(s.airlines[P], { kurz: A.kurz, farbe: A.farbe, farbe2: A.farbe2 });
-    const seite = el("div", { class: "seite start-seite" });
-    const zeichnen = () => {
-      const ang = L.angebote(s, startWahl.kontinent);
-      if (startWahl.angebot >= ang.length) startWahl.angebot = 0;
-      seite.replaceChildren(
-        el("button", { class: "kachel rundknopf zurueck-knopf", onclick: airlineWahl, "aria-label": "Zurück", text: "◀" }),
-        el("h1", {}, "Wo fängst du an?", el("small", { text: "Schritt 2 von 2 · Startgeld " + geld(L.REGELN.startGeld) })),
-        el("div", { class: "so-reihe" },
-          el("div", { class: "so-kontinente" }, Object.entries(L.KONTINENTE).map(([k, n]) => el("button", { class: "so-kont" + (startWahl.kontinent === k ? " an" : ""), onclick: () => { startWahl.kontinent = k; startWahl.angebot = 0; zeichnen(); } },
-            el("b", { text: n }), el("small", { style: { color: STUFE_FARBE[L.START_STUFE[k]] }, text: STUFE_TEXT[L.START_STUFE[k]] })))),
-          el("div", { class: "so-angebote" },
-            el("div", { class: "k", text: "Drei Startlinien in " + L.KONTINENTE[startWahl.kontinent] }),
-            ang.length ? ang.map((o, i) => el("button", { class: "wahl" + (i === startWahl.angebot ? " an" : ""), onclick: () => { startWahl.angebot = i; zeichnen(); } },
-              el("span", { class: "mitte" }, el("b", { text: strecke2(o.plan.a, o.plan.b) }), el("span", { text: L.entfernung(o.plan.a, o.plan.b).toLocaleString("de-DE") + " km · zwei kleine Flughäfen · ATR 72" })),
-              el("span", { class: "wert" }, el("small", { text: "Gewinn am Tag" }), el("span", { style: { color: farbeGewinn(o.gewinn) }, text: geld(o.spanne[0], true) + " bis " + geld(o.spanne[1], true) }))))
-              : el("div", { class: "hinweis", text: "Hier ist gerade nichts frei." }),
-            el("button", { class: "hauptknopf", disabled: !ang.length, onclick: () => {
-              const o = ang[startWahl.angebot];
-              st = s; startSpiel = null;
-              einf = { gesehen: {}, aus: einf.aus }; schreiben(EINFUEHRUNG, einf);
-              lackMerken();
-              spielStarten(o.plan.a);
-              linieFenster({ plan: o.plan, zuerst: true });
-              tourErsteLinie();
-            } }, ang.length ? "Mit " + strecke2(ang[startWahl.angebot].plan.a, ang[startWahl.angebot].plan.b) + " starten ▶" : "Starten"))));
-    };
-    zeichnen();
-    feld.append(seite);
+    losGehts(s, "frankfurt");   // Die Karte zeigt erst Europa mit Namen; Wischen und Zoomen führt überall hin.
+    zielWahlStarten(null, null, { erste: true });
   }
 
+  function losGehts(s, ort) {
+    st = s; startSpiel = null;
+    einf = { gesehen: {}, aus: einf.aus }; schreiben(EINFUEHRUNG, einf);
+    lackMerken();
+    spielStarten(ort);
+  }
+  // Zurück von der Karte, solange noch keine Linie fliegt: wieder zur Wahl der Airline.
+  function zurueckZumStart() {
+    zielWahlEnde();
+    startSpiel = st; st = null;
+    airlineWahl();
+  }
   function spielStarten(ort) {
     leeren();
     const p = ich();
@@ -2104,7 +2094,7 @@
     const ok = tourStarten("start", [
       { text: willkommen + " So geht's: Flugzeug kaufen, an zwei Flughäfen einen Platz mieten, bei jeder Landung Geld verdienen.",
         bilder: [["✈️", "Flugzeug kaufen"], ["🅿️", "Platz mieten"], ["🪙", "Geld verdienen"]] },
-      { ziel: imFenster(".fz-reihe"), text: "Schritt 1: das Flugzeug. Das kleine, günstige ist schon gewählt. Für den Anfang genau richtig." },
+      { ziel: imFenster(".fz-reihe"), text: "Schritt 1: das Flugzeug. Ein passendes ist schon gewählt. Du kannst auch ein anderes antippen, solange dein Geld reicht." },
       { ziel: imFenster(".li-links > .segment"), text: "Schritt 2: der Preis. Billiger holt mehr Gäste, teurer bringt mehr pro Gast. „Normal“ passt fast immer." },
       { ziel: imFenster(".pl-reihe"), text: "Schritt 3: der Platz. Jedes Flugzeug braucht an beiden Flughäfen einen. Kleine Flugzeuge stehen auf dem billigen Vorfeld.",
         bilder: [["🅿️", "Vorfeld: billig"], ["🚪", "Gate: teuer"]] },
