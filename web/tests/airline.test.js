@@ -650,15 +650,53 @@ test("Umsteiger: Am eigenen Drehkreuz füllen Zubringer die Langstrecke, ohne Dr
   // Jeder Zubringer bringt mehr Umsteiger und mehr Gewinn.
   assert.ok(wenig.umsteiger > 0 && viel.umsteiger > wenig.umsteiger, wenig.umsteiger + " -> " + viel.umsteiger);
   assert.ok(viel.gewinn > wenig.gewinn && wenig.gewinn > leer.gewinn);
-  // Aber nicht maßlos: höchstens die Hälfte der Nachfrage kommt als Umsteiger dazu.
-  assert.ok(viel.umAnteil <= L.REGELN.umsteigerMax * 1.5 + 1e-9);
   assert.ok(viel.umsteiger <= viel.gaeste);
-  // Auf kurzen Strecken zählen Umsteiger viel weniger als auf langen.
+  // Die Vorschau sagt, woher sie kommen.
+  assert.ok(Object.keys(viel.umVon).length >= 3);
   const st = bau(true, ziele);
-  const kurz = L.umsteigerVon(st, st.airlines[P], { a: "frankfurt", b: "london" }).anteil;
-  assert.ok(kurz > 0 && kurz < viel.umAnteil / 2, kurz + " gegen " + viel.umAnteil);
   // Der Grund steht im Linien-Fenster.
   assert.ok(L.gruende(st, P, plan).some((g) => g.art === "umsteiger" && g.gut));
+});
+
+test("Umsteiger: brauchen Platz auf beiden Flügen, zählen nicht doppelt, ein Direktflug nimmt sie weg", () => {
+  const bau = (typ, direkt) => {
+    const st = neu();
+    st.airlines[P].geld = 1e9;
+    L.flughafen(st, "frankfurt").drehkreuz = P;
+    L.flughafen(st, "frankfurt").ausbau = 6;
+    assert.ok(L.linieAnlegen(st, P, { a: "frankfurt", b: "dublin", typ, pa: "vorfeld", pb: "vorfeld", stufe: "normal" }).ok);
+    assert.ok(L.linieAnlegen(st, P, { a: "frankfurt", b: "bangalore", typ: "a350", pa: "gate", pb: "gate", stufe: "normal" }).ok);
+    if (direkt) { st.airlines[P].geld = 1e9; assert.ok(L.linieAnlegen(st, P, { a: "dublin", b: "bangalore", typ: "a350", pa: "gate", pb: "gate", stufe: "normal" }).ok); }
+    const rg = L.rechnung(st), es = Object.values(rg.linien).filter((e) => e.aid === P);
+    return { kurz: es.find((e) => e.b === "dublin" || e.a === "dublin" && e.km < 3000), lang: es.find((e) => (e.a === "frankfurt" || e.b === "frankfurt") && e.km > 5000) };
+  };
+  const gross = bau("a320");
+  // Wer in Dublin einsteigt und nach Bangalore will, sitzt in beiden Flugzeugen: gleich viele Umsteiger auf beiden.
+  assert.ok(gross.kurz.umsteiger > 20, "Umsteiger " + gross.kurz.umsteiger);
+  assert.ok(Math.abs(gross.kurz.umsteiger - gross.lang.umsteiger) < 1);
+  assert.ok(gross.kurz.umVon.bangalore > 0 && gross.lang.umVon.dublin > 0);
+  assert.ok(gross.kurz.gaeste <= 2 * gross.kurz.kap + 1e-6 && gross.lang.gaeste <= 2 * gross.lang.kap + 1e-6);
+  // Ist der Zubringer klein und voll, kommen auch auf der Langstrecke weniger Umsteiger an.
+  const klein = bau("libelle");
+  assert.ok(klein.lang.umsteiger < gross.lang.umsteiger * 0.7, klein.lang.umsteiger + " gegen " + gross.lang.umsteiger);
+  // Mit einem Direktflug Dublin–Bangalore steigen viel weniger um.
+  const direkt = bau("a320", true);
+  assert.ok(direkt.lang.umsteiger < gross.lang.umsteiger * 0.5, direkt.lang.umsteiger + " gegen " + gross.lang.umsteiger);
+});
+
+test("Umsteiger: Zwei Drehkreuze teilen sich dieselben Reisenden", () => {
+  const st = neu();
+  const R = Object.keys(st.airlines).find((x) => x !== P);
+  const bau = (aid, hub) => {
+    st.airlines[aid].geld = 1e9;
+    L.flughafen(st, hub).drehkreuz = aid; L.flughafen(st, hub).ausbau = 6;
+    for (const b of ["lissabon", "bangalore"]) { st.airlines[aid].geld = 1e9; assert.ok(L.linieAnlegen(st, aid, { a: hub, b, typ: "a350", pa: "gate", pb: "gate", stufe: "normal" }).ok, hub + " " + b); }
+  };
+  bau(P, "frankfurt");
+  const allein = Object.values(L.rechnung(st).linien).find((e) => e.aid === P && e.km > 5000).umVon.lissabon;
+  bau(R, "muenchen");
+  const geteilt = Object.values(L.rechnung(st).linien).find((e) => e.aid === P && e.km > 5000).umVon.lissabon;
+  assert.ok(allein > 5 && geteilt < allein * 0.75, allein + " -> " + geteilt);
 });
 
 test("Flugzeug tauschen: Das alte wird angerechnet, Linie und Plätze bleiben", () => {

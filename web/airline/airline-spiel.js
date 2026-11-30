@@ -918,7 +918,7 @@
     const karte2 = (ic, titel, gross, text) => el("div", { class: "dk-karte" }, el("span", { class: "gross-icon", text: ic }), el("b", { text: titel }), el("div", { class: "dk-gross", text: gross }), el("small", { class: "blass", text }));
     fenster("drehkreuz", c.name + " wird dein Drehkreuz", "Pro Flughafen gibt es nur ein Drehkreuz. Wer zuerst kauft, hat es.", [
       el("div", { class: "dk-reihe" },
-        karte2("🔁", "Umsteiger", "+" + Math.round(R.drehkreuzGaeste * 100) + " %", "mehr Gäste ab " + c.name + ". Jede weitere Linie dort bringt den anderen noch mehr, vor allem langen Strecken"),
+        karte2("🔁", "Umsteiger", "+" + Math.round(R.drehkreuzGaeste * 100) + " %", "mehr Gäste ab " + c.name + ". Wer zwischen zwei deiner Ziele reist, steigt hier um, wenn auf beiden Flügen Platz ist"),
         karte2("🛡️", "Platz sicher", R.drehkreuzPlaetze.gate + " + " + R.drehkreuzPlaetze.vorfeld, "Gates und Vorfeld nur für dich, auch wenn " + c.name + " voll ist"),
         karte2("💶", "Weniger Kosten", "−" + Math.round(R.drehkreuzRabatt * 100) + " %", "Miete und Landegebühren in " + c.name)),
       el("div", { class: "blass mini", text: "Einmal zahlen, keine laufenden Kosten. Dein erstes Drehkreuz kostet überall " + geld(R.drehkreuzErstes) + ", jedes weitere mehr." }),
@@ -1175,7 +1175,7 @@
         el("div", {}, el("small", { class: "blass", text: "Gewinn am Tag" }), el("b", { class: "gross zahl", style: { color: farbeGewinn(e.gewinn || 0) }, text: geld(e.gewinn || 0, true) })),
         kurve((f.verlauf || []).slice(-14), 90, 30, null, { null: true })),
       el("div", { class: "auslastung" }, el("i", { style: { width: Math.round(Math.min(1, e.auslastung || 0) * 100) + "%", background: (e.auslastung || 0) > 0.9 ? "#4ADE80" : (e.auslastung || 0) > 0.6 ? "#FACC15" : "#F87171" } })),
-      el("small", { class: "blass", text: Math.round((e.auslastung || 0) * 100) + " % besetzt · " + Math.round(e.gaeste || 0) + " Gäste" + (e.umsteiger >= 10 ? " (davon " + Math.round(e.umsteiger) + " Umsteiger)" : "") + " · " + (Math.round((e.fluege || 0) * 10) / 10).toLocaleString("de-DE") + " Flüge am Tag" }),
+      el("small", { class: "blass", text: Math.round((e.auslastung || 0) * 100) + " % besetzt · " + Math.round(e.gaeste || 0) + " Gäste" + (e.umsteiger >= 10 ? " (davon " + Math.round(e.umsteiger) + " Umsteiger" + (L.umHerkunft(e.umVon, 2) ? ", vor allem " + L.umHerkunft(e.umVon, 2) : "") + ")" : "") + " · " + (Math.round((e.fluege || 0) * 10) / 10).toLocaleString("de-DE") + " Flüge am Tag" }),
       el("div", { class: "spaltentitel", text: "Preis" }),
       el("div", { class: "segment" }, ["angreifen", "normal", "abschoepfen"].map((k) =>
         el("button", { class: l.stufe === k ? "an" : "", onclick: () => { L.preisStufe(st, P, fid, k); nachAktion(); zeigeLinie(fid); } },
