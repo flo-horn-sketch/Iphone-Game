@@ -3089,14 +3089,17 @@
       if (pct>maxAktien+1e-8) continue;
       const erloes=verkaufErloes(st,aid,pct,aid);
       const rahmenNach=Math.max(REGELN.kreditMin,runde((wert+erloes)*REGELN.kreditAnteil,REGELN.kreditSchritt));
-      const zinsTag=kreditKostenTag(st,aid,a.kredit+kredit,rahmenNach)-vorher;
+      const zinsGesamtTag=kreditKostenTag(st,aid,a.kredit+kredit,rahmenNach);
+      const zinsTag=zinsGesamtTag-vorher;
       const anteilGewinn=Math.max(0,gewinn-zinsTag)*tage*pct/100;
       const dividenden=anteilGewinn*REGELN.dividende;
       const abschlag=pct*kurs(st,aid)-erloes;
       const kosten=zinsTag*tage+abschlag+anteilGewinn;
       varianten.push({art:pct && kredit>1e-6 ? "mischung" : pct ? "anteile" : "kredit",
         kredit,aktien:pct,erloes,zinsTag,dividenden,abschlag,anteilGewinn,kosten,eigenDanach:eigen-pct,
-        restschuld:a.kredit+kredit,mehrheitVerloren:eigen>=51 && eigen-pct<51});
+        restschuld:a.kredit+kredit,freierRahmen:Math.max(0,rahmenNach-a.kredit-kredit),
+        zinsGesamtTag,zinsdeckung:zinsGesamtTag>0 ? (gewinn+vorher)/zinsGesamtTag : null,
+        zahlungen:zinsTag*tage+dividenden,mehrheitVerloren:eigen>=51 && eigen-pct<51});
     }
     const sicher=v=>Number(v.mehrheitVerloren);
     const empfehlung=varianten.slice().sort((x,y)=>sicher(x)-sicher(y) || x.kosten-y.kosten)[0] || null;
