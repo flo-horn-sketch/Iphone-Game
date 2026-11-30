@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap">
 <style>
-/* Festes Spielfeld 844 × 390 (iPhone quer), skaliert auf jede Bildschirmgröße. */
+/* Festes Spielfeld 844 × 390 (Handy quer), skaliert auf jede Bildschirmgröße (iPhone und Android). */
 :root {
   --nacht: #0B1622;
   --meer: #10263A;
@@ -385,6 +385,9 @@ body.anleitung-an > :not(.anleitung) { display: none !important; }
 .anleitung-ic { width: 36px; height: 36px; display: grid; place-items: center; font-size: 26px; flex: none; }
 .anleitung-ic .ico { width: 36px; height: 36px; font-size: 26px; }
 .anleitung-ic.klein-logo { border-radius: 9px; }
+.anleitung-knopf { background: #F2C14E; color: #0B1622; border-radius: 14px; padding: 14px 22px; font-size: 18px; font-weight: 800; width: 100%; max-width: 420px; }
+.anleitung-knopf[hidden] { display: none; }
+.anleitung-oder { font-size: 13px !important; }
 @media (max-height: 500px) {
   .anleitung { gap: 6px; }
   .anleitung-logo { width: 48px; height: 48px; border-radius: 11px; }
@@ -392,6 +395,7 @@ body.anleitung-an > :not(.anleitung) { display: none !important; }
   .anleitung p { font-size: 13px; }
   .anleitung ol { gap: 6px; margin-top: 4px; max-width: 520px; }
   .anleitung li { padding: 7px 12px; font-size: 14px; }
+  .anleitung-knopf { padding: 9px 18px; font-size: 16px; }
 }
 
 .rat { display: flex; align-items: flex-start; gap: 7px; background: rgba(110,198,255,.09); border: 1px solid rgba(110,198,255,.35); border-radius: 10px; padding: 6px 8px; }
@@ -807,7 +811,7 @@ button.gt-zeile.offen { border-color: rgba(255,255,255,.22); background: rgba(25
 </style>
 
 <div id="rahmen"><div id="feld"></div></div>
-<div id="drehen" role="status"><div class="telefon"></div><div>Dreh dein iPhone quer</div></div>
+<div id="drehen" role="status"><div class="telefon"></div><div>Dreh dein Handy quer</div></div>
 
 <script src="airline-laden.js?v=__VERSION__" charset="utf-8"></script>
 <script src="airline-ton.js?v=__VERSION__" charset="utf-8"></script>
