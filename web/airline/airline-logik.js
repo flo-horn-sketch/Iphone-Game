@@ -526,34 +526,34 @@
     { kurz: "ay", name: "Finnair", farbe: "#9CC3E6", farbe2: "#0B1560" },
   ];
 
-  // Rund 25 Rivalen, nur Name und Farbe (Florian, 2026-11-29). Etwa fünf je Kontinent, Ozeanien weniger.
+  // Reale Marken nach Region und Spielstil. Die KI-Charaktere gehören zum Spiel.
   // groesse: wie groß sie am Anfang sind (1 klein bis 5 Platzhirsch).
   const RIVALEN = [
-    { id: "r1", name: "Kontinentia", art: "vorsichtig", farbe: "#B48CF2", r: "europa", groesse: 5 },
-    { id: "r2", name: "Rheinflug", art: "jaeger", farbe: "#E0607E", r: "europa", groesse: 4 },
-    { id: "r3", name: "Polarwind", art: "edel", farbe: "#5AB0FF", r: "europa", groesse: 3 },
-    { id: "r4", name: "Sonnair", art: "billig", farbe: "#E9A23B", r: "europa", groesse: 2 },
-    { id: "r5", name: "Alpina", art: "ehrgeizig", farbe: "#8FD694", r: "europa", groesse: 1 },
-    { id: "r6", name: "Prärieair", art: "jaeger", farbe: "#6C8CF5", r: "nordamerika", groesse: 5 },
-    { id: "r7", name: "Küstenflug", art: "edel", farbe: "#F08A5D", r: "nordamerika", groesse: 3 },
-    { id: "r8", name: "Seenland Air", art: "vorsichtig", farbe: "#4FC3C9", r: "nordamerika", groesse: 2 },
-    { id: "r9", name: "Goldstaat", art: "ehrgeizig", farbe: "#E8C547", r: "nordamerika", groesse: 3 },
-    { id: "r10", name: "Nordlicht", art: "billig", farbe: "#9AD1F5", r: "nordamerika", groesse: 1 },
-    { id: "r11", name: "Andenair", art: "ehrgeizig", farbe: "#7FD3C4", r: "suedamerika", groesse: 3 },
-    { id: "r12", name: "Condora", art: "billig", farbe: "#D97A3A", r: "suedamerika", groesse: 2 },
-    { id: "r13", name: "Amazonia", art: "vorsichtig", farbe: "#5BBF6A", r: "suedamerika", groesse: 1 },
-    { id: "r14", name: "Savannair", art: "ehrgeizig", farbe: "#C9785B", r: "afrika", groesse: 2 },
-    { id: "r15", name: "Sahelflug", art: "billig", farbe: "#E3B05B", r: "afrika", groesse: 2 },
-    { id: "r16", name: "Kapwind", art: "vorsichtig", farbe: "#6FA8DC", r: "afrika", groesse: 1 },
-    { id: "r17", name: "Wüstenfalke", art: "edel", farbe: "#D4A373", r: "asien", groesse: 4, start: "dubai" },
-    { id: "r18", name: "Oasis Air", art: "jaeger", farbe: "#A3C4BC", r: "asien", groesse: 2, start: "doha" },
-    { id: "r19", name: "Pazifica", art: "jaeger", farbe: "#F0D35A", r: "asien", groesse: 5 },
-    { id: "r20", name: "Lotusair", art: "ehrgeizig", farbe: "#F49AC2", r: "asien", groesse: 3 },
-    { id: "r21", name: "Monsun", art: "billig", farbe: "#7EA8BE", r: "asien", groesse: 2 },
-    { id: "r22", name: "Kirschblüte", art: "edel", farbe: "#FFB3C6", r: "asien", groesse: 3, start: "tokio" },
-    { id: "r23", name: "Seidenstraße", art: "vorsichtig", farbe: "#C7A27C", r: "asien", groesse: 1 },
-    { id: "r24", name: "Südkreuz", art: "ehrgeizig", farbe: "#64B6AC", r: "ozeanien", groesse: 3 },
-    { id: "r25", name: "Koralle", art: "billig", farbe: "#FF8C7A", r: "ozeanien", groesse: 1 },
+    { id: "r1", name: "British Airways", ersatz: "Virgin Atlantic", alterName: "Kontinentia", art: "vorsichtig", farbe: "#B48CF2", r: "europa", groesse: 5 },
+    { id: "r2", name: "Air France", ersatz: "Corsair", alterName: "Rheinflug", art: "jaeger", farbe: "#E0607E", r: "europa", groesse: 4 },
+    { id: "r3", name: "Turkish Airlines", ersatz: "SWISS", alterName: "Polarwind", art: "edel", farbe: "#5AB0FF", r: "europa", groesse: 3 },
+    { id: "r4", name: "Pobeda", ersatz: "Ryanair", alterName: "Sonnair", art: "billig", farbe: "#E9A23B", r: "europa", groesse: 2 },
+    { id: "r5", name: "Lufthansa", ersatz: "Condor", alterName: "Alpina", art: "ehrgeizig", farbe: "#8FD694", r: "europa", groesse: 1 },
+    { id: "r6", name: "American Airlines", ersatz: "JetBlue", alterName: "Prärieair", art: "jaeger", farbe: "#6C8CF5", r: "nordamerika", groesse: 5 },
+    { id: "r7", name: "Delta Air Lines", ersatz: "Alaska Airlines", alterName: "Küstenflug", art: "edel", farbe: "#F08A5D", r: "nordamerika", groesse: 3 },
+    { id: "r8", name: "United Airlines", ersatz: "Air Canada", alterName: "Seenland Air", art: "vorsichtig", farbe: "#4FC3C9", r: "nordamerika", groesse: 2 },
+    { id: "r9", name: "Aeroméxico", ersatz: "Volaris", alterName: "Goldstaat", art: "ehrgeizig", farbe: "#E8C547", r: "nordamerika", groesse: 3 },
+    { id: "r10", name: "Southwest Airlines", ersatz: "Frontier Airlines", alterName: "Nordlicht", art: "billig", farbe: "#9AD1F5", r: "nordamerika", groesse: 1 },
+    { id: "r11", name: "LATAM Brasil", ersatz: "Azul", alterName: "Andenair", art: "ehrgeizig", farbe: "#7FD3C4", r: "suedamerika", groesse: 3 },
+    { id: "r12", name: "Flybondi", ersatz: "JetSMART", alterName: "Condora", art: "billig", farbe: "#D97A3A", r: "suedamerika", groesse: 2 },
+    { id: "r13", name: "GOL", ersatz: "Avianca", alterName: "Amazonia", art: "vorsichtig", farbe: "#5BBF6A", r: "suedamerika", groesse: 1 },
+    { id: "r14", name: "EgyptAir", ersatz: "Ethiopian Airlines", alterName: "Savannair", art: "ehrgeizig", farbe: "#C9785B", r: "afrika", groesse: 2 },
+    { id: "r15", name: "FlySafair", ersatz: "Air Arabia Maroc", alterName: "Sahelflug", art: "billig", farbe: "#E3B05B", r: "afrika", groesse: 2 },
+    { id: "r16", name: "Air Peace", ersatz: "Airlink", alterName: "Kapwind", art: "vorsichtig", farbe: "#6FA8DC", r: "afrika", groesse: 1 },
+    { id: "r17", name: "Emirates", ersatz: "Etihad Airways", alterName: "Wüstenfalke", art: "edel", farbe: "#D4A373", r: "asien", groesse: 4, start: "dubai" },
+    { id: "r18", name: "Qatar Airways", ersatz: "Oman Air", alterName: "Oasis Air", art: "jaeger", farbe: "#A3C4BC", r: "asien", groesse: 2, start: "doha" },
+    { id: "r19", name: "ANA", ersatz: "EVA Air", alterName: "Pazifica", art: "jaeger", farbe: "#F0D35A", r: "asien", groesse: 5 },
+    { id: "r20", name: "Singapore Airlines", ersatz: "Cathay Pacific", alterName: "Lotusair", art: "ehrgeizig", farbe: "#F49AC2", r: "asien", groesse: 3 },
+    { id: "r21", name: "China United Airlines", ersatz: "Spring Airlines", alterName: "Monsun", art: "billig", farbe: "#7EA8BE", r: "asien", groesse: 2 },
+    { id: "r22", name: "Japan Airlines", ersatz: "STARLUX Airlines", alterName: "Kirschblüte", art: "edel", farbe: "#FFB3C6", r: "asien", groesse: 3, start: "tokio" },
+    { id: "r23", name: "China Eastern Airlines", ersatz: "China Southern Airlines", alterName: "Seidenstraße", art: "vorsichtig", farbe: "#C7A27C", r: "asien", groesse: 1 },
+    { id: "r24", name: "Qantas", ersatz: "Air New Zealand", alterName: "Südkreuz", art: "ehrgeizig", farbe: "#64B6AC", r: "ozeanien", groesse: 3 },
+    { id: "r25", name: "Jetstar", ersatz: "Virgin Australia", alterName: "Koralle", art: "billig", farbe: "#FF8C7A", r: "ozeanien", groesse: 1 },
   ];
 
   // Wie leicht der Start auf einem Kontinent ist (Florian: Europa und Nordamerika leichter, Australien schwerer).
@@ -1571,6 +1571,7 @@
     const n = String(name || "").replace(/\s+/g, " ").trim().slice(0, 28);
     if (!n) return false;
     st.airlines[aid].name = n;
+    if (aid === SPIELER) rivalenBenennen(st);
     return true;
   }
 
@@ -1988,6 +1989,18 @@
   const RIVALEN_GELD = { 1: 1500000, 2: 3000000, 3: 5000000, 4: 8000000, 5: 12000000 };
   const START_TYP = { 1: 1400000, 2: 2200000, 3: 3300000, 4: 3700000, 5: 7500000 };     // teuerstes Flugzeug der Startflotte
   const RIVALEN_FLOTTE = { 1: 1, 2: 3, 3: 5, 4: 7, 5: 10 };
+  function rivalenBenennen(st) {
+    const spieler = st.airlines[SPIELER];
+    const vergleich = name => name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/gi, "").toLowerCase();
+    const belegt = vergleich(spieler.name);
+    for (const r of RIVALEN) {
+      const airline = st.airlines[r.id];
+      if (!airline) continue;
+      if (airline.name === r.alterName || vergleich(airline.name) === belegt) {
+        airline.name = vergleich(r.name) === belegt ? r.ersatz : r.name;
+      }
+    }
+  }
   function rivalenAufstellen(st) {
     const g = GEGNER[st.gegner];
     const vergeben = new Set();
@@ -2005,6 +2018,7 @@
       const eigen = 28 + Math.round(zufall(st) * 14);
       st.aktien[R.id] = { halter: { [R.id]: eigen, boerse: 100 - eigen }, kurs: 0, verlauf: [] };
     }
+    rivalenBenennen(st);
     // Startflotten: abwechselnd, damit die Großen nicht alles zuerst belegen.
     for (let runde = 0; runde < 13; runde++) {
       for (const R of RIVALEN) {
@@ -3090,6 +3104,7 @@
     for (const a of Object.values(st.airlines)) {
       if (!Number.isFinite(a.sterne)) a.sterne = 3;
     }
+    rivalenBenennen(st);
     st.manager = managerPruefen(st.manager);
     zieleUmrechnen(st);
     for (const aid of st.reihenfolge || []) { const a = st.airlines[aid]; if (aid !== SPIELER && a && a.verlauf && a.verlauf.length > 40) a.verlauf = a.verlauf.slice(-40); }

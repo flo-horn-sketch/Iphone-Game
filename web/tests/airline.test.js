@@ -1149,3 +1149,19 @@ test("Ein bequemer Economy-Sitz erzielt den Aufpreis bei den passenden Gästen",
   a.grundsaetze = { ...L.VORLAGEN.billig };
   assert.equal(L.economyPreis(a, 1000, spar, 200), 193);
 });
+
+test("Rivalen haben eindeutige Marken bei Spielerwahl, Umbenennung und Laden", () => {
+  const st = neu({ name: "EMIRATES" });
+  const namen = L.RIVALEN.flatMap(r => [r.name, r.ersatz]);
+  assert.equal(new Set(namen).size, 50);
+  assert.equal(st.airlines.r17.name, "Etihad Airways");
+  assert.equal(st.airlines.r18.name, "Qatar Airways");
+  L.umbenennen(st, P, "  etihad  airways  ");
+  assert.equal(st.airlines.r17.name, "Emirates");
+  for (const r of L.RIVALEN) st.airlines[r.id].name = r.alterName;
+  const geladen = L.laden(JSON.stringify(st));
+  const alle = Object.values(geladen.airlines).map(a => a.name.toLowerCase());
+  assert.equal(new Set(alle).size, 26);
+  assert.equal(geladen.airlines.r25.name, "Jetstar");
+  assert.deepEqual(geladen.airlines.r25.flotte, st.airlines.r25.flotte);
+});
