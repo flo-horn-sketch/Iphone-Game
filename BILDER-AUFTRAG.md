@@ -195,30 +195,31 @@ Allgemeiner Stil wie oben. Gebäude als freundliche, leicht schräg von oben ges
 | `hq-5.png` | 1536 × 768 | Weitläufiger Airline-Campus: mehrere moderne Gebäude, Grünflächen, Wartungshalle und Schulungszentrum im Hintergrund, ein Großraumflugzeug rollt vorbei. Eindrucksvoll. |
 | `abt-tanklager.png` | 1024 × 768 | Tanklager am Flughafen: drei runde weiße Tanks mit goldenem Streifen, Tankwagen davor. |
 | `abt-wartung.png` | 1024 × 768 | Große Wartungshalle mit offenem Tor, darin ein Jet mit geöffneter Triebwerksverkleidung, Arbeitsbühnen und Techniker. |
+| `abt-kueche.png` | 1024 × 768 | Helle Airline-Cateringküche am Flughafen. Köche bereiten Mahlzeiten für Bordtrolleys vor, Edelstahl und warmes Licht. |
 | `abt-schulung.png` | 1024 × 768 | Schulungszentrum für Flugbegleiter: Kabinen-Nachbau im Raum, Trainerin zeigt einer Gruppe in Uniform den Service am Wagen. |
 | `abt-finanzen.png` | 1024 × 768 | Finanzabteilung: helles Büro mit großen Bildschirmen voller Kurskurven, Blick aufs Vorfeld. |
 | `abt-analyse.png` | 1024 × 768 | Analyse-Abteilung: Team an einem großen Tisch mit leuchtender Weltkarte und Fluglinien als Bögen. |
 | `air-flugsteig.png` | 1536 × 768 | Eigener Flugsteig an einem Terminal von schräg oben: ein langer Arm mit vielen Fluggastbrücken, an denen Flugzeuge in derselben Lackierung stehen, am Ende eine Baustelle für weitere Gates. |
 
-Klassen: die Kabine von innen, Blick nach vorn, ohne Menschen oder mit wenigen ohne erkennbare Gesichter. Jede Stufe sichtbar besser als die vorige, damit man den Ausbau sieht. Der Sitzabstand ist in allen Stufen einer Klasse gleich.
+Klassen: die Kabine von innen, Blick nach vorn, ohne Menschen oder mit wenigen ohne erkennbare Gesichter. Jede Stufe sichtbar besser als die vorige, damit man den Ausbau sieht. Innerhalb jeder Klasse bleiben Kamerawinkel, Anordnung, Sitzabstand und Grundfläche gleich. Jede Stufe wirkt durch Material, Form und sichtbare Sitzfunktionen hochwertiger. Keine Speisen, Getränke oder Menütabletts in den Kabinenbildern.
 
 | Datei | Größe | Prompt |
 |---|---|---|
-| `klasse-eco-1.png` | 1024 × 768 | Schlichte Economy-Kabine, einfache Sitze, Klapptische, kein Bildschirm. |
-| `klasse-eco-2.png` | 1024 × 768 | Wie Stufe 1, auf jedem Tisch ein Becher Wasser und ein kleiner Snack. |
-| `klasse-eco-3.png` | 1024 × 768 | Economy mit Bildschirm in jeder Rückenlehne, warmes Licht. |
-| `klasse-eco-4.png` | 1024 × 768 | Economy mit Bildschirmen, serviertes Menü auf den Tischen, Kissen und Decke. |
-| `klasse-eco-5.png` | 1024 × 768 | Hochwertige Economy: Ledersitze, Stimmungslicht, gutes Menü mit Glas Wein, Kopfhörer. |
-| `klasse-business-1.png` | 1024 × 768 | Business auf der Kurzstrecke: Economy-Sitze, der Mittelplatz frei mit kleinem Tischchen. |
-| `klasse-business-2.png` | 1024 × 768 | Breite Business-Sitze, zwei und zwei, warmes Menü auf Porzellan. |
-| `klasse-business-3.png` | 1024 × 768 | Liegesitze in Business, Decken, im Hintergrund Blick in eine Lounge. |
-| `klasse-business-4.png` | 1024 × 768 | Business mit Flachbetten in Fischgrätanordnung, Gourmet-Teller. |
-| `klasse-business-5.png` | 1024 × 768 | Business mit Flachbett und eigenem Gangzugang für jeden Platz, Schiebetür halbhoch, Sterneküche. |
-| `klasse-first-1.png` | 1024 × 768 | First: wenige Flachbetten mit viel Platz, Gourmet-Menü. |
-| `klasse-first-2.png` | 1024 × 768 | First mit breiteren Flachbetten, Tischdecke, Champagnerglas. |
-| `klasse-first-3.png` | 1024 × 768 | First-Suite mit eigenem Schrank und großem Bildschirm. |
-| `klasse-first-4.png` | 1024 × 768 | First-Suite, Flugbegleiter serviert à la carte am gedeckten Tisch. |
-| `klasse-first-5.png` | 1024 × 768 | Geschlossene First-Suite mit Tür, Sessel und Bett getrennt, angedeutete Dusche an Bord. |
+| `klasse-eco-1.png` | 1024 × 768 | Einfacher Stoffsitz mit fester Kopfstütze. |
+| `klasse-eco-2.png` | 1024 × 768 | Konturierter Sitz mit besserer Polsterung. |
+| `klasse-eco-3.png` | 1024 × 768 | Verstellbare Kopfstütze mit Seitenflügeln. |
+| `klasse-eco-4.png` | 1024 × 768 | Ergonomische Rückenlehne mit verstellbarer Neigung. |
+| `klasse-eco-5.png` | 1024 × 768 | Hochwertiger Sitz mit fein einstellbarer Lordosenstütze und edlen Bezügen. |
+| `klasse-business-1.png` | 1024 × 768 | Gepolsterter Sitz mit eigener Armlehne. |
+| `klasse-business-2.png` | 1024 × 768 | Kontursitz mit verstellbarer Kopfstütze. |
+| `klasse-business-3.png` | 1024 × 768 | Liegesitz mit ausfahrbarer Beinstütze. |
+| `klasse-business-4.png` | 1024 × 768 | Auf Langstrecken vollständig flaches Bett. |
+| `klasse-business-5.png` | 1024 × 768 | Flachbett mit individueller Einstellung und seitlichem Sichtschutz. |
+| `klasse-first-1.png` | 1024 × 768 | Gepolsterter Einzelsitz mit Flachbettfunktion. |
+| `klasse-first-2.png` | 1024 × 768 | Flachbett mit einstellbaren Polsterzonen. |
+| `klasse-first-3.png` | 1024 × 768 | Sitz mit Bettfunktion und hoher seitlicher Abschirmung. |
+| `klasse-first-4.png` | 1024 × 768 | Suite-Sitz mit verschließbarer Tür. |
+| `klasse-first-5.png` | 1024 × 768 | Suite-Sitz mit verstellbarer Liegehärte, feinen Materialien und integrierter Lesebeleuchtung. |
 
 Symbole (Regeln wie in Abschnitt 8, 256 × 256, durchsichtiger Hintergrund):
 
@@ -227,6 +228,7 @@ Symbole (Regeln wie in Abschnitt 8, 256 × 256, durchsichtiger Hintergrund):
 | `ico-hq.png` | 256 × 256 | Bürogebäude mit kleinem Flugzeug darüber |
 | `ico-tanklager.png` | 256 × 256 | runder Tank mit goldenem Tropfen |
 | `ico-wartung.png` | 256 × 256 | Schraubenschlüssel vor einem Triebwerk |
+| `ico-kueche.png` | 256 × 256 | Goldene Servierhaube über einem Tablett, transparenter Hintergrund. |
 | `ico-schulung.png` | 256 × 256 | Flugbegleiter-Mütze mit goldenem Stern |
 | `ico-finanzen.png` | 256 × 256 | Aktenkoffer mit Kurslinie |
 | `ico-analyse.png` | 256 × 256 | Lupe über einer Fluglinie mit zwei Punkten |

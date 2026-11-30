@@ -23,7 +23,7 @@ Heute: Start irgendwo auf der Welt mit 1,1 Mio und ohne Flugzeug. Rivalen starte
 6. Je größer das Hauptquartier, desto **bessere Abteilungen** kann man dazukaufen. Jede Abteilung hat **mehrere Ausbaustufen**, und **alles kostet**.
 7. Die Abteilungen:
    - **Öllager (Tanklager):** Man kauft mehr Kerosin auf einmal und bekommt einen Rabatt.
-   - **Küche (Gourmetküche):** Das Essen in den Flugzeugen wird besser. Service soll **durch Ausbau entstehen**, nicht einfach gewählt werden. (Siehe Punkt 13: Essen steckt jetzt in den Klassen-Stufen.)
+   - **Küche:** Eigene Abteilung und eigener Menüpunkt „Küche“. Ihr Ausbau verbessert das Essen an Bord für Economy, Business und First.
    - **Wartung:** Flugzeuge brauchen mit der Zeit Wartung. Ohne Wartungshalle müssen sie **alle 3 Tage** zur Wartung, je besser die Halle, desto länger fliegen sie ohne Wartung und desto kürzer fallen sie aus.
    - **Service-Schulung:** Das Bordpersonal wird geschult, mehrere Stufen.
    - **Finanzabteilung (Broker):** braucht man für die Aktien.
@@ -43,7 +43,7 @@ Heute: Start irgendwo auf der Welt mit 1,1 Mio und ohne Flugzeug. Rivalen starte
     - **Economy** hat man von Anfang an (Stufe 1) und baut sie aus. **Business** und **First** gibt es erst, wenn man ihre erste Stufe gebaut hat, danach ebenfalls ausbaubar.
     - Der **Platz je Sitz bleibt in jeder Stufe gleich** (ein fester Standard je Klasse). Nur die Qualität steigt. Sitzabstand ist nicht mehr einstellbar.
     - **Bessere Qualität erlaubt höhere Preise.**
-    - Die **vier Gästearten bleiben** (Sparfüchse, Familien, Geschäftsreisende, Genießer). Florian wollte sie erst weglassen, dann: "Nee, obwohl lass die Gästearten drin. Das finde ich gut." Jede Gästeart hat weiter eine Erwartung an ihre Klasse, jetzt gemessen an der Klassen-Stufe statt an Sitz und Essen.
+    - Die **vier Gästearten bleiben** (Sparfüchse, Familien, Geschäftsreisende, Genießer). Florian wollte sie erst weglassen, dann: "Nee, obwohl lass die Gästearten drin. Das finde ich gut." Jede Gästeart hat weiter eine Erwartung an ihre Klasse, für den Sitzkomfort gemessen an der Klassen-Stufe, für das Essen an der Küchenstufe.
     - Florian sagt selbst: **muss noch ausgearbeitet werden.** Dieser Teil ist ein Entwurf, siehe "Offene Fragen zum Service".
 14. Die **Verwaltungskosten** (`REGELN.verwaltung`) fallen weg. Das baut gerade ein eigener Pull Request aus (Branch eines anderen Claude-Threads); bitte auf dessen Stand aufbauen, sobald er auf main ist.
 
@@ -56,7 +56,7 @@ Wo Florians Wunsch dem heutigen Spiel widerspricht, gilt bis auf Weiteres:
 - **Mehrere Airlines an einem Flughafen**: Höchstens zwei Airlines haben denselben Flughafen als Drehkreuz, jede mit eigenem Flugsteig (wie in echt London mit British Airways und Virgin, Dubai mit Emirates und flydubai).
 - **Eigener Flugsteig**: nur Gates (kein Vorfeld), einzeln anbaubar, keine Versteigerung, keine Obergrenze. Wer am Drehkreuz einer anderen Airline landet, nutzt die geteilten Plätze wie heute.
 - **Hauptquartier begrenzt die Flotte**: Mehr Flugzeuge als die Stufe erlaubt kann man nicht kaufen (Übernahmen gehen trotzdem, dann aber kein Kauf mehr bis zum Ausbau).
-- **Küche**: Weil jede Klassen-Stufe Sitz, Essen und Kleinigkeiten zusammen verbessert, geht die Küche als eigenes Gebäude in den Klassen auf (offene Frage an Florian).
+- **Küche:** Eigener Ausbau für das Bordessen. Jede der drei Klassen verbessert ausschließlich ihre Bestuhlung und deren Funktionen.
 - **Analyse und Controller**: Die Assistenten (`ASSISTENTEN`, `einstellen`) fallen weg. Analyse-Abteilung Stufe 1 bis 3 übernimmt die Sterne des Analysten (`schaetzFehler`, Empfehlungen in `rat`). Der Wochenbericht des Controllers kommt mit der Finanzabteilung.
 - **Wartung** war früher von Florian abgelehnt. Sein neuer Wunsch gilt.
 - **Rivalen** haben dieselben Abteilungen und bauen sie menschlich aus. Sie unterscheiden sich nur noch in Tempo und Reihenfolge (der eine zuerst Wartung und Tanklager, der andere zuerst Business und Schulung), alle mit dem Ziel Premium.
@@ -77,17 +77,19 @@ Bezug: Flugzeuge kosten im Spiel 0,75 Mio (ATR 72) bis 13,5 Mio (A380), ein Gate
 | 4 | Konzernzentrale | 100 | 15 Mio | 60.000 € |
 | 5 | Campus | ohne Grenze | 40 Mio | 120.000 € |
 
-**Klassen** (Entwurf, je fünf Stufen; Stufe n ab Hauptquartier-Stufe n, Business frühestens ab Bürohaus, First frühestens ab Zentrale). Eine Stufe verbessert alles in dieser Klasse auf einmal: Sitz, Essen, Getränke, Unterhaltung, Gepäck, Lounge. Der Platz je Sitz bleibt gleich (Economy 1, Business etwa 2,5 auf Kurz- und 4 auf Langstrecke, First etwa 6,5 Economy-Sitze).
+**Klassen** (Entwurf, je fünf Stufen; Stufe n ab Hauptquartier-Stufe n, Business frühestens ab Bürohaus, First frühestens ab Zentrale). Jede Stufe verbessert ausschließlich die Sitze und ihre Funktionen. Der Platz je Sitz bleibt gleich (Economy 1, Business etwa 2,5 auf Kurz- und 4 auf Langstrecke, First etwa 6,5 Economy-Sitze).
 
 | Stufe | Economy | Business | First |
 |---|---|---|---|
-| 1 | Standardsitz, Essen zum Kaufen | Economy-Sitz mit freiem Nachbarsitz, Snack | Flachbett, Gourmet-Menü |
-| 2 | Wasser und Snack gratis | Breiter Sitz, warmes Menü | Flachbett mit mehr Platz, Sterneküche |
-| 3 | Bildschirm am Sitz, Menü auf Langstrecke | Liegesitz, Lounge am Drehkreuz | Suite, Chauffeur zum Flugzeug |
-| 4 | Menü auch auf Kurzstrecke, mehr Freigepäck | Flachbett auf Langstrecke, Gourmet | Suite, à la carte |
-| 5 | Gutes Menü, WLAN, Premium-Gefühl | Flachbett mit eigenem Gang, Sterneküche | Suite mit Tür, Dusche an Bord (A380) |
+| 1 | Einfacher Stoffsitz mit fester Kopfstütze | Gepolsterter Sitz mit eigener Armlehne | Gepolsterter Einzelsitz mit Flachbettfunktion |
+| 2 | Konturierter Sitz mit besserer Polsterung | Kontursitz mit verstellbarer Kopfstütze | Flachbett mit einstellbaren Polsterzonen |
+| 3 | Verstellbare Kopfstütze mit Seitenflügeln | Liegesitz mit ausfahrbarer Beinstütze | Sitz mit Bettfunktion und hoher seitlicher Abschirmung |
+| 4 | Ergonomische Rückenlehne mit verstellbarer Neigung | Auf Langstrecken vollständig flaches Bett | Suite-Sitz mit verschließbarer Tür |
+| 5 | Hochwertiger Sitz mit fein einstellbarer Lordosenstütze und edlen Bezügen | Flachbett mit individueller Einstellung und seitlichem Sichtschutz | Suite-Sitz mit verstellbarer Liegehärte, feinen Materialien und integrierter Lesebeleuchtung |
 
-Vorschlag Wirkung: Jede Stufe hebt den Preis, den Reisende in dieser Klasse gern zahlen, um etwa 6 % (Economy) bis 10 % (Business, First), und bei gleichem Preis wählen Reisende die Airline mit der besseren Stufe. Jede Stufe kostet einmalig und je Gast mehr (Essen, Ausstattung). Vorbild für "fester Platz, steigende Qualität": Kabinen-Nachrüstungen echter Airlines (Lufthansa Allegris, Emirates Premium-Umbau). Ziel: Jede Stufe lohnt sich irgendwann, die letzten erst mit großem Netz und vielen Langstrecken.
+Vorschlag Wirkung: Jede Stufe hebt den Preis, den Reisende in dieser Klasse gern zahlen, um etwa 6 % (Economy) bis 10 % (Business, First), und bei gleichem Preis wählen Reisende die Airline mit der besseren Stufe. Der Sitzumbau kostet einmalig. Das Bordessen wird ausschließlich über die Küche je verpflegtem Gast kalkuliert. Vorbild für "fester Platz, steigende Qualität": Kabinen-Nachrüstungen echter Airlines (Lufthansa Allegris, Emirates Premium-Umbau). Ziel: Jede Stufe lohnt sich irgendwann, die letzten erst mit großem Netz und vielen Langstrecken.
+
+**Küche:** Eigener Menüpunkt mit Ausbauvorschau und eigenem Bild. Als Entwurf für fünf Stufen: Basisverpflegung, Snackangebot, warme Mahlzeiten, Gourmetmenü, verfeinerte Menüauswahl. Kosten und Freischaltung der Küchenstufen sind noch zu kalibrieren.
 
 **Weitere Abteilungen**: Stufe 1 ab Bürohaus, Stufe 2 ab Zentrale, Stufe 3 ab Konzernzentrale. Ausnahme Analyse: Stufe 1 schon im Büro (damit die erste Strecke nicht blind gewählt wird). Jede Stufe kostet einmalig (Richtwert 0,5 / 2 / 6 Mio) plus Unterhalt am Tag (Personal).
 
@@ -111,12 +113,12 @@ Claude baut die Oberfläche auf diese Funktionen. Bitte genau diese Namen export
 
 - `HQ_STUFEN` (Liste: `id`, `name`, `flotteMax`, `preis`, `unterhalt`) und `ABTEILUNGEN` (je `id`: `name`, `stufen` mit `preis`, `unterhalt`, `abHq`, `text` in einfachen Worten).
 - `hqAusbauen(st, aid)` und `abteilungKaufen(st, aid, id)`: geben `{ ok, grund }` zurück (`grund`: `"geld"`, `"hq"`, `"max"`).
-- `ausbauVorschau(st, aid, id)` (für `"hq"`, jede Abteilung und `"gate"`): `{ preis, unterhalt, wirkung: [{ text, vorher, nachher }], gewinnVorher, gewinnNachher, tageBisBezahlt }`. Damit sieht man vor jedem Kauf, was er bewirkt.
+- `ausbauVorschau(st, aid, id)` (für `"hq"`, jede Abteilung einschließlich `"kueche"` und `"gate"`): `{ preis, unterhalt, wirkung: [{ text, vorher, nachher }], gewinnVorher, gewinnNachher, tageBisBezahlt }`. Damit sieht man vor jedem Kauf, was er bewirkt.
 - `flottenGrenze(st, aid)`: `{ jetzt, max, naechsteStufe }`.
 - `drehkreuzWahl(airlineIndex)`: erlaubte Orte und vorausgewählter Ort. `neuesSpiel({ ..., drehkreuz })`.
 - `flugsteig(st, aid)`: `{ stadt, gates, belegt }`, `gateAnbauen(st, aid)`.
 - `wartung(st, aid, fid)`: `{ faelligInTagen, inWartungBis, intervall, dauer }`; Flugzeuge in Wartung tragen ein Kennzeichen, das die Karte zeigen kann.
-- `klassen(st, aid)`: `{ eco, business, first }` mit Stufe (0 = nicht gebaut) und je Stufe `text` (was die Reisenden bekommen) und Preiswirkung.
+- `klassen(st, aid)`: `{ eco, business, first }` mit Stufe (0 = nicht gebaut) und je Stufe `text` (Sitz und Sitzfunktionen) und Preiswirkung.
 - Meldungen über `melden` auch für Rivalen ("Aurelia baut eine Wartungshalle").
 
 ## Bilder
@@ -126,9 +128,9 @@ Bitte nach den Regeln in `BILDER-AUFTRAG.md` erstellen und hochladen, Abschnitt 
 ## Offene Fragen zum Service (klärt Florian noch, bitte deine Meinung dazu)
 
 1. Bleibt die Aufteilung der Sitzklassen je Linie einstellbar (wie viel Business im Flugzeug), sobald die Klasse gebaut ist?
-2. Welche Klassen-Stufe erwartet jede Gästeart? Vorschlag: Sparfüchse Economy 1, Familien Economy 2, Geschäftsreisende Economy 3 oder Business 2, Genießer Economy 4, Business 3, First 2. Die Sterne entstehen weiter aus "bekommen gegen erwartet", dazu Schulung und Pünktlichkeit (Wartung).
+2. Welche Klassen-Stufe erwartet jede Gästeart? Vorschlag: Sparfüchse Economy 1, Familien Economy 2, Geschäftsreisende Economy 3 oder Business 2, Genießer Economy 4, Business 3, First 2. Die Sterne entstehen weiter aus "bekommen gegen erwartet", dazu separat das Essen aus der Küche, Schulung und Pünktlichkeit (Wartung).
 3. Bleiben die drei Preisstufen (Billiger, Normal, Teurer) je Linie, oder legt die Klassen-Stufe den Preis fest?
-4. Die Gründe je Gästeart (PR 82, "warum fliegen sie mit dir") nennen künftig die fehlende Klassen-Stufe statt Sitz oder Essen ("wünschen sich Business Stufe 3"). Passt das?
+4. Können die Gründe den konkreten Wunsch nennen, etwa „Auf Nachtflügen wünschen sie sich ein Flachbett“ oder „Sie wünschen sich eine warme Mahlzeit“, und auf den passenden Ausbau verweisen?
 
 ## Was wir von dir wissen wollen
 
@@ -151,11 +153,11 @@ Bitte nach den Regeln in `BILDER-AUFTRAG.md` erstellen und hochladen, Abschnitt 
 
 ### Wo im Code (Stand main 1fff2c7, Zeilen ungefähr)
 - `REGELN` (ab Zeile 15): Stellschrauben. Weg: `drehkreuzPreis`, `drehkreuzErstes`, `drehkreuzAufschlag`, `drehkreuzLinien`, `kiDrehkreuze`, `drehkreuzPlaetze`, `boerseAbDrehkreuz` (Börse hängt jetzt an der Finanzabteilung). Bleibt: `drehkreuzRabatt`, `drehkreuzGaeste`, alles zu Umsteigern.
-- `GRUNDSAETZE`, `VORLAGEN`, `KABINENDIENST`, `kabinenDienst`, `dienstSetzen`, `urteil`, `dienstFaktor` (ab Zeile 95): ersetzt durch die drei Klassen-Ausbauten. Sitzabstand fällt weg.
-- Gästearten (`GAESTE`, `mischung`, `STUFEN`, `gastGruende`, `gaesteUrteil`) bleiben. Die Erwartung je Gästeart und Klasse (heute `KABINENDIENST[..].soll` mit Sitz und Essen) wird eine Mindest-Stufe der Klasse, z. B. Geschäftsreisende erwarten Business Stufe 2, Genießer Stufe 3. Darunter kommen deutlich weniger, darüber etwas mehr und sie zahlen mehr (wie heute in `urteil`).
+- `GRUNDSAETZE`, `VORLAGEN`, `KABINENDIENST`, `kabinenDienst`, `dienstSetzen`, `urteil`, `dienstFaktor` (ab Zeile 95): ersetzt durch die drei Sitzklassen-Ausbauten und die Küche. Sitzabstand fällt weg.
+- Gästearten (`GAESTE`, `mischung`, `STUFEN`, `gastGruende`, `gaesteUrteil`) bleiben. Die Erwartung je Gästeart und Klasse (heute `KABINENDIENST[..].soll` mit Sitz und Essen) wird getrennt für Sitzkomfort und Essen bewertet. Für den Sitz gilt als Richtwert eine Klassen-Stufe, z. B. Geschäftsreisende erwarten Business Stufe 2, Genießer Stufe 3. Darunter kommen deutlich weniger, darüber etwas mehr und sie zahlen mehr (wie heute in `urteil`).
 - `strategie`, `betriebsProfil` (ab Zeile 3188), ihre Nutzung in den Kosten (um Zeile 1123, 1237, 2330) und `verleihen` (Zeile 3253): Strategien und die Wertungen Billig/Urlaub/Premium/Regional fallen weg, nur "Gesamt" bleibt.
 - `takt`, `bodenzeit` (ab Zeile 765): Wartung nimmt Flugstunden weg.
-- Kosten je Linie (um Zeile 1134 und 2331): Kerosin mal Tanklager-Rabatt, Technik mal Wartungsstufe, Essen und Ausstattung je Gast nach Klassen-Stufe.
+- Kosten je Linie (um Zeile 1134 und 2331): Kerosin mal Tanklager-Rabatt, Technik mal Wartungsstufe, Bordessen je verpflegtem Gast nach Küchenstufe, Sitzumbau nach Klassen-Stufe.
 - `verwaltung` (Zeile 1414): fällt weg (anderer PR), dafür Unterhalt von Hauptquartier und Abteilungen in den festen Kosten.
 - `rat`, `vorschau`, `sichtFuer`, `REGELN.schaetzFehler`: hängen an der Analyse-Abteilung statt an `assistenten.analyst`.
 - `ASSISTENTEN`, `einstellen` (ab Zeile 1779): fallen weg.
@@ -175,5 +177,5 @@ Bitte nach den Regeln in `BILDER-AUFTRAG.md` erstellen und hochladen, Abschnitt 
 ### Reihenfolge und Abgabe
 Drei Pull Requests, jeder mit Messung und kurzer Zusammenfassung für Florian in einfachen Worten (was sich ändert, Zahlen vorher/nachher, wo bewusst von diesem Auftrag abgewichen wurde):
 1. Start bei Null, Drehkreuz ab Start, eigener Flugsteig, Hauptquartier mit Flottengrenze, Spielstände zurücksetzen.
-2. Abteilungen (Analyse und Finanzen ersetzen die Assistenten; Tanklager, Wartung, Schulung) und die drei Klassen-Ausbauten, Strategien und Sonderwertungen weg, Rivalen bauen mit.
+2. Abteilungen (Analyse und Finanzen ersetzen die Assistenten; Tanklager, Wartung, Schulung, Küche) und die drei Klassen-Ausbauten, Strategien und Sonderwertungen weg, Rivalen bauen mit.
 3. Übernahme per Aktientausch.
