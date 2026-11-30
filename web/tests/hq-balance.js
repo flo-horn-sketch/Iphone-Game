@@ -29,7 +29,7 @@ const run=partie(grad,seed,tage,"europa",(st,t)=>{
       const fehlt=L.REGELN.mehrheit-L.anteil(st,p.id,ziel.id);
       if (fehlt<=0 || L.aktienKaufbar(st,p.id,ziel.id)<fehlt) continue;
       const v=L.uebernahmeVorschau(st,p.id,ziel.id,fehlt);
-      if (!v || v.eigenerAnteil<40 || v.kosten>p.geld-Math.max(500000,p.geld*0.2)) continue;
+      if (!v || v.gesperrtBis || v.eigenerAnteil<40 || v.kosten>p.geld-Math.max(500000,p.geld*0.2)) continue;
       const woche=ziel.verlauf.slice(-7);
       const ertrag=woche.reduce((sum,x)=>sum+x.gewinn,0)/Math.max(1,woche.length);
       const rendite=ertrag*(1-v.verduennung/100)/Math.max(1,v.kosten);
