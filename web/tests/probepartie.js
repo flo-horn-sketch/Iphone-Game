@@ -48,12 +48,12 @@ function botZug(st, opt) {
     const z = ziele[0];
     if (z) {
       const fehlt = L.REGELN.mehrheit - L.anteil(st, P, z);
-      const alles = L.kaufPreis(st, z, fehlt);
+      const alles = L.kaufKosten(st, P, z, fehlt).kosten;
       opt.merk.ziel4 = { z, alles: Math.round(alles) };
       // Ein Mensch kauft in Stücken, wenn Geld übrig ist, und spart, wenn das Ziel nah ist.
       if (gewinn > 0 && alles / Math.max(1, gewinn) < 60) {
         let pct = Math.min(fehlt, 10);
-        while (pct > 0.25 && L.kaufPreis(st, z, pct) > p.geld - 100000) pct = Math.round(pct * 50) / 100;
+        while (pct > 0.25 && L.kaufKosten(st, P, z, pct).kosten > p.geld - 100000) pct = Math.round(pct * 50) / 100;
         if (pct > 0.25) L.aktienKaufen(st, P, z, pct);
         if (st.ziel === 3) sparen = Infinity;
       }
