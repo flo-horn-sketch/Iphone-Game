@@ -29,7 +29,7 @@
                                      // bringt nicht viel mehr Gäste (Florian, 2026-11-29).
     gateRuf: 15,                     // wer viel am Gate steht, hat einen besseren Ruf
     gebuehr: { 1: 1200, 2: 3600, 3: 8000 },  // pro Landung, mal Flugzeuggröße
-    qualitaet: 0.05, mitteBonus: 0.45,
+    qualitaet: 0.05, 
     technik: 6500,                   // Wartung, Abschreibung, Bodendienst: pro Flugstunde mal Flugzeuggröße
     verwaltung: 500, verwaltungAb: 10, // Verwaltung pro Tag: verwaltung × Flugzeuge × (Flugzeuge − verwaltungAb). Große Flotten kosten spürbar.
     drehkreuzPreis: { 1: 0, 2: 2000000, 3: 6000000 }, drehkreuzErstes: 2000000, drehkreuzTeurer: 2, drehkreuzLinien: 3,
@@ -115,6 +115,38 @@
     premium: { sitz: "bequem", essen: "gourmet", essenZahlen: "inklusive", platzwahl: "kostenlos", koffer: "inklusive", boarding: "gruendlich" },
   };
   // Aus den Grundsätzen das Profil, mit dem gerechnet wird.
+  const KABINENDIENST = {
+    kurzEco: { name: "Kurz · Economy", sitz: ["Eng", "Normal", "Bequem"], essen: ["Zum Kauf", "Snack", "Menü"], flaeche: [1/1.15, 1, 1/0.88], kosten: [1,4,10], soll: [[0,0],[1,0],[1,1],[1,1]] },
+    kurzBusiness: { name: "Kurz · Business", sitz: ["Freier Nachbarsitz","Breiter Sitz","Liegesitz"], essen: ["Snack","Menü","Gourmet"], flaeche: [1.5,1.8,2.2], kosten: [8,20,35], soll: [null,null,[0,1],[1,2]] },
+    langEco: { name: "Lang · Economy", sitz: ["Eng","Normal","Bequem"], essen: ["Einfaches Menü","Menü","Gutes Menü"], flaeche: [1/1.15,1,1/0.88], kosten: [12,18,28], soll: [[0,0],[1,1],[1,1],[1,2]] },
+    langBusiness: { name: "Lang · Business", sitz: ["Liegesitz","Flachbett","Direkter Gangzugang"], essen: ["Menü","Gourmet","Sterneküche"], flaeche: [2.5,3.5,4.5], kosten: [45,80,130], soll: [null,null,[1,0],[1,1]] },
+    first: { name: "Lang · First", sitz: ["Flachbett","Suite","Suite mit Tür"], essen: ["Gourmet","Sterneküche","À la carte"], flaeche: [5,6.5,8], kosten: [150,250,400], soll: [null,null,[0,0],[1,1]] },
+  };
+  function kabinenDienst(stil) {
+    const niveau = stil === "premium" ? 2 : stil === "billig" ? 0 : 1;
+    return Object.fromEntries(Object.keys(KABINENDIENST).map(k => [k,{sitz:niveau, essen:niveau}]));
+  }
+  function dienstSetzen(st, aid, klasse, art, niveau) {
+    if (!KABINENDIENST[klasse] || !["sitz","essen"].includes(art) || ![0,1,2].includes(niveau)) return false;
+    const a = st.airlines[aid];
+    a.dienst[klasse] = {...a.dienst[klasse], [art]:niveau};
+    geaendert(st);
+    return true;
+  }
+  function urteil(a, klasse, gast, km) {
+    const soll = KABINENDIENST[klasse].soll[GAESTE.indexOf(gast)];
+    if (!soll) return 1;
+    const w = a.dienst[klasse], sitzGewicht = Math.min(0.82, 0.55 + km / 20000);
+    const differenz = sitzGewicht*(w.sitz-soll[0]) + (1-sitzGewicht)*(w.essen-soll[1]);
+    return Math.pow(differenz < 0 ? 1.5 : 1.08, differenz);
+  }
+  function dienstFaktor(a, km, sitze, gast) {
+    const lang = km >= 3000, eco = urteil(a, lang ? "langEco":"kurzEco", gast, km);
+    if (gast === "spar" || gast === "familie") return eco;
+    const vorne = sitze.business > 0 ? (lang ? 0.32 : 0.15) : 0;
+    const first = lang && sitze.first > 0 ? 0.06 : 0;
+    return (1-vorne-first)*eco + vorne*urteil(a,lang?"langBusiness":"kurzBusiness",gast,km) + first*urteil(a,"first",gast,km);
+  }
   const profilCache = new Map();
   const profilSchnell = new WeakMap();      // Grundsätze werden nie verändert, nur ersetzt: das Objekt selbst ist der Schlüssel.
   function profil(a) {
@@ -125,15 +157,11 @@
     if (profilCache.has(key)) { profilSchnell.set(g, profilCache.get(key)); return profilCache.get(key); }
     const o = {};
     for (const k of Object.keys(GRUNDSAETZE)) o[k] = GRUNDSAETZE[k].optionen[g[k]] || Object.values(GRUNDSAETZE[k].optionen)[0];
-    let K = 0;
-    for (const k of Object.keys(o)) K += o[k].komfort;
-    if (o.essen.kosten === 0) K -= o.essenZahlen.komfort;      // ohne Essen ist der Aufpreis egal
-    if (o.sitz.sitze > 1 && o.essen.komfort > 0) K -= o.essen.komfort / 2;   // in enger Kabine wirkt gutes Essen nur halb
-    const essenKosten = o.essen.kosten * (o.essenZahlen.essenAnteil ?? 1);
-    const mitte = 1 + REGELN.mitteBonus * Math.exp(-K * K / 2);
+    const K = o.boarding.komfort + o.koffer.komfort + o.platzwahl.komfort;
+    const essenKosten = 0;
     const pr = {
       komfort: K,
-      sitze: o.sitz.sitze,
+      sitze: 1,
       preis: Math.max(0.7, Math.min(1.3, 1 + (K < 0 ? 0.08 : 0.05) * K)),
       kosten: 2 + essenKosten,
       extra: (o.platzwahl.extra || 0) + (o.koffer.extra || 0),
@@ -143,10 +171,10 @@
       // Vier Arten von Gästen (Florian, 2026-11-30). Sparfüchse mögen es einfach und billig, Familien stören sich vor allem
       // an Gebühren für Koffer und Sitzplatz, Geschäftsreisende und Genießer wollen Komfort und gutes Essen.
       gast: {
-        spar: Math.exp(-0.3 * K) * mitte,
-        familie: Math.exp(-0.06 * K) * mitte * (o.koffer.extra ? 0.8 : 1) * (o.platzwahl.extra ? 0.85 : 1) * (o.essen.kosten === 0 ? 0.92 : 1),
-        geschaeft: Math.exp((K < 0 ? 0.23 : 0.135) * K) * mitte,
-        geniesser: Math.exp((K < 0 ? 0.35 : 0.2) * K) * mitte * (o.essen.kosten >= 30 ? 1.1 : 1),
+        spar: Math.exp(-0.3 * K),
+        familie: Math.exp(-0.06 * K) * (o.koffer.extra ? 0.8 : 1) * (o.platzwahl.extra ? 0.85 : 1),
+        geschaeft: Math.exp((K < 0 ? 0.23 : 0.135) * K),
+        geniesser: Math.exp((K < 0 ? 0.35 : 0.2) * K),
       },
       umsteiger: Math.max(0.8, 1.5 - 0.2 * Math.abs(K)),
       treu: K >= 2.5,
@@ -186,7 +214,7 @@
     const gross = kMin >= 3 ? 1 : kMin >= 2 ? 0.5 : 0.1;
     const kurz = Math.max(0.2, Math.min(1, (e.km - 400) / 3600));   // auf Kurzstrecke bucht kaum jemand Business
     // Genießer buchen am ehesten vorne, Geschäftsreisende zum Teil, Sparfüchse und Familien fast nie.
-    const first = (g * 0.015 + gen * 0.07) * lang * gross * vorne;
+    const first = e.km < 3000 ? 0 : (g * 0.015 + gen * 0.07) * lang * gross * vorne;
     const business = (g * KLASSEN.business.anteil * kurz + gen * 0.25 * Math.max(0.4, kurz) + u * 0.01) * vorne;
     return { first, business, eco: u + g + gen - first - business };
   }
@@ -711,11 +739,12 @@
   // Enge Bestuhlung bringt mehr Sitze, aber nie mehr, als der Hersteller für den Typ zulässt.
   const sitzPlaetze = (t, sv) => Math.min(Math.round(t.sitze * sv.sitze), t.max || Infinity);
   function sitzeVon(a, f) {
-    const t = TYPEN[f.typ], sv = profil(a);
-    const plaetze = sitzPlaetze(t, sv);
-    const k = f.kabine || { business: 0, first: 0 };
-    const first = plaetze * k.first / KLASSEN.first.platz, business = plaetze * k.business / KLASSEN.business.platz;
-    const eco = plaetze * (1 - k.first - k.business);
+    const t = TYPEN[f.typ], lang = f.linie && entfernung(f.linie.a,f.linie.b) >= 3000;
+    const ek = lang ? "langEco":"kurzEco", bk = lang ? "langBusiness":"kurzBusiness";
+    const k = f.kabine || {business:0,first:0}, anteilFirst = lang ? k.first : 0;
+    const first = t.sitze*anteilFirst/KABINENDIENST.first.flaeche[a.dienst.first.sitz];
+    const business = t.sitze*k.business/KABINENDIENST[bk].flaeche[a.dienst[bk].sitz];
+    const eco = Math.min(t.max || Infinity,t.sitze/KABINENDIENST[ek].flaeche[a.dienst[ek].sitz])*(1-k.business-anteilFirst);
     return { first, business, eco, gesamt: first + business + eco };
   }
   // Wie oft pendelt ein Flugzeug am Tag? Kurzstrecke oft, Langstrecke selten (Florian, 2026-11-29).
@@ -933,7 +962,7 @@
     const e = {
       fid: f.id, aid, a: l.a, b: l.b, km, typ: f.typ, takt: tk, fluege: tk.fluege, sitze: s,
       kap: s.gesamt * tk.rt,       // Plätze pro Richtung und Tag
-      att: jeGast((g) => anziehung(st, a, l, g)), zug: jeGast((g) => zugkraft(a, l, g)), stufe: jeGast((g) => preisWirkung(a, l, g)),
+      att: jeGast((g) => anziehung(st, a, l, g) * dienstFaktor(a,km,s,g)), zug: jeGast((g) => zugkraft(a, l, g)), stufe: jeGast((g) => preisWirkung(a, l, g)),
       pax: jeGast(() => 0), um: umsteigerVon(st, a, l), umRoh: jeGast(() => 0), umVon: {},
     };
     // Am eigenen Drehkreuz sind auch die Landegebühren billiger.
@@ -1006,12 +1035,17 @@
     const basis = ticket(e.km) * sv.preis * STUFEN[l.stufe || "normal"].preis;
     e.preis = basis;
     e.einnahmen = 2 * (eco * basis * KLASSEN.eco.preis * (1 + REGELN.gateEco * gates)
-      + business * basis * KLASSEN.business.preis * (1 + REGELN.gateVorne * gates)
-      + first * basis * KLASSEN.first.preis * (1 + REGELN.gateVorne * gates));
+      + business * basis * (e.km >= 3000 ? 4.5 : KLASSEN.business.preis) * (1 + REGELN.gateVorne * gates)
+      + first * basis * 8 * (1 + REGELN.gateVorne * gates));
     // Umsteiger zahlen je Flug etwas weniger: Ihr Ticket für die ganze Reise ist billiger als zwei einzelne.
     if (um > 0) e.einnahmen *= 1 - (1 - REGELN.umsteigerPreis) * Math.min(1, um / Math.max(1, first + business + eco));
-    e.einnahmen += e.gaeste * sv.extra;
-    e.kosten.essen = e.gaeste * sv.kosten + 2 * (business * KLASSEN.business.service + first * KLASSEN.first.service) * sv.essenKosten * 0.5;
+    const dienst = st.airlines[e.aid].dienst, lang = e.km >= 3000;
+    const ek = lang ? "langEco":"kurzEco", bk = lang ? "langBusiness":"kurzBusiness";
+    const kauf = !lang && dienst[ek].essen === 0;
+    const portionen = kauf ? eco*0.25 : eco;
+    e.einnahmen += 2*(eco*sv.extra + (kauf ? portionen*5 : 0));
+    e.kosten.essen = 2*(portionen*KABINENDIENST[ek].kosten[dienst[ek].essen]
+      + business*KABINENDIENST[bk].kosten[dienst[bk].essen] + first*KABINENDIENST.first.kosten[dienst.first.essen]);
     e.kostenSumme = e.kosten.kerosin + e.kosten.gebuehr + e.kosten.crew + e.kosten.technik + e.kosten.miete + e.kosten.essen;
     e.gewinn = e.einnahmen - e.kostenSumme;
     const n = reisendeAuf(st, e.a, e.b, tag);
@@ -1867,7 +1901,7 @@
   function neueAirline(id, d) {
     return {
       id, name: d.name, kurz: d.kurz || null, farbe: d.farbe, farbe2: d.farbe2 || d.farbe, r: d.r || null,
-      grundsaetze: { ...VORLAGEN[d.service || "standard"] }, assistenten: {},
+      dienst: kabinenDienst(d.service), grundsaetze: { ...VORLAGEN[d.service || "standard"] }, assistenten: {},
       ruf: REGELN.rufStart, geld: d.geld, kredit: 0, flotte: [], naechste: 1, verlauf: [], woche: 0, anteile: {},
       uebernahmen: 0, pleiteTage: 0, weg: null,
     };
@@ -1876,7 +1910,7 @@
   function neuesSpiel(opt) {
     opt = opt || {};
     const st = {
-      version: 4, zeit: 0, rng: (opt.seed ?? Math.floor(Math.random() * 2 ** 31)) | 0, schaetz: opt.seed != null ? (opt.seed * 7919 + 13) | 0 : Math.floor(Math.random() * 1e9), kerosin: 1,
+      version: 5, zeit: 0, rng: (opt.seed ?? Math.floor(Math.random() * 2 ** 31)) | 0, schaetz: opt.seed != null ? (opt.seed * 7919 + 13) | 0 : Math.floor(Math.random() * 1e9), kerosin: 1,
       airlines: {}, reihenfolge: [SPIELER], flughaefen: {}, aktien: {}, auktion: null, meldungen: [], berichte: [],
       ziel: 0, zielFassung: 2, pleite: { stufe: 0, tage: 0 }, ende: null, stand: 0, platz: null,
       gegner: GEGNER[opt.gegner] ? opt.gegner : "mittel",
@@ -2552,6 +2586,23 @@
       if (!z || z.weg || (ki.plan.ziel !== SPIELER && anteil(st, aid, ki.plan.ziel) + aktienKaufbar(st, aid, ki.plan.ziel) < REGELN.mehrheit)) ki.plan = null;
     }
   }
+  function kiDienst(st, a, tag) {
+    const takt = Math.ceil(GEGNER[st.gegner].takt * 3);
+    if (tag < (a.dienstPruefung || takt)) return;
+    a.dienstPruefung = tag + takt;
+    const aktiv = a.flotte.filter(f => f.linie);
+    if (!aktiv.length) return;
+    const f = aktiv[Math.floor(zufall(st)*aktiv.length)];
+    const lang = entfernung(f.linie.a,f.linie.b) >= 3000;
+    const klasse = f.kabine.business && zufall(st)<0.4 ? (lang?"langBusiness":"kurzBusiness") : (lang?"langEco":"kurzEco");
+    const art = zufall(st)<0.5 ? "sitz":"essen", alt = a.dienst[klasse][art];
+    const stil = charakter(a).service, min = stil==="premium"?1:0, max=stil==="billig"?1:2;
+    const neu = alt + (alt<=min ? 1 : alt>=max ? -1 : zufall(st)<0.5 ? -1 : 1);
+    const vorher = rechnung(st).airlines[a.id].gewinn;
+    dienstSetzen(st,a.id,klasse,art,neu);
+    if (rechnung(st).airlines[a.id].gewinn < vorher + 1500) dienstSetzen(st,a.id,klasse,art,alt);
+    else melden(st,{art:"service",aid:a.id,text:a.name+" ändert "+KABINENDIENST[klasse].name+" auf "+KABINENDIENST[klasse][art][neu]+"."});
+  }
   function kiTag(st, tag) {
     const g = GEGNER[st.gegner];
     for (const aid of st.reihenfolge) {
@@ -2562,6 +2613,7 @@
       if (a.geld < 0) kiGeldnot(st, aid);
       kiEinstiegAusfuehren(st, aid, tag);
       if (tag < ki.zug) continue;
+      kiDienst(st, a, tag);
       kiZug(st, aid, tag);
       // Mal schaut er nach zwei Tagen wieder rein, mal erst nach einer Woche.
       ki.zug = tag + Math.max(1, Math.round(g.takt / charakter(a).tempo * (0.5 + zufall(st))));
@@ -2885,17 +2937,17 @@
     let st;
     try { st = typeof json === "string" ? JSON.parse(json) : json; } catch (e) { return null; }
     // Ältere Stände (mit Slots) lassen sich nicht umrechnen: Dann beginnt ein neues Spiel (Florian, 2026-11-29).
-    if (!st || st.version !== 4) return null;
+    if (!st || st.version !== 5) return null;
     st.manager = managerPruefen(st.manager);
     zieleUmrechnen(st);
     for (const aid of st.reihenfolge || []) { const a = st.airlines[aid]; if (aid !== SPIELER && a && a.verlauf && a.verlauf.length > 40) a.verlauf = a.verlauf.slice(-40); }
     return st;
   }
-  const istAlterStand = (json) => { try { const st = typeof json === "string" ? JSON.parse(json) : json; return !!st && st.version !== 4; } catch (e) { return false; } };
+  const istAlterStand = (json) => { try { const st = typeof json === "string" ? JSON.parse(json) : json; return !!st && st.version !== 5; } catch (e) { return false; } };
   const klonen = (st) => JSON.parse(JSON.stringify(st));
 
   return {
-    SPIELER, REGELN, AIRLINES, RIVALEN, GEGNER, START_STUFE, KONTINENTE, ALLE, STADT, TYPEN, GRUPPEN, STUFEN, KLASSEN, KLASSEN_MAX, GRUNDSAETZE, VORLAGEN, SERVICE, SAISONEN, ASSISTENTEN, ZIELE, ARTEN,
+    KABINENDIENST, dienstSetzen, dienstFaktor, urteil, SPIELER, REGELN, AIRLINES, RIVALEN, GEGNER, START_STUFE, KONTINENTE, ALLE, STADT, TYPEN, GRUPPEN, STUFEN, KLASSEN, KLASSEN_MAX, GRUNDSAETZE, VORLAGEN, SERVICE, SAISONEN, ASSISTENTEN, ZIELE, ARTEN,
     GESCHLECHTER, AUSSEHEN, aussehenFuer, managerPruefen, managerSetzen, anrede,
     neuesSpiel, laden, istAlterStand, klonen, entfernung, tagVon, saison, ticket, grundNachfrage, reisende, staedte, profil,
     flughafen, plaetzeGesamt, belegung, frei, platzListe, istVoll, miete,

@@ -11,12 +11,12 @@
   const P = L.SPIELER;
   // Drei Spielstände (Florian, 2026-11-29). Platz 1 nutzt den alten Schlüssel, so läuft ein bestehendes Spiel einfach weiter.
   const PLAETZE = 3;
-  const PLATZ_KEY = "luftlinie-platz", INFO_KEY = "luftlinie-plaetze";
-  const speicherName = (n) => (n === 1 ? "luftlinie-v4" : "luftlinie-v4-" + n);
+  const PLATZ_KEY = "luftlinie-platz", INFO_KEY = "luftlinie-plaetze-v5";
+  const speicherName = (n) => (n === 1 ? "luftlinie-v5" : "luftlinie-v5-" + n);
   let platz = 1;
   try { const n = +localStorage.getItem(PLATZ_KEY); if (n >= 1 && n <= PLAETZE) platz = n; } catch (e) { /* egal */ }
   let SPEICHER = speicherName(platz);
-  const SPEICHER_ALT = ["luftlinie-v3", "luftlinie-v2"];
+  const SPEICHER_ALT = ["luftlinie-v4","luftlinie-v4-2","luftlinie-v4-3","luftlinie-v3", "luftlinie-v2"];
   const EINFUEHRUNG = "luftlinie-einfuehrung-v4";
   let FELD_B = 844, FELD_H = 390;    // wächst mit dem Bildschirm; die Bedienung bleibt im sicheren Bereich 844 × 390
   const SEK_PRO_TAG = 20;              // ein Tag dauert bei normalem Tempo 20 Sekunden
@@ -1153,7 +1153,7 @@
           el("div", { class: "k", text: "1 Flugzeug" }),
           el("div", { class: "fz-reihe" }, eigene.map((f) => fzKarte(f.typ, f.id)), kaufbar.map((t) => fzKarte(t, null))),
           el("div", { class: "k", text: "2 Preis" }), preisWahl,
-          gaesteBalken(n, "Wer hier reist", PREIS_WIRKUNG[plan.stufe]),
+          dienstAnalyse(plan),
           el("div", { class: "k", text: "3 Platz an beiden Enden" }),
           el("div", { class: "pl-reihe" }, platzWahl("pa"), platzWahl("pb")),
           el("div", { class: "blass mini", text: L.vorfeldZeit(plan.typ) ? "Vorfeld: billig, aber die " + L.TYPEN[plan.typ].kurz + " steht dort je Halt " + Math.round(L.vorfeldZeit(plan.typ) * 60) + " Min länger (Bus). Gate: teurer, mehr Flüge, lohnt auf vollen Linien." : "Vorfeld: billig, die " + L.TYPEN[plan.typ].kurz + " verliert dort keine Zeit. Gate: teurer, lohnt erst mit größeren Flugzeugen." }),
@@ -1228,10 +1228,9 @@
   };
   // Eine Sitzklasse einstellen: weniger, mehr, dazwischen die Zahl der Sitze. Business in Schritten von 5 % der Fläche,
   // First in Schritten von 1 % (auf vielen Strecken reichen wenige First-Sitze). Angezeigt werden ganze Sitze.
-  function klassenZaehler(titel, klasse, wert, max, typ, tun) {
+  function klassenZaehler(titel, klasse, wert, max, typ, linie, tun) {
     const schritt = klasse === "first" ? 0.01 : 0.05;
-    const plaetze = L.sitzeVon(ich(), { typ, kabine: { business: 0, first: 0 } }).gesamt;
-    const sitze = Math.round(plaetze * wert / L.KLASSEN[klasse].platz);
+    const sitze = Math.round(L.sitzeVon(ich(),{typ,linie,kabine:{business:0,first:0,[klasse]:wert}})[klasse]);
     const auf = (x) => Math.round(Math.max(0, Math.min(max, x)) * 100) / 100;
     return el("div", { class: "kl-zeile" }, el("span", { text: titel }),
       el("div", { class: "segment zaehler" },
@@ -1249,9 +1248,9 @@
       el("button", { class: "details-kopf", onclick: () => { ui.detailsOffen = !offen; neu(); } }, (offen ? "▼" : "▶") + " Details: Sitzklassen",
         rat && Math.abs(rat.business - k.business) < 1e-9 && Math.abs(rat.first - k.first) < 1e-9 ? el("span", { class: "empf", style: { position: "static", marginLeft: "8px" }, text: "✨ Analyst" }) : null),
       offen ? el("div", { class: "details-rumpf" },
-        el("small", { class: "blass", text: "Business braucht doppelt so viel Platz wie Economy, First dreimal so viel. Die meisten Gäste fliegen Economy." }),
-        klassenZaehler("Business", "business", k.business, g.business, plan.typ, (x) => { plan.kabine = { ...k, business: x }; neu(); }),
-        g.first ? klassenZaehler("First", "first", k.first, g.first, plan.typ, (x) => { plan.kabine = { ...k, first: x }; neu(); }) : null) : null);
+        el("small", { class: "blass", text: "Der Sitztyp bestimmt, wie viele Plätze in die Kabine passen. First ist ab 3.000 km verfügbar." }),
+        klassenZaehler("Business", "business", k.business, g.business, plan.typ, plan, (x) => { plan.kabine = { ...k, business: x }; neu(); }),
+        g.first && L.entfernung(plan.a,plan.b)>=3000 ? klassenZaehler("First", "first", k.first, g.first, plan.typ, plan, (x) => { plan.kabine = { ...k, first: x }; neu(); }) : null) : null);
   }
 
   // ---------- Eine Linie (Tafel rechts) ----------
@@ -1281,7 +1280,7 @@
       el("div", { class: "segment" }, ["angreifen", "normal", "abschoepfen"].map((k) =>
         el("button", { class: l.stufe === k ? "an" : "", onclick: () => { L.preisStufe(st, P, fid, k); nachAktion(); zeigeLinie(fid); } },
           L.STUFEN[k].kurz, el("small", { text: Math.round(L.ticket(km) * L.profil(p).preis * L.STUFEN[k].preis) + " €" })))),
-      e.pax ? gaesteBalken(e.pax, "Wer bei dir mitfliegt", PREIS_WIRKUNG[l.stufe]) : null,
+      dienstAnalyse({...l,typ:f.typ,kabine:f.kabine}),
       L.einstiegeAuf(st, l.a, l.b).map((x) => el("div", { class: "hinweis", text: airlineVon(x.aid).name + " will ab Tag " + x.ab + " auch hier fliegen. Ein niedrigerer Preis oder mehr Plätze können sie abhalten." })),
       el("div", { class: "spaltentitel", text: "Plätze" }), platzZeile(l.a, "pa"), platzZeile(l.b, "pb"),
       kabineZeilen(f, fid),
@@ -1305,9 +1304,9 @@
       el("button", { class: "details-kopf", onclick: () => { ui.kabineOffen = !offen; zeigeLinie(fid); } },
         (offen ? "▼" : "▶") + " Sitzklassen: " + Math.round(s.eco) + " Economy" + (s.business ? " · " + Math.round(s.business) + " Business" : "") + (s.first ? " · " + Math.round(s.first) + " First" : "")),
       offen ? el("div", { class: "details-rumpf" },
-        el("small", { class: "blass", text: "Business braucht doppelt so viel Platz wie Economy, First dreimal so viel. Die meisten Gäste fliegen Economy." }),
-        klassenZaehler("Business", "business", k.business, g.business, f.typ, (x) => setze(x, k.first)),
-        g.first ? klassenZaehler("First", "first", k.first, g.first, f.typ, (x) => setze(k.business, x)) : null) : null);
+        el("small", { class: "blass", text: "Der Sitztyp bestimmt, wie viele Plätze in die Kabine passen. First ist ab 3.000 km verfügbar." }),
+        klassenZaehler("Business", "business", k.business, g.business, f.typ, f.linie, (x) => setze(x, k.first)),
+        g.first && L.entfernung(f.linie.a,f.linie.b)>=3000 ? klassenZaehler("First", "first", k.first, g.first, f.typ, f.linie, (x) => setze(k.business, x)) : null) : null);
   }
 
   // Das Flugzeug dieser Linie gegen ein größeres (oder kleineres) tauschen. Das alte wird angerechnet.
@@ -1622,6 +1621,26 @@
   }
 
   // ---------- Meine Airline: Name, Profil, Grundsätze, Assistenten, Kredit ----------
+  function dienstTafel(p) {
+    const key = ui.dienstKlasse || "kurzEco", regel = L.KABINENDIENST[key];
+    return el("div", {}, el("select", { "aria-label":"Serviceklasse", onchange:e=>{ui.dienstKlasse=e.target.value;meineAirline();} },
+      Object.entries(L.KABINENDIENST).map(([k,v])=>el("option",{value:k,selected:k===key?"":null,text:v.name}))),
+      ["sitz","essen"].map((art,i)=>el("div",{class:"gs-zeile"},el("b",{text:i?"Essen":"Sitz"}),
+        el("div",{class:"segment"},regel[art].map((wort,n)=>el("button",{class:p.dienst[key][art]===n?"an":"",text:wort,onclick:()=>{
+          L.dienstSetzen(st,P,key,art,n);nachAktion();meineAirline();
+        }}))),el("small",{text:(i ? regel.kosten[p.dienst[key].essen]+" € je Portion" : regel.flaeche[p.dienst[key].sitz].toFixed(1)+" Economy-Plätze je Sitz")
+          +" · Genügt für "+L.GAESTE.filter((g,j)=>regel.soll[j] && p.dienst[key][art]>=regel.soll[j][i]).map(g=>L.GAST[g].name).join(", ")}))));
+  }
+  function dienstAnalyse(plan) {
+    const km=L.entfernung(plan.a,plan.b), p=ich(), sitze=L.sitzeVon(p,{typ:plan.typ,kabine:plan.kabine,linie:plan});
+    const sicht=L.sichtFuer(st,P,plan.a,plan.b);
+    return el("details",{},el("summary",{text:"Analyst · Wer fliegt mit?"}),L.GAESTE.map(g=>{
+      const preis=L.STUFEN[plan.stufe || "normal"][g], service=L.dienstFaktor(p,km,sitze,g);
+      const wert=preis*service*(sicht ? sicht.f : 1);
+      return el("div",{class:"mini",text:L.GAST[g].name+" · "+(wert<0.9?"eher nicht":wert>1.03?"gern":"geht so")+" · "+
+        (preis<0.85?"Ticket zu teuer":service<0.97?"höherer Komfort gewünscht":service>1.02?"Service über Erwartung":"passender Tarif")});
+    }));
+  }
   function meineAirline(reiter) {
     reiter = reiter || ui.meineReiter || "airline";
     ui.meineReiter = reiter;
@@ -1637,7 +1656,8 @@
         el("div", { class: "ma-ruf" }, el("span", { text: "⭐ Ruf " + Math.round(p.ruf) }), el("span", { class: "blass", text: "Qualität " + sv2.sterne + " von 5" }),
           el("small", { class: "blass", text: "Den Ruf heben gute Grundsätze und viele Gates." })),
         el("div", { class: "k", text: "Grundsätze für alle Linien" }),
-        Object.entries(L.GRUNDSAETZE).map(([k, g]) => {
+        dienstTafel(p),
+        Object.entries(L.GRUNDSAETZE).filter(([k]) => ["boarding","koffer","platzwahl"].includes(k)).map(([k, g]) => {
           const wert = p.grundsaetze[k];
           return el("div", { class: "gs-zeile" }, el("span", { class: "gs-name", text: g.icon + " " + g.name }),
             el("div", { class: "segment" }, Object.entries(g.optionen).map(([o, opt]) => el("button", { class: wert === o ? "an" : "", onclick: () => { L.grundsatzSetzen(st, P, k, o); nachAktion(); meineAirline(); } }, opt.name, opt.text ? el("small", { text: opt.text }) : null))),
@@ -1922,7 +1942,7 @@
           el("div", { class: "neu-zeile" }, el("span", { class: "gross-icon", text: "🚪" }), "Statt Uhrzeiten mietest du Gates und Stellplätze."),
           el("div", { class: "neu-zeile" }, el("span", { class: "gross-icon", text: "🌍" }), "Du startest irgendwo auf der Welt, ganz klein."),
           el("div", { class: "neu-zeile" }, el("span", { class: "gross-icon", text: "💹" }), "Airlines sind Aktiengesellschaften. Kaufe Anteile, übernimm Rivalen."),
-          el("small", { class: "blass", text: "Dein altes Spiel lässt sich nicht übernehmen. Dein Manager-Profil bleibt." })) : null,
+          el("small", { class: "blass", text: "Neu: Sitz und Essen je Klasse. Du beginnst mit einer neuen Airline. Dein Manager-Profil bleibt." })) : null,
         el("div", { class: "gegnerwahl" },
           el("b", { text: "Wie gut sollen die Rivalen spielen?" }),
           el("div", { class: "gegner-reihe" }, Object.entries(L.GEGNER).map(([id, g], i) =>

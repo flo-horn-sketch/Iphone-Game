@@ -420,7 +420,7 @@ test("Spielstand bleibt klein: Rivalen merken sich nur 40 Tage, der Spieler 200"
   for (const aid of st.reihenfolge) assert.ok(st.airlines[aid].verlauf.length <= (aid === L.SPIELER ? 200 : 40));
   assert.ok(st.airlines[L.SPIELER].verlauf.length > 40);
   const neu = L.laden(JSON.stringify(st));
-  assert.ok(neu && neu.version === 4);
+  assert.ok(neu && neu.version === 5);
 });
 
 test("Börse: Kaufen und Verkaufen in kleinen Schritten bringt kein Geld", () => {
@@ -1070,4 +1070,17 @@ test("Revier: Ein Rivale kündigt an, auf einer Strecke des Spielers an seinem e
     assert.equal(x.ab, L.tagVon(st) + L.REGELN.einstiegVorlauf);
     assert.equal(L.kiRevier(st, gefunden.aid, L.tagVon(st)), false, "nicht zwei Ankündigungen zugleich");
   } finally { Object.assign(L.REGELN, alt); }
+});
+
+test("Kabinendienst trennt Kurz- und Langstrecke und weist First nur auf Langstrecken aus", () => {
+  const st = L.neuesSpiel({seed:42}), a = st.airlines[P];
+  const kabine = {business:0.3,first:0.1};
+  const flug = b => L.sitzeVon(a,{typ:"a350",kabine,linie:{a:"frankfurt",b}});
+  const kurz = flug("paris"), lang = flug("tokio");
+  assert.equal(kurz.first,0);
+  assert.ok(lang.first>0);
+  assert.ok(L.dienstSetzen(st,P,"langBusiness","sitz",2));
+  assert.ok(flug("tokio").business < lang.business);
+  assert.deepEqual(flug("paris"),kurz);
+  assert.equal(L.dienstSetzen(st,P,"first","essen",9),false);
 });
