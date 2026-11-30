@@ -31,6 +31,16 @@ node web/tests/probepartie.js 300 6 leicht,mittel,schwer europa  # Verlauf Tag 1
 5. Geld: Häuft der Spieler spät im Spiel Geld an, ohne es sinnvoll ausgeben zu können?
 6. Flugzeuge: Wird jeder Typ irgendwo gebraucht, oder ist einer überall der beste?
 
+## Zwei weitere Werkzeuge (seit 2026-11-30)
+
+- `node web/tests/wartezeit.js 300 6 leicht,mittel,schwer europa`: Wie lange hat der Spieler nichts Sinnvolles zu tun?
+  Abstand zwischen zwei Handlungen und bis zur nächsten bezahlbaren, lohnenden Möglichkeit (aus der Kasse und mit Kredit),
+  getrennt nach Tag 1-10, 11-30, 31-60, 61-300.
+- `node web/tests/verlauf.js 300 6 leicht,mittel,schwer europa 100 einzeln`: Wie offen ist das Rennen? Top 5, Platz 1,
+  Führungswechsel, Rückschläge, Einstiege von Rivalen auf fremden Strecken (nach 10 und 30 Tagen noch da und im Plus),
+  aufgegebene Linien, Flugzeugtypen.
+- Regeln probeweise ändern: `REGELN='{"einstiegSpitze":1}' STUFEN='{"angreifen":{"preis":0.82}}' node web/tests/…`
+
 ## Vorgaben von Florian (nicht ändern)
 
 - Einfach und übersichtlich, aber realistisch. Bei jeder Einstellung soll man sofort erkennen, was sie bewirkt.

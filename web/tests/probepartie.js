@@ -8,6 +8,8 @@ const L = require("../airline/airline-logik.js");
 const P = L.SPIELER;
 // Zum Ausprobieren: REGELN='{"startGeld":1600000}' node web/tests/probepartie.js …
 if (process.env.REGELN) Object.assign(L.REGELN, JSON.parse(process.env.REGELN));
+// Preisstufen probeweise ändern: STUFEN='{"angreifen":{"preis":0.86}}' node web/tests/balance.js …
+if (process.env.STUFEN) for (const [k, v] of Object.entries(JSON.parse(process.env.STUFEN))) Object.assign(L.STUFEN[k], v);
 // Der Bot würfelt mit festem Startwert: Dieselbe Partie läuft immer gleich ab, so lassen sich Änderungen sauber vergleichen.
 let wuerfel = 1;
 const zufall = () => { wuerfel = (wuerfel * 1664525 + 1013904223) >>> 0; return wuerfel / 4294967296; };
@@ -52,6 +54,14 @@ function botZug(st, opt) {
       const preis = L.drehkreuzPreis(st, P, kand[0]);
       if (p.geld >= preis) { L.drehkreuzKaufen(st, P, kand[0]); }
       else if (gewinn > 0 && (preis - p.geld) / gewinn < 12) sparen = preis;
+    }
+  }
+  // Später: ein weiteres Drehkreuz als Investition, wenn es sich in etwa 100 Tagen bezahlt (so rechnen auch die Rivalen).
+  if (st.ziel > 2 && L.REGELN.botZweitesDrehkreuz !== false) {
+    for (const s of eigene) {
+      if (L.drehkreuzMoeglich(st, P, s)) continue;
+      const preis = L.drehkreuzPreis(st, P, s);
+      if (preis <= p.geld - 500000 && L.kiDrehkreuzNutzen(st, P, s) * 100 >= preis) { L.drehkreuzKaufen(st, P, s); break; }
     }
   }
   // Ziel 4: Anteile an der kleinsten Airline kaufen, bei der die Mehrheit zu haben ist.
@@ -114,7 +124,8 @@ function botZug(st, opt) {
     for (const k of kandidaten.slice(0, 3)) {
       const r = L.rat(st, P, k.von, k.nach, { typ: k.typ, fid });
       if (!r) continue;
-      const netto = r.v.gewinn - (fid ? 0 : buero);
+      // Was die Linie der ganzen Airline bringt (Verwaltung ist in r.netz schon abgezogen).
+      const netto = L.REGELN.netzBewertung ? r.netz : r.v.gewinn - (fid ? 0 : buero);
       const rendite = fid ? netto : netto / L.TYPEN[k.typ].preis;
       // Für Ziel 2 (großer Flughafen, 500 Tsd Belohnung) reicht eine Linie, die nichts kostet.
       const fuersZiel = (st.ziel === 1 && netto > 0 && (L.STADT[k.von].k >= 2 || L.STADT[k.nach].k >= 2))
@@ -129,8 +140,9 @@ function botZug(st, opt) {
       for (const k of kandidaten.filter((x) => L.TYPEN[x.typ].preis <= p.geld - 50000).slice(0, 2)) {
         const r = L.rat(st, P, k.von, k.nach, { typ: k.typ });
         if (!r) continue;
-        const rendite = (r.v.gewinn - buero) / L.TYPEN[k.typ].preis;
-        if (r.v.gewinn - buero > 2000 && rendite > best.rendite * 0.7 && (!klein || rendite > klein.rendite)) klein = { ...r, rendite, typ: k.typ };
+        const netto = L.REGELN.netzBewertung ? r.netz : r.v.gewinn - buero;
+        const rendite = netto / L.TYPEN[k.typ].preis;
+        if (netto > 2000 && rendite > best.rendite * 0.7 && (!klein || rendite > klein.rendite)) klein = { ...r, rendite, typ: k.typ };
       }
       return klein;
     }
@@ -154,7 +166,19 @@ function botZug(st, opt) {
   if (p.kredit > 0 && p.geld > 4000000) L.tilgen(st, P, p.geld - 3000000);
 }
 
-function partie(stufe, seed, tage, kontinent) {
+// Der Bot folgt den leisen Hinweisen der ersten Wochen (L.chance), so wie ein Mensch, der sie antippt.
+function botChance(st) {
+  const c = L.chance(st);
+  if (!c) return;
+  L.chanceGezeigt(st, c);
+  if (c.art === "preis") L.preisStufe(st, P, c.fid, c.stufe);
+  else if (c.art === "platz") L.platzWechseln(st, P, c.fid, c.stadt, c.platz);
+  else if (c.art === "drehkreuz") L.drehkreuzKaufen(st, P, c.stadt);
+  else if (c.art === "linie") { const r = L.rat(st, P, c.a, c.b, null); if (r && !r.plan.fid) L.linieAnlegen(st, P, r.plan); }
+}
+
+// jederTag(st, d): wird vor dem Zug des Bots an jedem Tag aufgerufen (für Messungen).
+function partie(stufe, seed, tage, kontinent, jederTag) {
   wuerfel = (seed * 2654435761) >>> 0;
   const st = L.neuesSpiel({ seed, gegner: stufe, airline: seed % 17 });
   const an = L.angebote(st, kontinent);
@@ -173,6 +197,8 @@ function partie(stufe, seed, tage, kontinent) {
       L.auktionEnde(st);
     }
     while (letztesZiel < st.ziel) zielTag[letztesZiel++] = d;
+    if (jederTag) jederTag(st, d);
+    if (d <= L.REGELN.chancenBis) botChance(st);
     if (d % 2 === 0) botZug(st, { merk });
     if (d === 10 || d === 20 || d === 30 || d === 60 || d === 120 || d === 200 || d === tage) {
       const p = st.airlines[P];
