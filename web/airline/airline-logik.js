@@ -1351,6 +1351,15 @@
       e.roh = { ...e.pax };
     }
   }
+  function richtungsAnteil(a,b,tag,gast) {
+    // Gleicher Wochenrhythmus unabhängig von der Reihenfolge der Fluggesellschaften.
+    const [x,y]=a<b ? [a,b] : [b,a];
+    const ziel=STADT[x].t && !STADT[y].t ? x : y;
+    const phase=gast==="geschaeft" ? 0 : 3;
+    const amplitude=gast==="geschaeft" || (gast==="familie" && STADT[ziel].t) ? 0.39 : 0.29;
+    const welle=Math.cos(2*Math.PI*(tag+phase)/7);
+    return 0.5+(b===ziel ? 1 : -1)*amplitude*welle;
+  }
   // Direktflüge und Umsteigeverbindungen bedienen dieselbe Nachfrage pro Städtepaar.
   function reisewegeBuchen(st, linien, angebote, tag) {
     const maerkte = new Map(), stationen = new Map(), anspruch = {};
@@ -1363,8 +1372,11 @@
       e.direktBuchungen = buchungsKlassen.map(() => jeGast(() => 0));
       e.umBuchungen = buchungsKlassen.map(() => jeGast(() => 0));
       const sitze = buchungsOptionen([e]);
+      // Die Rechnung arbeitet mit dem Mittel beider Richtungen. Jede Richtung
+      // erhält deshalb hier die Hälfte und bei der Abrechnung wieder Faktor zwei.
+      for (const o of sitze) o.richtung = [0,1].map(() => ({...o,frei:o.frei/2}));
       if (!sitze.length) continue;
-      markt(e.a,e.b).wege.push({ sitze, dauer:e.takt.flug, takt:e.takt.rt });
+      markt(e.a,e.b).wege.push({ sitze, von:e.a, dauer:e.takt.flug, takt:e.takt.rt });
       for (const [hub,ziel] of [[e.a,e.b],[e.b,e.a]]) {
         if (!stationen.has(hub)) stationen.set(hub,[]);
         stationen.get(hub).push({e,ziel,sitze,an:anschlussZeiten(st,e,hub,false),ab:anschlussZeiten(st,e,hub,true)});
@@ -1388,7 +1400,7 @@
         const warten=(wartezeit(x.an,y.ab)+wartezeit(y.an,x.ab))/2;
         if (!Number.isFinite(warten)) continue;
         const m=markt(x.ziel,y.ziel);
-        m.wege.push({sitze:x.sitze,weiter:y.sitze,ziele:[y.ziel,x.ziel],dauer:x.e.takt.flug+y.e.takt.flug+warten,
+        m.wege.push({sitze:x.sitze,von:x.ziel,hub,weiter:y.sitze,ziele:[y.ziel,x.ziel],dauer:x.e.takt.flug+y.e.takt.flug+warten,
           takt:Math.min(x.e.takt.rt,y.e.takt.rt),umweg});
         anspruch[m.key]=(anspruch[m.key] || 0)+umweg;
       }
@@ -1412,7 +1424,23 @@
             liste.push({sitze:y ? [x.o,y.o] : [x.o],wert,weg:w});
           }
         }
-        if (liste.length) gruppen.push({...g,liste:liste.sort((x,y)=>x.wert-y.wert)});
+        if (!liste.length) continue;
+        liste.sort((x,y)=>x.wert-y.wert);
+        // Anreise und Rückreise sind über die Woche versetzt. Auf einer
+        // Ferienroute ist die Bündelung bei Familien stärker als bei flexiblen Gästen.
+        const anteil = richtungsAnteil(m.a,m.b,tag,g.gast);
+        for (const [von,quote] of [[m.a,anteil],[m.b,1-anteil]]) {
+          const richtungen=liste.map(w=>{
+            const vorwaerts=von===w.weg.von;
+            const sitze=w.sitze.map((o,i)=>{
+              const start=i===0 ? w.weg.von : w.weg.hub;
+              const abflugort=vorwaerts ? start : (start===o.e.a ? o.e.b : o.e.a);
+              return o.richtung[abflugort===o.e.a ? 0 : 1];
+            });
+            return {...w,sitze};
+          });
+          gruppen.push({...g,rest:g.rest*quote,liste:richtungen});
+        }
       }
     }
     // Gleichzeitig auf beiden Teilflügen reservieren. Abgewiesene Gäste wählen erneut.
@@ -4458,7 +4486,7 @@
     HQ_STUFEN, flottenGrenze, hqAusbauen, ausbauVorschau, flugsteig, gateAnbauen, drehkreuzWahl,
     strategie, betriebsProfil, sternTrend, KABINENDIENST, dienstSetzen, dienstFaktor, urteil, gastGruende, SPIELER, REGELN, AIRLINES, RIVALEN, GEGNER, START_STUFE, KONTINENTE, ALLE, STADT, TYPEN, GRUPPEN, STUFEN, KLASSEN, KLASSEN_MAX, GRUNDSAETZE, VORLAGEN, SERVICE, SAISONEN, ASSISTENTEN, ZIELE, ARTEN,
     GESCHLECHTER, AUSSEHEN, aussehenFuer, managerPruefen, managerSetzen, anrede,
-    neuesSpiel, laden, istAlterStand, klonen, entfernung, tagVon, saison, ticket, economyPreis, grundNachfrage, reisende, staedte, profil,
+    neuesSpiel, laden, istAlterStand, klonen, entfernung, tagVon, saison, ticket, economyPreis, grundNachfrage, richtungsAnteil, reisende, staedte, profil,
     flughafen, plaetzeGesamt, belegung, frei, platzListe, istVoll, miete,
     zielBewertung, zielMoeglich, reiseziele, gruende, planungsSpanne, preisbericht, wettbewerbsbericht,
     kabineGrenzen, kabineStandard, sitzeVon, umsteigerVon, umHerkunft, takt, kannFliegen, kannStrecke, streckenFarbe, streckenTage, landeGrund, mindestKlasse, bodenzeit, vorfeldZeit, linienAm, flugzeugPreis, verkaufWert, flugzeugVon, freieFlugzeuge,

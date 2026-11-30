@@ -1437,7 +1437,7 @@ test("Preisvorschau verändert keinen Spielstand und fremde Linie behält ihre E
   assert.equal(a.flotte.find(f=>f.id===fid).linie.ticketpreis,L.analyseErgebnis(st,P,id).ticketpreis);
 });
 
-function frankfurtRom(preis, stufe, eco = 160) {
+function frankfurtRom(preis, stufe, eco = 160, umgekehrt = false) {
   const st = neu({drehkreuz:"frankfurt"});
   const fids = [];
   for (const [aid,tarif,qualitaet,plaetze] of [[P,100,1,160],["r1",preis,stufe,eco]]) {
@@ -1447,6 +1447,7 @@ function frankfurtRom(preis, stufe, eco = 160) {
     a.abteilungen={eco:qualitaet,business:3,kueche:qualitaet-1};
     const plan={a:"frankfurt",b:"rom",typ:"a320",pa:"gate",pb:"gate",
       ticketpreis:tarif,sitze:{eco:plaetze,business:8,first:0}};
+    if (umgekehrt && aid==="r1") [plan.a,plan.b]=[plan.b,plan.a];
     const r=L.linieAnlegen(st,aid,plan);
     assert.ok(r.ok);
     fids.push(r.fid);
@@ -1460,6 +1461,23 @@ test("Frankfurt–Rom: gleiche Angebote teilen sich die Nachfrage, höhere Quali
   const [einfach,besser]=frankfurtRom(100,2);
   assert.ok(besser.direktBuchungen[0].familie > einfach.direktBuchungen[0].familie);
   assert.ok(besser.direktBuchungen[0].spar > einfach.direktBuchungen[0].spar);
+});
+test("Hin- und Rückreisen ergänzen sich täglich und gleichen sich über sieben Tage aus", () => {
+  for (const gast of L.GAESTE) {
+    const woche=Array.from({length:7},(_,tag)=>L.richtungsAnteil("frankfurt","rom",tag,gast));
+    assert.ok(Math.max(...woche)>0.7 && Math.min(...woche)<0.3);
+    assert.ok(Math.abs(woche.reduce((a,b)=>a+b)/7-0.5)<1e-10);
+    for (const [tag,hin] of woche.entries())
+      assert.ok(Math.abs(hin+L.richtungsAnteil("rom","frankfurt",tag,gast)-1)<1e-10);
+  }
+});
+test("Gegenläufig angelegte Pendellinien teilen sich denselben Richtungsmarkt", () => {
+  const normal=frankfurtRom(100,1);
+  const gedreht=frankfurtRom(100,1,160,true);
+  for (const [i,e] of gedreht.entries()) {
+    for (const gast of L.GAESTE)
+      assert.ok(Math.abs(e.pax[gast]-normal[i].pax[gast])<1e-8);
+  }
 });
 test("Frankfurt–Rom: Qualitätsaufschlag trennt Familien und Sparfüchse", () => {
   const [billig,komfort]=frankfurtRom(110,2);
