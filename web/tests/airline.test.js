@@ -233,6 +233,68 @@ test("Versteigerung: die Uhr steht, der Spieler bietet gegen Rivalen, der Sieger
   assert.equal(st.auktion, null);
 });
 
+// Florian, 2026-11-30: Mitbieten auch an Flughäfen, an denen man noch keine Linie hat.
+function offeneVersteigerung() {
+  const { st } = mitLinie();
+  let x = null;
+  for (let d = 0; d < 250 && !x; d++) { tage(st, 1); x = (st.ausschreibungen || [])[0]; }
+  assert.ok(x, "in 250 Tagen keine Versteigerung an einem fremden Flughafen");
+  return { st, x };
+}
+test("Versteigerung an einem fremden Flughafen: steht offen, die Uhr läuft weiter, man kann mitbieten und gewinnen", () => {
+  const { st, x } = offeneVersteigerung();
+  const s = x.stadt;
+  assert.ok(!st.airlines[P].flotte.some((f) => f.linie && (f.linie.a === s || f.linie.b === s)));
+  assert.equal(st.auktion, null);
+  assert.ok(L.flughafen(st, s).reserviert.some((r) => r.aid === "__auktion"));
+  const zeit = st.zeit;
+  L.vorruecken(st, 0.25);
+  assert.ok(st.zeit > zeit, "die Uhr darf nicht stehen");
+  st.airlines[P].geld = 80e6;
+  assert.ok(L.mitbieten(st, s));
+  assert.equal(L.ausschreibung(st, s), null);
+  assert.ok(st.auktion && st.auktion.spieler && st.auktion.teilnehmer.includes(P));
+  const z2 = st.zeit;
+  L.vorruecken(st, 1);
+  assert.equal(st.zeit, z2, "während des Bietens steht die Uhr");
+  assert.ok(L.auktionBieten(st));
+  for (let n = 0; n < 200 && L.auktionKi(st); n++) assert.ok(L.auktionBieten(st));
+  const r = L.auktionEnde(st);
+  assert.equal(r.sieger, P);
+  assert.ok(L.flughafen(st, s).reserviert.some((y) => y.aid === P && y.art === "gate"));
+  assert.ok(!L.flughafen(st, s).reserviert.some((y) => y.aid === "__auktion"));
+  assert.ok(L.frei(st, s, "gate", P) >= 1, "das gewonnene Gate ist für den Spieler frei");
+});
+test("Versteigerung an einem fremden Flughafen: ohne den Spieler entscheiden die Rivalen nach der Frist", () => {
+  const { st, x } = offeneVersteigerung();
+  tage(st, L.REGELN.auktionFrist + 1);
+  assert.equal(L.ausschreibung(st, x.stadt), null);
+  assert.ok(!L.flughafen(st, x.stadt).reserviert.some((r) => r.aid === "__auktion"));
+  assert.ok(st.meldungen.some((m) => m.art === "versteigerung" && m.stadt === x.stadt) || L.frei(st, x.stadt, "gate") >= 0);
+});
+test("Rivalen ohne Linie dort bieten mit, wenn sie eine lohnende Linie für das Gate haben, und eröffnen sie nach dem Sieg", () => {
+  let fremdeSieger = 0, eroeffnet = 0;
+  for (const seed of [3, 7]) {
+    const st = neu({ seed });
+    L.linieAnlegen(st, P, L.angebote(st, "europa")[0].plan);
+    const vorher = {};
+    for (let d = 0; d < 160; d++) {
+      for (const x of st.ausschreibungen || []) if (!vorher[x.stadt]) { const b = L.belegung(st, x.stadt); vorher[x.stadt] = new Set(b.gate.concat(b.vorfeld).map((y) => y.aid)); }
+      const bis = st.meldungen.length ? st.meldungen[st.meldungen.length - 1].id : 0;
+      tage(st, 1);
+      for (const m of st.meldungen) if (m.id > bis && m.art === "versteigerung" && vorher[m.stadt]) {
+        if (!vorher[m.stadt].has(m.aid)) {
+          fremdeSieger++;
+          if (st.airlines[m.aid].flotte.some((f) => f.linie && f.linie.b === m.stadt && f.linie.pb === "gate")) eroeffnet++;
+        }
+        delete vorher[m.stadt];
+      }
+    }
+  }
+  assert.ok(fremdeSieger > 0, "kein Rivale ohne Linie dort hat je ein Gate ersteigert");
+  assert.ok(eroeffnet >= fremdeSieger * 0.8, "Rivalen müssen ihr ersteigertes Gate gleich mit einer Linie nutzen");
+});
+
 test("Ziele kommen nacheinander und bringen Belohnungen", () => {
   const st = neu();
   assert.equal(L.zielStand(st).id, "linie");

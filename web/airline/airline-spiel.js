@@ -536,7 +536,9 @@
     const heat = heatmap();
     const hubs = new Set(L.drehkreuzeVon(st, P));
     // Weit weg: nur große Flughäfen und die eigenen. Näher dran kommen die kleinen dazu (Florian, 2026-11-29).
-    const zeigen = (c) => c.k === 3 || (c.k === 2 && z > 0.6) || (c.k === 1 && z > 1.2) || orte.has(c.id) || c.id === fokus;
+    // Offene Gate-Versteigerungen sieht man immer (Florian, 2026-11-30).
+    const versteigert = new Set((st.ausschreibungen || []).map((x) => x.stadt));
+    const zeigen = (c) => c.k === 3 || (c.k === 2 && z > 0.6) || (c.k === 1 && z > 1.2) || orte.has(c.id) || c.id === fokus || versteigert.has(c.id);
     const liste = L.ALLE.filter(zeigen).sort((x, y) => (orte.has(y.id) - orte.has(x.id)) || y.k - x.k);
     for (const c of liste) {
       const [x, y] = stadtXY[c.id];
@@ -547,6 +549,8 @@
       // Voll: roter Ring. Eigenes Drehkreuz: goldener Ring.
       if (!heat && L.istVoll(st, c.id)) g.append(sv("circle", { cx: x, cy: y, r: r + 2.6 * s, fill: "none", stroke: "#F87171", "stroke-width": 1.4 * s }));
       if (hubs.has(c.id)) g.append(sv("circle", { cx: x, cy: y, r: r + 4.4 * s, fill: "none", stroke: "#F2C14E", "stroke-width": 1.8 * s }));
+      // Versteigerung offen: gestrichelter heller Ring, antippen öffnet den Flughafen mit "Mitbieten".
+      if (versteigert.has(c.id)) g.append(sv("circle", { cx: x, cy: y, r: r + 6 * s, fill: "none", stroke: "#7DD3FC", "stroke-width": 1.6 * s, "stroke-dasharray": `${3 * s} ${2.4 * s}` }));
       if (fokus === c.id || (ui.zielWahl && ui.zielWahl.ziel === c.id)) g.append(sv("circle", { cx: x, cy: y, r: r + 7 * s, fill: "none", stroke: "#fff", "stroke-width": 1.6 * s, class: "puls" }));
       const eigen = orte.has(c.id);
       const fuell = eigen ? p.farbe : c.k === 3 ? "#EAF2F8" : c.k === 2 ? "#C5D6E2" : "#93A9B8";
@@ -819,10 +823,10 @@
       el("button", { class: "regler-pm", text: "−", onclick: () => setzen(i - 1, true) }), bahn,
       el("button", { class: "regler-pm", text: "+", onclick: () => setzen(i + 1, true) }), text);
   }
-  function meldung(text) {
+  function meldung(text, beiTipp) {
     const alt = feld.querySelector(".meldung");
     if (alt) alt.remove();
-    const m = el("div", { class: "meldung", text, onclick: () => m.remove() });
+    const m = el("div", { class: "meldung", text, onclick: () => { m.remove(); if (beiTipp) beiTipp(); } });
     feld.append(m);
     setTimeout(() => m.remove(), 4800);
   }
@@ -913,8 +917,14 @@
     else if (fh.drehkreuz) dkTeil = el("span", {}, "Drehkreuz von ", chipAirline(fh.drehkreuz));
     else if (dk === "linien") dkTeil = el("span", { class: "blass", text: "🛰️ Drehkreuz ab " + L.REGELN.drehkreuzLinien + " eigenen Linien hier. Du hast " + L.linienAm(st, P, id) + "." });
     else dkTeil = el("button", { class: "nebenknopf", onclick: () => drehkreuzFenster(id) }, "🛰️ Drehkreuz kaufen · " + geld(L.drehkreuzPreis(st, P, id)));
+    const aus = L.ausschreibung(st, id);
+    const noch = aus ? aus.bis - L.tagVon(st) : 0;
     tafel("flughafen", c.name, KLASSE[c.k] + " · " + L.KONTINENTE[c.r] + (dk === "deins" ? " · dein Drehkreuz" : ""),
       el("div", { class: "fh-oben" }, ansicht.svg),
+      aus ? el("div", { class: "fh-auktion" },
+        el("span", { class: "mitte" }, el("b", { text: "🏗 Neues Gate wird versteigert" }),
+          el("span", { class: "blass", text: noch <= 0 ? "Heute ist der letzte Tag." : "Noch " + noch + (noch === 1 ? " Tag" : " Tage") + ". Ohne dich bieten die Rivalen unter sich." })),
+        el("button", { class: "hauptknopf", disabled: !!st.auktion, onclick: () => { if (L.mitbieten(st, id)) { tafelZu(); auktionPruefen(); } } }, "Mitbieten")) : null,
       gaesteBalken(L.stadtMischung(id), L.stadtArt(id) + " · wer hier reist"),
       el("button", { class: "nebenknopf rz-oeffnen", onclick: () => zeigeReiseziele(id) }, "Reiseziele: Wer will von hier wohin?"),
       el("div", { class: "fh-spalten" },
@@ -1452,7 +1462,8 @@
         el("button", { class: "hauptknopf", disabled: A.fuehrer === P || p.geld < naechstes, onclick: () => {
           if (L.auktionBieten(st)) { ton("gebot"); auk.ende = performance.now() + 5000; auk.naechsteKi = performance.now() + 900 + Math.random() * 2200; auktionZeichnen(); }
         } }, A.fuehrer === P ? "Du führst" : p.geld < naechstes ? "Zu wenig Geld" : "Bieten · " + geld(naechstes))));
-    fenster("auktion", L.STADT[A.stadt].name + " baut aus", "War " + L.REGELN.ausbauTage + " Tage voll. Neu: 1 Gate und 2 Stellplätze. Das Gate wird versteigert.", inhalt, { klasse: "fenster-auktion", ohneZu: true });
+    const ohneLinie = !ich().flotte.some((f) => f.linie && (f.linie.a === A.stadt || f.linie.b === A.stadt));
+    fenster("auktion", L.STADT[A.stadt].name + " baut aus", "War " + L.REGELN.ausbauTage + " Tage voll. Neu: 1 Gate und 2 Stellplätze. Das Gate wird versteigert." + (ohneLinie ? " Gewinnst du, stellst du gleich eine neue Linie darauf." : ""), inhalt, { klasse: "fenster-auktion", ohneZu: true });
     if (auk.phase === "bereit") hinweis("auktion", "Deine erste Versteigerung. Wer am meisten bietet, bekommt das neue Gate. Biete nicht mehr, als hier steht, sonst zahlst du drauf.", imFenster(".ag-info .hinweis"), { imFenster: true });
   }
   // Läuft im Bildtakt: Sekunden zählen, Rivalen bieten nach kurzer Zeit.
@@ -2022,14 +2033,18 @@
   function meldungenZeigen() {
     const p = ich();
     const orte = new Set(p.flotte.filter((f) => f.linie).flatMap((f) => [f.linie.a, f.linie.b]));
+    const regionen = new Set([...orte].map((s) => L.STADT[s].r));
     const neu = st.meldungen.filter((m) => m.id > ui.letzteMeldung);
     if (!neu.length) return;
     ui.letzteMeldung = neu[neu.length - 1].id;
     const wichtig = neu.filter((m) => m.aid === P || ["mahnung", "letzte", "aktienkauf", "preiskampf", "abwehr", "einstieg"].includes(m.art) || (m.art === "uebernahme" && (m.ziel === P || m.aid === P))
-      || (m.stadt && orte.has(m.stadt) && ["ausbau", "versteigerung", "drehkreuz"].includes(m.art)) || (m.art === "pleite" && m.aid && airlineVon(m.aid).groesse >= 3)).filter((m) => m.art !== "ziel");
+      || (m.stadt && orte.has(m.stadt) && ["ausbau", "versteigerung", "drehkreuz"].includes(m.art)) || (m.art === "pleite" && m.aid && airlineVon(m.aid).groesse >= 3)
+      // Versteigerungen anderswo: nur in Gegenden, in denen du fliegst, sonst wären es zu viele.
+      || (m.art === "ausbau" && m.offen && regionen.has(L.STADT[m.stadt].r))).filter((m) => m.art !== "ziel");
     if (!wichtig.length) return;
     const m = wichtig[wichtig.length - 1];
     if (["mahnung", "letzte", "aktienkauf"].includes(m.art)) ton("warnung");
+    if (m.art === "ausbau" && m.offen && L.ausschreibung(st, m.stadt)) { meldung("🏗 " + m.text + " Antippen.", () => { if (!ui.modal) zeigeFlughafen(m.stadt); }); return; }
     meldung((m.art === "aktienkauf" ? "💹 " : m.art === "mahnung" || m.art === "letzte" ? "⚠️ " : "📰 ") + m.text);
   }
 
