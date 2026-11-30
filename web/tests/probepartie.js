@@ -18,6 +18,8 @@ const zufall = () => { wuerfel = (wuerfel * 1664525 + 1013904223) >>> 0; return 
 function botZug(st, opt) {
   const p = st.airlines[P];
   const tag = L.tagVon(st);
+  if (p.hq && p.flotte.length >= L.flottenGrenze(st, P).max) L.hqAusbauen(st, P);
+  if (p.hq && !L.frei(st, p.basis, "gate", P) && p.geld > 1500000) L.gateAnbauen(st, P);
   if (p.geld < 0) L.kreditAufnehmen(st, P, -p.geld + 300000);
   const gewinn = p.verlauf.length ? p.verlauf.slice(-3).reduce((x, y) => x + y.gewinn, 0) / Math.min(3, p.verlauf.length) : 0;
   // Verlustlinien: erst billiger oder teurer versuchen, dann einstellen.
@@ -198,7 +200,8 @@ function botGateLinie(st, stadt) {
 
 function partie(stufe, seed, tage, kontinent, jederTag, strategie, beiReaktion) {
   wuerfel = (seed * 2654435761) >>> 0;
-  const st = L.neuesSpiel({ seed, gegner: stufe, airline: seed % 17 });
+  const airline = seed % 17;
+  const st = L.neuesSpiel({ seed, gegner: stufe, airline, drehkreuz: process.env.HQ_START ? L.drehkreuzWahl(airline).vorauswahl : undefined });
   if (beiReaktion) st.beiStreckenreaktion = beiReaktion;
   if (strategie) {
     const a=st.airlines[P];

@@ -1318,3 +1318,40 @@ test("Gründe je Gästeart: Urteil, Gründe und der Schritt, der hilft", () => {
   // Wer schon gern fliegt, bekommt keinen Schritt.
   for (const g of L.GAESTE) if (b[g].stufe === "ja") assert.equal(b[g].schritt, null);
 });
+
+test("Neustart am Drehkreuz gibt allen dasselbe Kapital und eigene Gates", () => {
+  const st = neu({ drehkreuz: "frankfurt" });
+  for (const a of Object.values(st.airlines)) {
+    assert.equal(a.geld, L.REGELN.startGeld);
+    assert.equal(a.flotte.length, 0);
+    assert.equal(L.anteil(st, a.id, a.id), 100);
+    assert.equal(L.flugsteig(st, a.id).gates, 2);
+    assert.equal(L.flottenGrenze(st, a.id).max, 10);
+  }
+  const vorher = L.frei(st, "frankfurt", "gate", null);
+  const plan = L.angebote(st, "europa")[0].plan;
+  assert.ok([plan.a, plan.b].includes("frankfurt"));
+  assert.ok(L.linieAnlegen(st, P, plan).ok);
+  assert.equal(L.frei(st, "frankfurt", "gate", P), 1);
+  assert.equal(L.frei(st, "frankfurt", "gate", null), vorher);
+  assert.equal(L.frei(st, "frankfurt", "vorfeld", P), 0);
+  assert.equal(L.drehkreuzKaufen(st, P, "paris").ok, false);
+  assert.equal(L.laden(JSON.stringify(st)).airlines[P].basis, "frankfurt");
+});
+
+test("HQ und Flugsteig berechnen Kauf und laufende Kosten genau einmal", () => {
+  const st = neu({ drehkreuz: "frankfurt" }), a = st.airlines[P];
+  a.geld = 0;
+  assert.equal(L.gateAnbauen(st, P).grund, "geld");
+  assert.equal(L.hqAusbauen(st, P).grund, "geld");
+  a.geld = 5000000;
+  for (const [id, kauf] of [["gate", L.gateAnbauen], ["hq", L.hqAusbauen]]) {
+    const geld = a.geld, kosten = L.fixkosten(st, a), v = L.ausbauVorschau(st, P, id);
+    assert.equal(a.geld, geld);
+    assert.ok(kauf(st, P).ok);
+    assert.equal(a.geld, geld - v.preis);
+    assert.equal(L.fixkosten(st, a), kosten + v.unterhalt);
+  }
+  assert.equal(L.flottenGrenze(st, P).max, 20);
+  assert.equal(L.flugsteig(st, P).gates, 3);
+});
