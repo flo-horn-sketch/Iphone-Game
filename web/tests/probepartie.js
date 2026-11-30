@@ -20,6 +20,12 @@ function botZug(st, opt) {
   const tag = L.tagVon(st);
   if (p.hq && p.flotte.length >= L.flottenGrenze(st, P).max) L.hqAusbauen(st, P);
   if (p.hq && !L.frei(st, p.basis, "gate", P) && p.geld > 1500000) L.gateAnbauen(st, P);
+  if (p.hq && p.geld > 1500000) {
+    for (const id of ["analyse","finanzen","business","wartung","tanklager","eco","kueche","schulung","first"]) {
+      const stufe = p.abteilungen?.[id] ?? (id === "eco" ? 1 : 0), neu = L.ABTEILUNGEN[id].stufen[stufe];
+      if (neu && neu.abHq <= p.hq && neu.preis < 0.12*p.geld) { L.abteilungKaufen(st,P,id); break; }
+    }
+  }
   if (p.geld < 0) L.kreditAufnehmen(st, P, -p.geld + 300000);
   const gewinn = p.verlauf.length ? p.verlauf.slice(-3).reduce((x, y) => x + y.gewinn, 0) / Math.min(3, p.verlauf.length) : 0;
   // Verlustlinien: erst billiger oder teurer versuchen, dann einstellen.
@@ -46,10 +52,11 @@ function botZug(st, opt) {
   const eigene = [...new Set(p.flotte.filter((f) => f.linie).flatMap((f) => [f.linie.a, f.linie.b]))];
   const kont = L.kontinentVonSpieler(st);
   // Ziele nach Namen (die Reihenfolge kann sich ändern).
-  const zid = (L.ZIELE[st.ziel] || {}).id, hinter = (id) => st.ziel > L.ZIELE.findIndex((z) => z.id === id);
+  const ziele = L.zieleFuer(st), zid = ziele[st.ziel]?.id;
+  const hinter = id => ziele.some((z,i) => z.id===id && st.ziel>i);
   // Ziel 3: aufs Drehkreuz sparen, sobald es in Reichweite ist.
   let sparen = 0, hubZiel = null;
-  if (zid === "drehkreuz") {
+  if (!p.hq && zid === "drehkreuz") {
     // Ein Drehkreuz gibt es erst mit drei eigenen Linien am Flughafen: Der Bot sammelt seine Linien an einem großen Flughafen.
     const gross = eigene.filter((s) => L.STADT[s].k >= 2 && !L.flughafen(st, s).drehkreuz).sort((x, y) => L.linienAm(st, P, y) - L.linienAm(st, P, x) || L.drehkreuzPreis(st, P, x) - L.drehkreuzPreis(st, P, y));
     hubZiel = gross[0] || null;
@@ -97,7 +104,7 @@ function botZug(st, opt) {
       const von = hubZiel && L.linienAm(st, P, hubZiel) < L.REGELN.drehkreuzLinien && zufall() < 0.7 ? hubZiel
         : meineHubs.length && zufall() < 0.5 ? meineHubs[Math.floor(zufall() * meineHubs.length)]
         : zufall() < 0.3 ? heim[Math.floor(zufall() * heim.length)].id : eigene[Math.floor(zufall() * eigene.length)];
-      let pool = zufall() < (hinter("kontinent") ? 0.4 : zid === "fern" ? 0.3 : 0.85) ? L.ALLE.filter((c) => c.r === kont) : L.ALLE;
+      let pool = zufall() < (hinter("kontinent") ? 0.4 : ["fern","expansion"].includes(zid) ? 0.3 : 0.85) ? L.ALLE.filter((c) => c.r === kont) : L.ALLE;
       if (zid === "gross" && zufall() < 0.6) pool = pool.filter((c) => c.k >= 2);       // Ziel 2: ein großer Flughafen
       const nach = pool[Math.floor(zufall() * pool.length)].id;
       if (!von || nach === von) continue;
@@ -131,7 +138,7 @@ function botZug(st, opt) {
       // Für Ziel 2 (großer Flughafen, 500 Tsd Belohnung) reicht eine Linie, die nichts kostet.
       const fuersZiel = (zid === "gross" && netto > 0 && (L.STADT[k.von].k >= 2 || L.STADT[k.nach].k >= 2))
         // Fürs Drehkreuz fehlen noch Linien am großen Flughafen: Dann reicht eine, die nichts kostet.
-        || (zid === "fern" && netto > 0 && L.STADT[k.von].r !== L.STADT[k.nach].r)
+        || (["fern","expansion"].includes(zid) && netto > 0 && L.STADT[k.von].r !== L.STADT[k.nach].r)
         || (zid === "drehkreuz" && hubZiel && netto > 0 && (k.von === hubZiel || k.nach === hubZiel) && L.linienAm(st, P, hubZiel) < L.REGELN.drehkreuzLinien);
       if (fuersZiel && L.TYPEN[k.typ].preis <= p.geld - 50000) return { ...r, rendite: 1, typ: k.typ };
       if (netto > 2000 && (fid || rendite > 1 / 110) && (!best || rendite > best.rendite)) best = { ...r, rendite, typ: k.typ };
@@ -250,7 +257,7 @@ function partie(stufe, seed, tage, kontinent, jederTag, strategie, beiReaktion) 
       verlauf[d] = {
         wert: Math.round(L.firmenwert(st, P) / 1e5) / 10, flz: p.flotte.length, tagesgewinn: p.verlauf.length ? Math.round(p.verlauf[p.verlauf.length - 1].gewinn / 1000) : 0,
         platz: L.platz(st), platzKont: L.platz(st, L.kontinentVonSpieler(st)),
-        top: Math.round(lebend[0].wert / 1e5) / 10, topFlz: lebend[0].flugzeuge, median: Math.round(lebend[Math.floor(lebend.length / 2)].wert / 1e5) / 10,
+        top: Math.round((lebend[0]?.wert || 0) / 1e5) / 10, topFlz: lebend[0]?.flugzeuge || 0, median: Math.round((lebend[Math.floor(lebend.length / 2)]?.wert || 0) / 1e5) / 10,
         rivalen: lebend.length, fremd: Math.round(100 - L.anteil(st, P, P)),
       };
     }
