@@ -2826,6 +2826,11 @@
     geaendert(st);
     return true;
   }
+  function integrationTage(kaeufer,ziel) {
+    // Grundaufwand für die Zusammenführung, danach zählt die relative Flottengröße.
+    return 21+Math.round(49*ziel.flotte.length/Math.max(1,kaeufer.flotte.length+ziel.flotte.length));
+  }
+  const inIntegration=(st,a)=>st.version===6 && tagVon(st)<(a.integrationBis || 0);
   function gruenderPaket(st,kaeufer,ziel) {
     if (st.version!==6 || kaeufer===ziel || !st.airlines[ziel].verkaufsbereit ||
         niveau(st.airlines[kaeufer],"finanzen")<3) return 0;
@@ -2884,6 +2889,8 @@
   function aktienKaufen(st, kaeufer, ziel, pct) {
     if (boerseZu(st, kaeufer, ziel)) return { ok: false, grund: "drehkreuz" };
     pct = r2(Math.min(pct, aktienKaufbar(st, kaeufer, ziel)));
+    if (kaeufer!==ziel && anteil(st,kaeufer,ziel)+pct>=REGELN.mehrheit && inIntegration(st,st.airlines[kaeufer]))
+      return {ok:false,grund:"integration",bis:st.airlines[kaeufer].integrationBis};
     if (!Number.isFinite(pct)) return { ok:false, grund:"keine" };
     if (st.version === 6 && ziel !== kaeufer && anteil(st,kaeufer,ziel) + pct >= REGELN.mehrheit && niveau(st.airlines[kaeufer], "finanzen") < 3) return { ok:false, grund:"finanzen" };
     if (pct <= 0 || st.airlines[ziel].weg) return { ok: false, grund: "keine" };
@@ -2936,7 +2943,8 @@
       const id = wer === ziel ? "gruender-" + ziel : wer;
       halter[id] = (halter[id] || 0) + 100 * neuAnteil * rest / (100 - nachKauf);
     }
-    return { restwert, kosten:paket?.kosten || 0, integration:paket?.integration || 0, verduennung: 100 * neuAnteil, eigenerAnteil: halter[kaeufer] || 0, halter };
+    return { restwert, integrationTage:st.version===6 ? integrationTage(st.airlines[kaeufer],st.airlines[ziel]) : 0,
+      gesperrtBis:inIntegration(st,st.airlines[kaeufer]) ? st.airlines[kaeufer].integrationBis : null, kosten:paket?.kosten || 0, integration:paket?.integration || 0, verduennung: 100 * neuAnteil, eigenerAnteil: halter[kaeufer] || 0, halter };
   }
   function aktienTauschen(st, kaeufer, ziel) {
     const v = uebernahmeVorschau(st, kaeufer, ziel);
@@ -2957,7 +2965,7 @@
     const h = st.aktien[ziel].halter;
     for (const [wer, p] of Object.entries(h)) {
       if (wer === "boerse" || wer === ziel || p < REGELN.mehrheit) continue;
-      if (st.version === 6 && (!st.airlines[wer] || st.airlines[wer].weg || niveau(st.airlines[wer],"finanzen") < 3)) continue;
+      if (st.version === 6 && (!st.airlines[wer] || st.airlines[wer].weg || inIntegration(st,st.airlines[wer]) || niveau(st.airlines[wer],"finanzen") < 3)) continue;
       if (ziel === SPIELER) { if (st.version === 6) uebernehmen(st, wer, ziel); st.ende = { grund: "uebernommen", von: wer, tag: tagVon(st) }; melden(st, { art: "ende", text: `${st.airlines[wer].name} hat die Mehrheit an deiner Airline.` }); return true; }
       uebernehmen(st, wer, ziel);
       return true;
@@ -2966,6 +2974,7 @@
   }
   function uebernehmen(st, kaeufer, ziel) {
     const k = st.airlines[kaeufer], z = st.airlines[ziel];
+    if (st.version===6) k.integrationBis=tagVon(st)+integrationTage(k,z);
     if (k.hq && k.basis !== z.basis) {
       const fh = flughafen(st,z.basis);
       const belegt = belegung(st,z.basis).gate.filter(x => x.aid === ziel).length;
@@ -3641,7 +3650,7 @@
     // Von der Börse in Stücken gekauft steigt der Kurs mit, den Rest geben andere Aktionäre nur mit Aufschlag ab.
     if (st.version===6) {
       const v=uebernahmeVorschau(st,aid,ziel,fehlt);
-      if (niveau(st.airlines[aid],"finanzen")<3 || !v) return null;
+      if (niveau(st.airlines[aid],"finanzen")<3 || !v || v.gesperrtBis) return null;
       const fremd=Math.max(0,...Object.entries(v.halter).filter(([id])=>id!==aid && id!=="boerse").map(([,p])=>p));
       if (fremd>=50 || (v.eigenerAnteil<35 && v.eigenerAnteil<anteil(st,aid,aid))) return null;
       const kapital=Math.max(100000,v.kosten+v.restwert);
