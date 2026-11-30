@@ -627,8 +627,8 @@
     if (!st || !hud.geldB) return;
     const p = ich();
     const tag = L.tagVon(st);
-    const rufSig = p.name + p.farbe + Math.round(p.ruf);
-    if (hud.rufSig !== rufSig) { hud.rufSig = rufSig; hud.name.replaceChildren(punktEl(p.farbe), p.name, el("span", { class: "ruf-chip", text: "⭐ " + Math.round(p.ruf) })); }
+    const rufSig = p.name + p.farbe + p.sterne;
+    if (hud.rufSig !== rufSig) { hud.rufSig = rufSig; hud.name.replaceChildren(punktEl(p.farbe), p.name, el("span", { class: "ruf-chip", text: "⭐ " + p.sterne })); }
     const chefSig = st.manager ? st.manager.aussehen + st.manager.name : "";
     if (hud.chefSig !== chefSig) { hud.chefSig = chefSig; hud.chef.replaceChildren(st.manager ? managerGesicht(st.manager) : ""); hud.chef.hidden = !st.manager; }
     hud.geldB.textContent = geld(p.geld);
@@ -1564,6 +1564,14 @@
 
   // ---------- Rangliste mit Zielen ----------
   // Oben die besten fünf, dazu du und deine Nachbarn (Florian, 2026-11-29).
+  function sterneFenster(verleihung) {
+    const zeilen=st.reihenfolge.map(id=>st.airlines[id]).filter(a=>!a.weg).sort((a,b)=>b.sterne-a.sterne);
+    fenster("sterne",verleihung?"Sterneverleihung":"Service-Sterne","Gästeurteile · alle 28 Tage",[
+      st.verleihung ? el("div",{},Object.entries(st.verleihung.preise).map(([art,id])=>el("p",{text:art+" · "+st.airlines[id].name}))) : null,
+      zeilen.map(a=>el("div",{class:"rg-zeile",text:a.name+" · "+a.sterne+" Sterne"}))]);
+    if(verleihung && !window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+      feld.querySelector(".fenster")?.animate?.([{opacity:0},{opacity:1}],{duration:280});
+  }
   function zeigeRang(kontinent) {
     if (kontinent === undefined) kontinent = ui.rangKontinent || null;
     ui.rangKontinent = kontinent;
@@ -1588,6 +1596,7 @@
         el("div", { class: "rg-links" },
           el("div", { class: "segment" }, el("button", { class: !kontinent ? "an" : "", text: "Welt", onclick: () => zeigeRang(null) }),
             el("button", { class: kontinent ? "an" : "", text: L.KONTINENTE[mein], onclick: () => zeigeRang(mein) })),
+          el("button",{class:"nebenknopf",text:"Service-Sterne",onclick:()=>sterneFenster(false)}),
           el("div", { class: "rg-kopf" }, el("span", { text: "Platz" }), el("span", { text: "Airline" }), el("span", { text: "Firmenwert" }), el("span", { text: "Flotte" })),
           zeilen),
         el("div", { class: "rg-rechts" }, el("div", { class: "k", text: "Deine Ziele" }), ziele,
@@ -1653,8 +1662,8 @@
           el("input", { class: "namensfeld", value: p.name, maxlength: 28, onchange: (e) => { if (L.umbenennen(st, P, e.target.value)) { hud.rufSig = null; hudAktualisieren(); } }, onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); } }),
           st.manager ? el("button", { class: "manager-karte", onclick: () => { fensterZu(); profilSeite((m) => { st.manager = m; speichern(); hud.chefSig = null; hudAktualisieren(); meineAirline(); }, () => meineAirline(), "Fertig"); } },
             managerGesicht(st.manager), el("span", { class: "mitte" }, el("b", { text: st.manager.name }), el("small", { text: "Profil ändern" }))) : null),
-        el("div", { class: "ma-ruf" }, el("span", { text: "⭐ Ruf " + Math.round(p.ruf) }), el("span", { class: "blass", text: "Qualität " + sv2.sterne + " von 5" }),
-          el("small", { class: "blass", text: "Den Ruf heben gute Grundsätze und viele Gates." })),
+        el("div", {class:"ma-ruf"},el("b",{text:p.sterne+" Sterne"}),el("small",{text:"Trend "+(L.sternTrend(p)>p.sterne+0.3?"steigend":L.sternTrend(p)<p.sterne-0.3?"fallend":"stabil")+" · "+L.betriebsProfil(p)}),
+          el("small",{text:Object.entries(p.pokale||{}).map(([art,n])=>art+" × "+n).join(" · ")})),
         el("div", { class: "k", text: "Grundsätze für alle Linien" }),
         dienstTafel(p),
         Object.entries(L.GRUNDSAETZE).filter(([k]) => ["boarding","koffer","platzwahl"].includes(k)).map(([k, g]) => {
@@ -1824,6 +1833,7 @@
       const ab = L.vorruecken(st, dt * ui.tempo / SEK_PRO_TAG);
       if (ab.landungen && ab.landungen.length) landungZeigen(ab.landungen);
       if (ab.length) tagEnde(ab);
+      if(ab.some(t=>t.tag===st.verleihung?.tag)) wennFingerWeg(()=>sterneFenster(true));
       if (st.ende) { endeSeite(); return; }
     }
     if (st.auktion && !auk) wennFingerWeg(auktionPruefen);

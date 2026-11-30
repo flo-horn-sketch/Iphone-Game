@@ -1084,3 +1084,12 @@ test("Kabinendienst trennt Kurz- und Langstrecke und weist First nur auf Langstr
   assert.deepEqual(flug("paris"),kurz);
   assert.equal(L.dienstSetzen(st,P,"first","essen",9),false);
 });
+
+test("Sterne werden nach 28 Tagen verliehen", () => {
+  const st=L.neuesSpiel({seed:12});
+  for(let i=0;i<27;i++){L.vorruecken(st,1);if(st.auktion)L.auktionAuto(st);}
+  assert.ok(!st.verleihung);
+  L.vorruecken(st,1);
+  assert.equal(st.verleihung.tag,28);
+  assert.ok(st.verleihung.preise.Gesamt);
+});

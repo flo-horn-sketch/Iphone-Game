@@ -779,7 +779,7 @@
     const sv = profil(a), sf = STUFEN[l.stufe || "normal"];
     const preis = gast === "geschaeft" && sv.treu && sf.geschaeftTreu ? sf.geschaeftTreu : sf[gast];
     const gates = (l.pa === "gate" ? 1 : 0) + (l.pb === "gate" ? 1 : 0);
-    let f = sv.gast[gast] * preis * (0.55 + a.ruf / 100) * (1 + REGELN.qualitaet * sv.komfort) * Math.pow(REGELN.gateAnziehung, gates);
+    let f = sv.gast[gast] * preis * (1 + 0.12*((a.sterne||3)-3)) * (1 + REGELN.qualitaet * sv.komfort) * Math.pow(REGELN.gateAnziehung, gates);
     for (const s of [l.a, l.b]) if (flughafen(st, s).drehkreuz === a.id) f *= 1 + REGELN.drehkreuzGaeste;
     return f;
   }
@@ -1902,7 +1902,7 @@
     return {
       id, name: d.name, kurz: d.kurz || null, farbe: d.farbe, farbe2: d.farbe2 || d.farbe, r: d.r || null,
       dienst: kabinenDienst(d.service), grundsaetze: { ...VORLAGEN[d.service || "standard"] }, assistenten: {},
-      ruf: REGELN.rufStart, geld: d.geld, kredit: 0, flotte: [], naechste: 1, verlauf: [], woche: 0, anteile: {},
+      sterne: 3, geld: d.geld, kredit: 0, flotte: [], naechste: 1, verlauf: [], woche: 0, anteile: {},
       uebernahmen: 0, pleiteTage: 0, weg: null,
     };
   }
@@ -2821,6 +2821,53 @@
   }
 
   // ---------- Ein Tag ist um ----------
+  function betriebsProfil(a) {
+    const linien = a.flotte.filter(f=>f.linie), n=linien.length;
+    let urlaub=0, regional=0, premium=0;
+    for (const f of linien) {
+      const {a:von,b:nach}=f.linie;
+      if (STADT[von].t || STADT[nach].t) urlaub++;
+      if (f.typ==="libelle" || f.typ==="dash8" || f.typ==="crj900") regional++;
+      if ((f.kabine.business || 0)>=0.2 && a.dienst[entfernung(von,nach)>=3000?"langBusiness":"kurzBusiness"].sitz>=1) premium++;
+    }
+    if (n && premium/n>0.5) return "Premium";
+    if (n && urlaub/n>0.5) return "Urlaub";
+    if (n && regional/n>0.5) return "Regional";
+    return a.dienst.kurzEco.sitz===0 ? "Billig":"Netzwerk";
+  }
+  function gaesteUrteil(a,e) {
+    if (!e || !e.gaeste) return;
+    const mix=summe(e.pax), lang=e.km>=3000;
+    if (!mix) return;
+    let gewicht=0, punkte=0;
+    for (const [klasse,zahl] of Object.entries(e.klassen)) {
+      if (!zahl) continue;
+      const key=klasse==="first"?"first":(lang?"lang":"kurz")+(klasse==="eco"?"Eco":"Business");
+      const gruppen=GAESTE.filter((g,i)=>KABINENDIENST[key].soll[i]);
+      const gesamt=gruppen.reduce((n,g)=>n+e.pax[g],0);
+      if (!gesamt) continue;
+      for(const g of gruppen) {
+        const anteil=2*zahl*e.pax[g]/gesamt;
+        const zufrieden=urteil(a,key,g,e.km);
+        const wert=Math.max(1,Math.min(5,3.6+(zufrieden-1)*(zufrieden<1?6:9)));
+        gewicht+=anteil; punkte+=wert*anteil;
+      }
+    }
+    a.stimmen=(a.stimmen||0)+gewicht;
+    a.punkte=(a.punkte||0)+punkte;
+  }
+  const sternTrend = a => ((a.punkte||0)+300)/((a.stimmen||0)+100);
+  function verleihen(st,tag) {
+    const aktive=st.reihenfolge.map(id=>st.airlines[id]).filter(a=>!a.weg && a.stimmen>0);
+    aktive.sort((a,b)=>sternTrend(b)-sternTrend(a) || a.id.localeCompare(b.id));
+    const preise={};
+    for(const art of ["Gesamt","Billig","Urlaub","Premium","Regional"]) {
+      const sieger=aktive.find(a=>art==="Gesamt"||betriebsProfil(a)===art);
+      if(sieger){preise[art]=sieger.id; (sieger.pokale ||= {})[art]=(sieger.pokale[art]||0)+1;}
+    }
+    for(const a of aktive){a.sterne=Math.round(sternTrend(a));a.stimmen=0;a.punkte=0;}
+    st.verleihung={tag,preise};
+  }
   function tagesAbschluss(st) {
     const tag = tagVon(st) - 1;      // der Tag, der gerade zu Ende ging
     if (!st.heimat && st.airlines[SPIELER].flotte.some((f) => f.linie)) st.heimat = kontinentVonSpieler(st);     // ältere Spielstände
@@ -2843,16 +2890,15 @@
         const e = rg.linien[f.id];
         f.verlauf = (f.verlauf || []).concat([Math.round(e ? e.gewinn : 0)]).slice(-14);
         f.verlust = e && e.gewinn < 0 ? (f.verlust || 0) + 1 : 0;
+        gaesteUrteil(a,e);
         gates += (f.linie.pa === "gate") + (f.linie.pb === "gate"); ende += 2;
       }
-      const sv = profil(a);
-      const ziel = 50 + 10 * sv.komfort + (ende ? REGELN.gateRuf * (gates / ende - 0.3) : 0);
-      a.ruf = Math.max(10, Math.min(100, a.ruf + (ziel - a.ruf) * 0.05));
       a.verlauf.push({ tag, gewinn: Math.round(g), einnahmen: Math.round(x.einnahmen), kosten: Math.round(x.kosten + fix), geld: Math.round(a.geld), gaeste: Math.round(x.gaeste), wert: 0 });
       // Rivalen brauchen nur die letzten Wochen, das hält den Spielstand klein (mehrere Spielstände passen in den Speicher).
       while (a.verlauf.length > (aid === SPIELER ? 200 : 40)) a.verlauf.shift();
       if (aid === SPIELER) spielerTag = { tag, gewinn: g, einnahmen: x.einnahmen, kosten: x.kosten + fix, gaeste: x.gaeste };
     }
+    if(tag%28===0) verleihen(st,tag);
     kurseTag(st);
     for (const aid of st.reihenfolge) { const a = st.airlines[aid]; if (!a.weg && a.verlauf.length) a.verlauf[a.verlauf.length - 1].wert = Math.round(firmenwert(st, aid)); }
     let bericht = null;
@@ -2947,7 +2993,7 @@
   const klonen = (st) => JSON.parse(JSON.stringify(st));
 
   return {
-    KABINENDIENST, dienstSetzen, dienstFaktor, urteil, SPIELER, REGELN, AIRLINES, RIVALEN, GEGNER, START_STUFE, KONTINENTE, ALLE, STADT, TYPEN, GRUPPEN, STUFEN, KLASSEN, KLASSEN_MAX, GRUNDSAETZE, VORLAGEN, SERVICE, SAISONEN, ASSISTENTEN, ZIELE, ARTEN,
+    betriebsProfil, sternTrend, KABINENDIENST, dienstSetzen, dienstFaktor, urteil, SPIELER, REGELN, AIRLINES, RIVALEN, GEGNER, START_STUFE, KONTINENTE, ALLE, STADT, TYPEN, GRUPPEN, STUFEN, KLASSEN, KLASSEN_MAX, GRUNDSAETZE, VORLAGEN, SERVICE, SAISONEN, ASSISTENTEN, ZIELE, ARTEN,
     GESCHLECHTER, AUSSEHEN, aussehenFuer, managerPruefen, managerSetzen, anrede,
     neuesSpiel, laden, istAlterStand, klonen, entfernung, tagVon, saison, ticket, grundNachfrage, reisende, staedte, profil,
     flughafen, plaetzeGesamt, belegung, frei, platzListe, istVoll, miete,
