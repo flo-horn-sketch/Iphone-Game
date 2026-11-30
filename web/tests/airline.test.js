@@ -420,7 +420,7 @@ test("Spielstand bleibt klein: Rivalen merken sich nur 40 Tage, der Spieler 200"
   for (const aid of st.reihenfolge) assert.ok(st.airlines[aid].verlauf.length <= (aid === L.SPIELER ? 200 : 40));
   assert.ok(st.airlines[L.SPIELER].verlauf.length > 40);
   const neu = L.laden(JSON.stringify(st));
-  assert.ok(neu && neu.version === 4);
+  assert.ok(neu && neu.version === 5);
 });
 
 test("Börse: Kaufen und Verkaufen in kleinen Schritten bringt kein Geld", () => {
@@ -881,7 +881,7 @@ test("First in Schritten von einem Prozentpunkt", () => {
   assert.ok(L.kabineSetzen(st, P, r.fid, 0.2, 0.03));
   const s = L.sitzeVon(p, L.flugzeugVon(p, r.fid));
   assert.ok(Math.abs(L.flugzeugVon(p, r.fid).kabine.first - 0.03) < 1e-9);
-  assert.ok(s.first > 2 && s.first < 4);
+  assert.equal(s.first,L.TYPEN.albatros.sitze * 0.03 / L.KABINENDIENST.first.flaeche[p.dienst.first.sitz]);
 });
 
 test("Schätzung: Neue Strecken kennt man nur ungefähr, ein Analyst schätzt genauer, die echte Zahl liegt in der Spanne", () => {
@@ -1070,4 +1070,157 @@ test("Revier: Ein Rivale kündigt an, auf einer Strecke des Spielers an seinem e
     assert.equal(x.ab, L.tagVon(st) + L.REGELN.einstiegVorlauf);
     assert.equal(L.kiRevier(st, gefunden.aid, L.tagVon(st)), false, "nicht zwei Ankündigungen zugleich");
   } finally { Object.assign(L.REGELN, alt); }
+});
+
+test("Kabinendienst trennt Kurz- und Langstrecke und weist First nur auf Langstrecken aus", () => {
+  const st = L.neuesSpiel({seed:42}), a = st.airlines[P];
+  const kabine = {business:0.3,first:0.1};
+  const flug = b => L.sitzeVon(a,{typ:"a350",kabine,linie:{a:"frankfurt",b}});
+  const kurz = flug("paris"), lang = flug("tokio");
+  assert.equal(kurz.first,0);
+  assert.ok(lang.first>0);
+  assert.ok(L.dienstSetzen(st,P,"langBusiness","sitz",2));
+  assert.ok(flug("tokio").business < lang.business);
+  assert.deepEqual(flug("paris"),kurz);
+  assert.equal(L.dienstSetzen(st,P,"first","essen",9),false);
+});
+
+test("Sterne werden nach 28 Tagen verliehen", () => {
+  const st=L.neuesSpiel({seed:12});
+  for(let i=0;i<27;i++){L.vorruecken(st,1);if(st.auktion)L.auktionAuto(st);}
+  assert.ok(!st.verleihung);
+  L.vorruecken(st,1);
+  assert.equal(st.verleihung.tag,28);
+  assert.ok(st.verleihung.preise.Gesamt);
+});
+
+test("Ein Startflugzeug allein bekommt keinen Flottenrabatt", () => {
+  const st=L.neuesSpiel({seed:17}),a=st.airlines[P];
+  L.linieAnlegen(st,P,L.angebote(st,"europa")[0].plan);
+  assert.equal(L.strategie(st,a).standardisierung,0);
+});
+
+test("Flottenvorteil wächst auch vor dem sechsten gleichen Flugzeug und ist gedeckelt", () => {
+  const st=neu(), a=st.airlines[P];
+  const flugzeuge = (n) => {
+    a.flotte=Array.from({length:n},(_,i)=>({id:"p"+i,typ:"libelle",linie:null}));
+    L.geaendert(st);
+    return L.strategie(st,a).standardisierung;
+  };
+  assert.equal(flugzeuge(1),0);
+  assert.equal(flugzeuge(3),0.4);
+  assert.equal(flugzeuge(6),1);
+  assert.equal(flugzeuge(7),1);
+});
+
+test("Ein eng bestuhlter Menüflug braucht mehr Bodenzeit als ein Snackflug", () => {
+  const st = neu(), a = st.airlines[P];
+  L.dienstSetzen(st, P, "kurzEco", "sitz", 1);
+  L.dienstSetzen(st, P, "kurzEco", "essen", 1);
+  const vorher = L.takt(a, "a320", 950);
+  L.dienstSetzen(st, P, "kurzEco", "sitz", 0);
+  L.dienstSetzen(st, P, "kurzEco", "essen", 2);
+  const nachher = L.takt(a, "a320", 950);
+  assert.equal(Math.round((nachher.boden - vorher.boden) * 60), 11);
+  assert.ok(nachher.rt < vorher.rt);
+});
+
+test("Ein einzelner Großraumjet erhält keinen Rabatt aus der Regionalflotte", () => {
+  const st = neu(), a = st.airlines[P];
+  a.flotte = ["libelle", "libelle", "libelle", "libelle", "libelle", "libelle", "albatros"]
+    .map((typ, i) => ({ id: "p" + i, typ, linie: null }));
+  L.geaendert(st);
+  const vorteil = L.strategie(st, a);
+  assert.equal(vorteil.jeTyp.libelle, 1);
+  assert.equal(vorteil.jeTyp.albatros, 0);
+  assert.equal(vorteil.standardisierung, 6 / 7);
+});
+
+test("Ein bequemer Economy-Sitz erzielt den Aufpreis bei den passenden Gästen", () => {
+  const st = neu(), a = st.airlines[P];
+  a.grundsaetze = { ...L.VORLAGEN.standard };
+  const spar = { spar: 100, familie: 0, geschaeft: 0, geniesser: 0 };
+  const dienstreise = { ...spar, spar: 0, geschaeft: 100 };
+  L.dienstSetzen(st, P, "kurzEco", "sitz", 1);
+  assert.equal(L.economyPreis(a, 1000, dienstreise, 200), 200);
+  L.dienstSetzen(st, P, "kurzEco", "sitz", 2);
+  assert.equal(L.economyPreis(a, 1000, spar, 200), 200);
+  assert.ok(L.economyPreis(a, 1000, dienstreise, 200) > 200);
+  a.grundsaetze = { ...L.VORLAGEN.billig };
+  assert.equal(L.economyPreis(a, 1000, spar, 200), 193);
+});
+
+test("Rivalen haben eindeutige Marken bei Spielerwahl, Umbenennung und Laden", () => {
+  const st = neu({ name: "EMIRATES" });
+  const namen = L.RIVALEN.flatMap(r => [r.name, r.ersatz]);
+  assert.equal(new Set(namen).size, 50);
+  assert.equal(st.airlines.r17.name, "Etihad Airways");
+  assert.equal(st.airlines.r18.name, "Qatar Airways");
+  L.umbenennen(st, P, "  etihad  airways  ");
+  assert.equal(st.airlines.r17.name, "Emirates");
+  for (const r of L.RIVALEN) st.airlines[r.id].name = r.alterName;
+  const geladen = L.laden(JSON.stringify(st));
+  const alle = Object.values(geladen.airlines).map(a => a.name.toLowerCase());
+  assert.equal(new Set(alle).size, 26);
+  assert.equal(geladen.airlines.r25.name, "Jetstar");
+  assert.deepEqual(geladen.airlines.r25.flotte, st.airlines.r25.flotte);
+});
+
+test("Planung zeigt auch bei voller Kabine und bei Verlust eine echte Spanne", () => {
+  for (const gewinn of [-17000, 0, 5000, 100000]) {
+    for (const stufe of [0, 1, 2, 3]) {
+      const [von, bis] = L.planungsSpanne({ gewinn, spanne: [gewinn, gewinn] }, stufe);
+      assert.ok(von <= gewinn && gewinn <= bis && bis > von);
+    }
+  }
+});
+
+test("Preisrat nutzt abgeschlossene Buchungstage und beginnt nach Tarifwechsel neu", () => {
+  const { st, fid } = mitLinie(), a = st.airlines[P], f = L.flugzeugVon(a, fid);
+  assert.equal(L.preisbericht(st, P, f), null);
+  a.assistenten.analyst = 1;
+  assert.deepEqual(L.preisbericht(st, P, f), { offen: 2 });
+  L.vorruecken(st, 1);
+  assert.deepEqual(L.preisbericht(st, P, f), { offen: 1 });
+  a.assistenten.analyst = 2;
+  assert.ok(L.STUFEN[L.preisbericht(st, P, f).empfohlen]);
+  a.assistenten.analyst = 1;
+  L.vorruecken(st, 1);
+  const bericht = L.preisbericht(st, P, f);
+  assert.ok(bericht.quote > 0 && bericht.quote <= 1 && L.STUFEN[bericht.empfohlen]);
+  const geladen = L.laden(JSON.stringify(st));
+  assert.deepEqual(L.preisbericht(geladen, P, L.flugzeugVon(geladen.airlines[P], fid)), bericht);
+  L.preisStufe(st, P, fid, f.linie.stufe === "angreifen" ? "normal" : "angreifen");
+  assert.deepEqual(L.preisbericht(st, P, f), { offen: 2 });
+});
+
+test("Auf Mittel bemerkt der bisherige Betreiber einen KI-Einstieg und der Analyst vergleicht abgeschlossene Tage", () => {
+  const st = neu(), plan = { a: "london", b: "rom", typ: "libelle", pa: "vorfeld", pb: "vorfeld", stufe: "normal" };
+  const [alt, neuAmOrt] = st.reihenfolge.filter(id => id !== P);
+  for (const id of st.reihenfolge) {
+    const a = st.airlines[id];
+    a.flotte = [];
+    a.geld = 2e7;
+    if (a.ki) a.ki.zug = 1000;
+  }
+  L.geaendert(st);
+  const spieler = L.linieAnlegen(st, P, plan);
+  assert.ok(spieler.ok && L.linieAnlegen(st, alt, plan).ok);
+  const f = L.flugzeugVon(st.airlines[P], spieler.fid);
+  L.vorruecken(st, 1);
+  assert.ok(L.linieAnlegen(st, neuAmOrt, plan).ok);
+  assert.ok(st.airlines[alt].ki.aerger.some(x => x.ausloeser === neuAmOrt));
+  assert.ok(!st.airlines[neuAmOrt].ki.aerger.some(x => x.ausloeser === neuAmOrt));
+  st.airlines[P].assistenten.analyst = 1;
+  assert.equal(L.wettbewerbsbericht(st, f), null);
+  L.vorruecken(st, 1);
+  const bericht = L.wettbewerbsbericht(st, f);
+  assert.equal(bericht.aid, neuAmOrt);
+  assert.equal(bericht.vorherTag, 1);
+  assert.equal(bericht.tag, 2);
+  assert.equal(bericht.vorher.gewinn, f.verlauf.at(-2));
+  assert.equal(bericht.nachher.gewinn, f.verlauf.at(-1));
+  assert.ok(bericht.nachher.quote >= 0 && bericht.nachher.quote <= 1);
+  st.airlines[P].assistenten.analyst = 0;
+  assert.equal(L.wettbewerbsbericht(st, f), null);
 });
