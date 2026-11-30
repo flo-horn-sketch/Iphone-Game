@@ -1436,3 +1436,58 @@ test("Preisvorschau verändert keinen Spielstand und fremde Linie behält ihre E
   assert.ok(L.empfehlungUebernehmen(st,P,id,fid,"preis"));
   assert.equal(a.flotte.find(f=>f.id===fid).linie.ticketpreis,L.analyseErgebnis(st,P,id).ticketpreis);
 });
+
+function frankfurtRom(preis, stufe, eco = 160) {
+  const st = neu({drehkreuz:"frankfurt"});
+  const fids = [];
+  for (const [aid,tarif,qualitaet,plaetze] of [[P,100,1,160],["r1",preis,stufe,eco]]) {
+    const a=st.airlines[aid];
+    a.geld=3e7;
+    a.hq=4;
+    a.abteilungen={eco:qualitaet,business:3,kueche:qualitaet-1};
+    const plan={a:"frankfurt",b:"rom",typ:"a320",pa:"gate",pb:"gate",
+      ticketpreis:tarif,sitze:{eco:plaetze,business:8,first:0}};
+    const r=L.linieAnlegen(st,aid,plan);
+    assert.ok(r.ok);
+    fids.push(r.fid);
+  }
+  return fids.map(fid=>L.rechnung(st).linien[fid]);
+}
+
+test("Frankfurt–Rom: gleiche Angebote teilen sich die Nachfrage, höhere Qualität gewinnt", () => {
+  const [a,b]=frankfurtRom(100,1);
+  assert.deepEqual(a.direktBuchungen,b.direktBuchungen);
+  const [einfach,besser]=frankfurtRom(100,2);
+  assert.ok(besser.direktBuchungen[0].familie > einfach.direktBuchungen[0].familie);
+  assert.ok(besser.direktBuchungen[0].spar > einfach.direktBuchungen[0].spar);
+});
+test("Frankfurt–Rom: Qualitätsaufschlag trennt Familien und Sparfüchse", () => {
+  const [billig,komfort]=frankfurtRom(110,2);
+  assert.ok(billig.direktBuchungen[0].spar > komfort.direktBuchungen[0].spar);
+  assert.ok(komfort.direktBuchungen[0].familie > billig.direktBuchungen[0].familie);
+  for (const e of [billig,komfort]) assert.equal(e.direktBuchungen[1].spar,0);
+  const familienBusiness = billig.direktBuchungen[1].familie + komfort.direktBuchungen[1].familie;
+  assert.ok(familienBusiness < 0.1*(billig.pax.familie+komfort.pax.familie));
+});
+test("Bei voller Economy bucht die nächste Airline, unerschwingliche Sitze bleiben frei", () => {
+  const [ausweich,klein]=frankfurtRom(100,2,6);
+  assert.ok(Math.abs(L.summe(klein.direktBuchungen[0])-klein.tarife[0].kap)<1e-8);
+  assert.ok(ausweich.direktBuchungen[0].spar > klein.direktBuchungen[0].spar);
+  const [guenstig,teuer]=frankfurtRom(1000000,5);
+  assert.ok(guenstig.gaeste>0);
+  assert.equal(teuer.gaeste,0);
+});
+test("Premiumplätze ohne Economy nehmen keine sparsamen Umsteiger auf", () => {
+  const st=neu({drehkreuz:"frankfurt"}), air=st.airlines[P];
+  Object.assign(air,{geld:1e8,hq:5,abteilungen:{eco:1,business:3,first:2}});
+  const a=L.linieAnlegen(st,P,{a:"frankfurt",b:"newyork",typ:"a380",pa:"gate",pb:"gate",
+    ticketpreis:650,sitze:{eco:0,business:65,first:20}});
+  const b=L.linieAnlegen(st,P,{a:"frankfurt",b:"hamburg",typ:"a320",pa:"gate",pb:"gate",ticketpreis:125});
+  assert.ok(a.ok && b.ok);
+  const ergebnis=L.rechnung(st), fern=ergebnis.linien[a.fid], kurz=ergebnis.linien[b.fid];
+  assert.ok(fern.umsteiger>0);
+  assert.ok(Math.abs(fern.umsteiger-kurz.umsteiger)<1e-8);
+  assert.equal(fern.umRoh.spar,0);
+  assert.equal(kurz.umRoh.spar,0);
+  for (let i=0;i<3;i++) assert.ok(L.summe(fern.direktBuchungen[i])+L.summe(fern.umBuchungen[i]) <= fern.tarife[i].kap+1e-8);
+});

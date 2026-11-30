@@ -1054,6 +1054,10 @@
   }
   // Umsteiger in ein Flugzeug setzen: dazu je Gästeart, wunsch = so viele wollten. Direkte Gäste rücken zusammen.
   function umSetzen(e, dazu, wunsch) {
+    if (e.tarife) {
+      anschlussBuchen([e],null,dazu,e.km);
+      return;
+    }
     e.wunsch = (e.wunsch || 0) + wunsch;
     for (const g of GAESTE) { e.pax[g] += dazu[g]; e.umRoh[g] += dazu[g]; }
     const voll = besetzt(e, e.wunsch), um = summe(e.umRoh), direkt = summe(e.pax) - um;
@@ -1083,6 +1087,13 @@
         const k = REGELN.umsteigerAnteil * sv.umsteiger * (angebote[o.pr] ? REGELN.umsteigerDirekt : 1) * o.w * o.w / anspruch[o.pr];
         o.T = jeGast((g) => n[g] * k * Math.sqrt(stufe[o.i][g] * stufe[o.j][g]));
         o.t = summe(o.T);
+      }
+      if (st.version === 6) {
+        for (const o of N.opt) {
+          const von=S[o.i], nach=S[o.j];
+          anschlussBuchen(N.speichen[von],N.speichen[nach],o.T,entfernung(von,nach),von,nach);
+        }
+        continue;
       }
       // Wer am anderen Ende keinen Platz bekommt, belegt auch hier keinen: ein paar Runden, bis beide Enden zusammenpassen.
       const q = S.map(() => 1);
@@ -1149,6 +1160,7 @@
       att: jeGast((g) => anziehung(st, a, l, g) * dienstFaktor(a,km,s,g)), zug: jeGast((g) => zugkraft(a, l, g)), stufe: jeGast((g) => preisWirkung(a, l, g)),
       pax: jeGast(() => 0), um: umsteigerVon(st, a, l), umRoh: jeGast(() => 0), umVon: {},
     };
+    if (a.hq) e.tarife = klassenAngebot(a,e,l);
     // Am eigenen Drehkreuz sind auch die Landegebühren billiger.
     const vorteil=strategie(st,a);
     const geb = ort => {
@@ -1169,9 +1181,132 @@
     };
     return e;
   }
+  const buchungsKlassen = ["eco", "business", "first"];
+  // Anteile der Gäste mit einem Budget für höhere Klassen, für kurze und lange Flüge.
+  // Innerhalb jeder Gruppe unterscheiden sich Komfortwunsch und Preisgrenze.
+  const reiseProfile = {
+    spar:      { business: [0,0], first: [0,0], qualitaet: 0.012, budget: 1.18 },
+    familie:   { business: [0.015,0.04], first: [0,0], qualitaet: 0.05, budget: 1.30 },
+    geschaeft: { business: [0.18,0.48], first: [0,0.025], qualitaet: 0.10, budget: 1.55 },
+    geniesser: { business: [0.28,0.52], first: [0,0.14], qualitaet: 0.15, budget: 1.65 },
+  };
+  function klassenAngebot(a, e, l) {
+    const basis = l.ticketpreis ?? ticket(e.km) * STUFEN[l.stufe || "normal"].preis;
+    const { businessPreis, firstPreis } = klassenPreise(a.dienst, e.km);
+    const preise = [basis, basis * businessPreis, basis * firstPreis];
+    const kueche = niveau(a, "kueche"), crew = niveau(a, "schulung");
+    return buchungsKlassen.map((id,i) => ({
+      id, preis: preise[i], gesamtpreis: preise[i] + profil(a).extra,
+      kap: e.sitze[id] * e.takt.rt,
+      komfort: Math.max(0, niveau(a,id)-1) + kueche*0.55 + crew*0.35,
+    }));
+  }
+  function reiseGruppen(menge, km) {
+    const lang = Math.max(0, Math.min(1, (km-1500)/4500));
+    const gruppen = [];
+    for (const gast of GAESTE) {
+      const p = reiseProfile[gast];
+      const business = p.business[0] + lang*(p.business[1]-p.business[0]);
+      const first = km < 3000 ? 0 : lang*p.first[1];
+      for (const [klasse,anteil] of [1-business-first,business,first].entries()) {
+        if (!anteil || !menge[gast]) continue;
+        for (const faktor of [0.75,1,1.35]) gruppen.push({
+          gast, klasse, faktor, rest: menge[gast]*anteil/3,
+        });
+      }
+    }
+    return gruppen;
+  }
+  function buchungsOptionen(es) {
+    return es.flatMap(e => e.tarife.flatMap((t, i) => {
+      const frei = t.kap - summe(e.direktBuchungen[i]) - summe(e.umBuchungen[i]);
+      return frei > 1e-8 ? [{ e, t, i, frei }] : [];
+    }));
+  }
+  function angeboteOrdnen(optionen, gruppe) {
+    const p = reiseProfile[gruppe.gast], liste = [];
+    for (const o of optionen) {
+      if (o.i > gruppe.klasse) continue;
+      const basis = ticket(o.e.km), lang = Math.min(1,o.e.km/6000);
+      const klassenwert = [0,1.65+3.1*lang,5.0+4.0*lang][o.i];
+      const qualitaetswert = p.qualitaet * o.t.komfort * [1,2.4,4.5][o.i];
+      const wert = basis * gruppe.faktor * (klassenwert + qualitaetswert);
+      const vergleichspreis = o.t.gesamtpreis - wert;
+      if (vergleichspreis <= basis*p.budget*gruppe.faktor) liste.push({ o, vergleichspreis });
+    }
+    return liste.sort((a,b) => a.vergleichspreis-b.vergleichspreis);
+  }
+  // Gleichzeitig buchen: Bei gleicher Attraktivität teilen sich die Flüge die Nachfrage
+  // nach Frequenz. Ist eine Klasse voll, versucht jeder abgewiesene Gast seine nächste Wahl.
+  function direktBuchen(es, nachfrage) {
+    for (const e of es) {
+      e.direktBuchungen = buchungsKlassen.map(() => jeGast(() => 0));
+      e.umBuchungen = buchungsKlassen.map(() => jeGast(() => 0));
+    }
+    const optionen = buchungsOptionen(es);
+    const gruppen = reiseGruppen(nachfrage,es[0].km).map(g => ({ ...g, liste: angeboteOrdnen(optionen,g) }));
+    for (let runde=0; runde<=optionen.length; runde++) {
+      const wuensche = new Map();
+      for (const g of gruppen) {
+        if (g.rest < 1e-8) continue;
+        const erste = g.liste.find(x => x.o.frei > 1e-8);
+        if (!erste) continue;
+        const gleich = g.liste.filter(x => x.o.frei > 1e-8 && x.vergleichspreis < erste.vergleichspreis + 0.01);
+        const takt = gleich.reduce((n,x) => n+x.o.e.takt.rt,0);
+        for (const {o} of gleich) {
+          if (!wuensche.has(o)) wuensche.set(o,[]);
+          wuensche.get(o).push({ g, n: g.rest*o.e.takt.rt/takt });
+        }
+      }
+      if (!wuensche.size) break;
+      for (const [o, nachfragen] of wuensche) {
+        const anzahl = nachfragen.reduce((n,x) => n+x.n,0);
+        const quote = Math.min(1,o.frei/anzahl);
+        for (const {g,n} of nachfragen) {
+          o.e.direktBuchungen[o.i][g.gast] += n*quote;
+          g.rest -= n*quote;
+        }
+        o.frei -= anzahl*quote;
+      }
+    }
+    for (const e of es) {
+      e.pax = jeGast(g => e.direktBuchungen.reduce((n,x) => n+x[g],0));
+      e.wunsch = summe(e.pax);
+      e.roh = { ...e.pax };
+    }
+  }
+  // Ein Anschluss benötigt auf beiden Teilflügen einen passenden freien Sitz.
+  function anschlussBuchen(hin, weiter, menge, km, von, nach) {
+    const links = buchungsOptionen(hin), rechts = weiter && buchungsOptionen(weiter);
+    for (const g of reiseGruppen(menge,km)) {
+      const l = angeboteOrdnen(links,g), r = rechts && angeboteOrdnen(rechts,g);
+      let i=0, j=0;
+      while (g.rest > 1e-8 && i<l.length && (!r || j<r.length)) {
+        const x=l[i].o, y=r && r[j].o;
+        const n=Math.min(g.rest,x.frei,y ? y.frei : Infinity);
+        for (const [o,ziel] of [[x,nach],[y,von]]) {
+          if (!o) continue;
+          o.frei-=n;
+          o.e.umBuchungen[o.i][g.gast]+=n;
+          o.e.pax[g.gast]+=n;
+          o.e.umRoh[g.gast]+=n;
+          if (ziel) o.e.umVon[ziel]=(o.e.umVon[ziel]||0)+n;
+        }
+        g.rest-=n;
+        if (x.frei<1e-8) i++;
+        if (y && y.frei<1e-8) j++;
+      }
+    }
+  }
+
   // Eine Strecke: Gäste wählen nach Anziehung. Mehr Angebot holt mehr Leute in die Luft, aber nicht unbegrenzt.
   function verteilen(st, liste, tag) {
     const n = reisendeAuf(st, liste[0].a, liste[0].b, tag);
+    if (liste[0].tarife) {
+      const angebot = liste.reduce((v,e) => v + Math.min(1.25,0.55+0.12*e.fluege),0);
+      direktBuchen(liste,jeGast(g => n[g]*REGELN.buchungsBasis*angebot/(angebot+REGELN.zoegern)));
+      return;
+    }
     // Häufigkeit zählt: ein Flug am Tag zieht weniger als zehn.
     const gewicht = (e, gast) => e.att[gast] * Math.min(1.25, 0.55 + 0.12 * e.fluege);
     // Nicht jeder Flug wird voll: Reisende wollen an bestimmten Tagen fliegen. Wollen genau so viele mit, wie Plätze da
@@ -1233,23 +1368,28 @@
     e.pax = jeGast(mit);
     const um = summe(e.umRoh) * nurUm;
     e.umsteiger = 2 * um;
-    const D = klassenNachfrage({ lokal: e.pax, km: e.km, a: e.a, b: e.b }, sv);
-    // Bei hohem Tarif wechselt ein Teil der Gäste in die günstigere Klasse.
-    // An großen Wirtschaftszentren tragen mehr Firmen den Aufpreis.
-    if (e.km >= 3000 && (l.ticketpreis ? l.ticketpreis > ticket(e.km)*1.2 : l.stufe === "abschoepfen")) {
-      const geschaeftsanteil = (STADT[e.a].w + STADT[e.b].w) / 2;
-      const wechsel = 0.65 * (1 - geschaeftsanteil);
-      const ausFirst = D.first * wechsel, ausBusiness = D.business * wechsel;
-      D.first -= ausFirst;
-      D.business += ausFirst - ausBusiness;
-      D.eco += ausBusiness;
-    }
     const S = { first: e.sitze.first * e.takt.rt, business: e.sitze.business * e.takt.rt, eco: e.sitze.eco * e.takt.rt };
-    const first = Math.min(D.first, S.first);
-    D.business += (D.first - first) * 0.6;
-    const business = Math.min(D.business, S.business);
-    D.eco += (D.business - business) * 0.5;
-    const eco = Math.min(D.eco, S.eco);
+    let first, business, eco;
+    if (e.tarife) {
+      [eco,business,first] = e.tarife.map((t,i) => summe(e.direktBuchungen[i])*alle + summe(e.umBuchungen[i])*nurUm);
+    } else {
+      const D = klassenNachfrage({ lokal: e.pax, km: e.km, a: e.a, b: e.b }, sv);
+      // Bei hohem Tarif wechselt ein Teil der Gäste in die günstigere Klasse.
+      // An großen Wirtschaftszentren tragen mehr Firmen den Aufpreis.
+      if (e.km >= 3000 && (l.ticketpreis ? l.ticketpreis > ticket(e.km)*1.2 : l.stufe === "abschoepfen")) {
+        const geschaeftsanteil = (STADT[e.a].w + STADT[e.b].w) / 2;
+        const wechsel = 0.65 * (1 - geschaeftsanteil);
+        const ausFirst = D.first * wechsel, ausBusiness = D.business * wechsel;
+        D.first -= ausFirst;
+        D.business += ausFirst - ausBusiness;
+        D.eco += ausBusiness;
+      }
+      first = Math.min(D.first, S.first);
+      D.business += (D.first - first) * 0.6;
+      business = Math.min(D.business, S.business);
+      D.eco += (D.business - business) * 0.5;
+      eco = Math.min(D.eco, S.eco);
+    }
     e.klassen = { first, business, eco };
     e.gaeste = 2 * (first + business + eco);        // beide Richtungen
     e.auslastung = e.kap > 0 ? (first + business + eco) / e.kap : 0;
@@ -1260,14 +1400,15 @@
     // Der erzielbare Aufpreis steigt mit der Flugdauer. Auf kürzeren Flügen
     // kann sich die größere Zahl einfacher Sitze stärker auszahlen.
     const dienst = st.airlines[e.aid].dienst, lang = e.km >= 3000;
-    let { businessPreis, firstPreis } = klassenPreise(dienst, e.km);
-    if (st.airlines[e.aid].hq) {
-      businessPreis *= 1 + 0.10 * Math.max(0, niveau(st.airlines[e.aid], "business")-1);
-      firstPreis *= 1 + 0.10 * Math.max(0, niveau(st.airlines[e.aid], "first")-1);
+    const { businessPreis, firstPreis } = klassenPreise(dienst, e.km);
+    if (e.tarife) {
+      e.einnahmen = 2*e.tarife.reduce((n,t,i) => n + t.preis * (
+        summe(e.direktBuchungen[i])*alle + summe(e.umBuchungen[i])*nurUm*REGELN.umsteigerPreis),0);
+    } else {
+      e.einnahmen = 2 * (eco * ecoPreis * KLASSEN.eco.preis * (1 + REGELN.gateEco * gates)
+        + business * basis * businessPreis * (1 + REGELN.gateVorne * gates)
+        + first * basis * firstPreis * (1 + REGELN.gateVorne * gates));
     }
-    e.einnahmen = 2 * (eco * ecoPreis * KLASSEN.eco.preis * (1 + REGELN.gateEco * gates)
-      + business * basis * businessPreis * (1 + REGELN.gateVorne * gates)
-      + first * basis * firstPreis * (1 + REGELN.gateVorne * gates));
     const strategieWert=strategie(st,st.airlines[e.aid]);
     const ferienzeit=saison(tag);
     if(strategieWert.ferien>0.5 && [e.a,e.b].some(ort=>ferienzeit[STADT[ort].t]>1)) {
@@ -1278,11 +1419,11 @@
       e.einnahmen+=2*(kontingent*0.75*ticket(e.km)-verdraengt*ecoPreis*(1+REGELN.gateEco*gates));
     }
     // Umsteiger zahlen je Flug etwas weniger: Ihr Ticket für die ganze Reise ist billiger als zwei einzelne.
-    if (um > 0) e.einnahmen *= 1 - (1 - REGELN.umsteigerPreis) * Math.min(1, um / Math.max(1, first + business + eco));
+    if (!e.tarife && um > 0) e.einnahmen *= 1 - (1 - REGELN.umsteigerPreis) * Math.min(1, um / Math.max(1, first + business + eco));
     const ek = lang ? "langEco":"kurzEco", bk = lang ? "langBusiness":"kurzBusiness";
     const kauf = !lang && dienst[ek].essen === 0;
     const portionen = kauf ? eco*0.25 : eco;
-    e.einnahmen += 2*(eco*sv.extra + (kauf ? portionen*5 : 0));
+    e.einnahmen += 2*((e.tarife ? first+business+eco : eco)*sv.extra + (kauf ? portionen*5 : 0));
     e.kosten.essen = 2*(portionen*KABINENDIENST[ek].kosten[dienst[ek].essen]
       + business*KABINENDIENST[bk].kosten[dienst[bk].essen] + first*KABINENDIENST.first.kosten[dienst.first.essen]);
     const air = st.airlines[e.aid];
@@ -1414,7 +1555,11 @@
       // Die Umsteiger der anderen bleiben, soweit noch Platz ist.
       for (const e of p.liste) if (e.aid !== aid) {
         const u = summe(e.um0), k = u > 0 ? Math.min(1, freiePlaetze(e) / u) : 0;
-        if (k > 0) { for (const g of GAESTE) { e.pax[g] += e.um0[g] * k; e.umRoh[g] = e.um0[g] * k; } e.roh = { ...e.pax }; }
+        if (k > 0) {
+          if (e.tarife) anschlussBuchen([e],null,e.um0,e.km);
+          else for (const g of GAESTE) { e.pax[g] += e.um0[g] * k; e.umRoh[g] = e.um0[g] * k; }
+          e.roh = { ...e.pax };
+        }
       }
       umNeu(p);
       for (const e of p.liste) {
@@ -3631,11 +3776,13 @@
     for (const [klasse,zahl] of Object.entries(e.klassen)) {
       if (!zahl) continue;
       const key=klasse==="first"?"first":(lang?"lang":"kurz")+(klasse==="eco"?"Eco":"Business");
-      const gruppen=GAESTE.filter((g,i)=>KABINENDIENST[key].soll[i]);
-      const gesamt=gruppen.reduce((n,g)=>n+e.pax[g],0);
+      const i = buchungsKlassen.indexOf(klasse);
+      const gruppen = e.tarife ? GAESTE : GAESTE.filter((g,i)=>KABINENDIENST[key].soll[i]);
+      const mix = e.tarife ? jeGast(g => e.direktBuchungen[i][g]+e.umBuchungen[i][g]) : e.pax;
+      const gesamt=gruppen.reduce((n,g)=>n+mix[g],0);
       if (!gesamt) continue;
       for(const g of gruppen) {
-        const anteil=2*zahl*e.pax[g]/gesamt;
+        const anteil=2*zahl*mix[g]/gesamt;
         const zufrieden=urteil(a,key,g,e.km);
         const wert=Math.max(1,Math.min(5,3.6+(zufrieden-1)*(zufrieden<1?6:9)));
         gewicht+=anteil; punkte+=wert*anteil;
