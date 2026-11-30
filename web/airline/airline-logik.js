@@ -132,6 +132,7 @@
     return Object.fromEntries(Object.keys(KABINENDIENST).map(k => [k,{sitz:niveau, essen:niveau}]));
   }
   function dienstSetzen(st, aid, klasse, art, niveau) {
+    if (st.airlines[aid].hq) return false;
     if (!KABINENDIENST[klasse] || !["sitz","essen"].includes(art) || ![0,1,2].includes(niveau)) return false;
     const a = st.airlines[aid];
     a.dienst[klasse] = {...a.dienst[klasse], [art]:niveau};
@@ -141,6 +142,10 @@
   function urteil(a, klasse, gast, km) {
     const soll = KABINENDIENST[klasse].soll[GAESTE.indexOf(gast)];
     if (!soll) return 1;
+    if (a.hq) {
+      const id = klasse === "first" ? "first" : klasse.endsWith("Eco") ? "eco" : "business";
+      return Math.exp(0.10 * (niveau(a, id) - (1 + soll[0])) + 0.045 * (niveau(a, "kueche") - (1 + soll[1])) + 0.03 * niveau(a, "schulung"));
+    }
     const w = a.dienst[klasse], sitzGewicht = Math.min(0.82, 0.55 + km / 20000);
     // Essen und Sitz erfüllen unterschiedliche Erwartungen. Ein Menü ersetzt keine Beinfreiheit.
     const bewertung = differenz => Math.pow(differenz < 0 ? 1.5 : 1.08, differenz);
@@ -764,6 +769,10 @@
   // Enge Bestuhlung bringt mehr Sitze, aber nie mehr, als der Hersteller für den Typ zulässt.
   function sitzeVon(a, f) {
     const t = TYPEN[f.typ], lang = f.linie && entfernung(f.linie.a,f.linie.b) >= 3000;
+    if (a.hq) {
+      const mix = f.linie?.sitze || { eco: t.sitze, business: 0, first: 0 };
+      return { ...mix, gesamt: mix.eco + mix.business + mix.first };
+    }
     const ek = lang ? "langEco":"kurzEco", bk = lang ? "langBusiness":"kurzBusiness";
     const k = f.kabine || {business:0,first:0}, anteilFirst = lang ? k.first : 0;
     const first = t.sitze*anteilFirst/KABINENDIENST.first.flaeche[a.dienst.first.sitz];
@@ -804,19 +813,17 @@
 
   // ---------- Anziehung und Tagesrechnung ----------
   function anziehung(st, a, l, gast) {
-    const sv = profil(a), sf = STUFEN[l.stufe || "normal"];
-    const preis = gast === "geschaeft" && sv.treu && sf.geschaeftTreu ? sf.geschaeftTreu : sf[gast];
+    const sv = profil(a), preis = tarifFaktor(a, l, gast);
     const gates = (l.pa === "gate" ? 1 : 0) + (l.pb === "gate" ? 1 : 0);
     let f = sv.gast[gast] * preis * (1 + 0.12*((a.sterne||3)-3)) * (1 + REGELN.qualitaet * sv.komfort) * Math.pow(REGELN.gateAnziehung, gates);
     for (const s of [l.a, l.b]) if (eigenesDrehkreuz(st, s, a.id)) f *= 1 + REGELN.drehkreuzGaeste;
     return f;
   }
   // So wirkt die Preisstufe auf eine Gruppe von Gästen (1 = normal).
-  const preisWirkung = (a, l, gast) => { const sv = profil(a), sf = STUFEN[l.stufe || "normal"]; return gast === "geschaeft" && sv.treu && sf.geschaeftTreu ? sf.geschaeftTreu : sf[gast]; };
+  const preisWirkung = tarifFaktor;
   // Wie stark Preis und Stil die Gäste dieser Gruppe anziehen (1 = normal).
   function zugkraft(a, l, gast) {
-    const sv = profil(a), sf = STUFEN[l.stufe || "normal"];
-    const preis = gast === "geschaeft" && sv.treu && sf.geschaeftTreu ? sf.geschaeftTreu : sf[gast];
+    const sv = profil(a), preis = tarifFaktor(a, l, gast);
     return sv.gast[gast] * preis;
   }
   // ---------- Warum fliegt eine Gästeart (nicht) gern mit dir? (Florian, 2026-11-30) ----------
@@ -1129,6 +1136,12 @@
     const a = st.airlines[aid], l = f.linie;
     const km = entfernung(l.a, l.b);
     const t = TYPEN[f.typ], sv = profil(a), tk = takt(a, f.typ, km, vorfeldEnden(l));
+    if (a.hq) {
+      const tag = Math.floor(st.zeit), original = flugzeugVon(a, f.id) || { gekauft: tag + 1 };
+      tk.basisRt = tk.rt;
+      tk.rt *= betriebsZeit(a, original, tag+1) - betriebsZeit(a, original, tag);
+      tk.fluege = tk.rt * 2;
+    }
     const s = sitzeVon(a, f);
     const e = {
       fid: f.id, aid, a: l.a, b: l.b, km, typ: f.typ, takt: tk, fluege: tk.fluege, sitze: s,
@@ -1223,7 +1236,7 @@
     const D = klassenNachfrage({ lokal: e.pax, km: e.km, a: e.a, b: e.b }, sv);
     // Bei hohem Tarif wechselt ein Teil der Gäste in die günstigere Klasse.
     // An großen Wirtschaftszentren tragen mehr Firmen den Aufpreis.
-    if (e.km >= 3000 && l.stufe === "abschoepfen") {
+    if (e.km >= 3000 && (l.ticketpreis ? l.ticketpreis > ticket(e.km)*1.2 : l.stufe === "abschoepfen")) {
       const geschaeftsanteil = (STADT[e.a].w + STADT[e.b].w) / 2;
       const wechsel = 0.65 * (1 - geschaeftsanteil);
       const ausFirst = D.first * wechsel, ausBusiness = D.business * wechsel;
@@ -1241,13 +1254,17 @@
     e.gaeste = 2 * (first + business + eco);        // beide Richtungen
     e.auslastung = e.kap > 0 ? (first + business + eco) / e.kap : 0;
     const gates = (l.pa === "gate" ? 1 : 0) + (l.pb === "gate" ? 1 : 0);
-    const basis = ticket(e.km) * STUFEN[l.stufe || "normal"].preis;
-    const ecoPreis = economyPreis(st.airlines[e.aid], e.km, e.pax, basis);
+    const basis = l.ticketpreis ?? ticket(e.km) * STUFEN[l.stufe || "normal"].preis;
+    const ecoPreis = l.ticketpreis ?? economyPreis(st.airlines[e.aid], e.km, e.pax, basis);
     e.preis = ecoPreis;
     // Der erzielbare Aufpreis steigt mit der Flugdauer. Auf kürzeren Flügen
     // kann sich die größere Zahl einfacher Sitze stärker auszahlen.
     const dienst = st.airlines[e.aid].dienst, lang = e.km >= 3000;
-    const { businessPreis, firstPreis } = klassenPreise(dienst, e.km);
+    let { businessPreis, firstPreis } = klassenPreise(dienst, e.km);
+    if (st.airlines[e.aid].hq) {
+      businessPreis *= 1 + 0.10 * Math.max(0, niveau(st.airlines[e.aid], "business")-1);
+      firstPreis *= 1 + 0.10 * Math.max(0, niveau(st.airlines[e.aid], "first")-1);
+    }
     e.einnahmen = 2 * (eco * ecoPreis * KLASSEN.eco.preis * (1 + REGELN.gateEco * gates)
       + business * basis * businessPreis * (1 + REGELN.gateVorne * gates)
       + first * basis * firstPreis * (1 + REGELN.gateVorne * gates));
@@ -1268,6 +1285,13 @@
     e.einnahmen += 2*(eco*sv.extra + (kauf ? portionen*5 : 0));
     e.kosten.essen = 2*(portionen*KABINENDIENST[ek].kosten[dienst[ek].essen]
       + business*KABINENDIENST[bk].kosten[dienst[bk].essen] + first*KABINENDIENST.first.kosten[dienst.first.essen]);
+    const air = st.airlines[e.aid];
+    if (air.hq) {
+      const menu = niveau(air, "kueche");
+      e.kosten.essen = 2 * (eco + 1.7*business + 2.5*first) * [0.8,1.4,2.5,5,9,13][menu];
+      e.kosten.kerosin *= 1 - [0,0.03,0.06,0.10][niveau(air, "tanklager")];
+      if (niveau(air, "wartung") === 3) e.kosten.technik *= 0.9;
+    }
     e.kostenSumme = e.kosten.kerosin + e.kosten.gebuehr + e.kosten.crew + e.kosten.technik + e.kosten.miete + e.kosten.essen;
     e.gewinn = e.einnahmen - e.kostenSumme;
     const n = reisendeAuf(st, e.a, e.b, tag);
@@ -1329,7 +1353,8 @@
   function wirkungRoh(st, aid, plan) {
     const rg = rechnung(st), a = st.airlines[aid], tag = tagVon(st), sv = profil(a);
     const alt = plan.fid ? flugzeugVon(a, plan.fid) : null;
-    const f = { id: plan.fid || "__neu", typ: plan.typ, kabine: plan.kabine || (alt ? alt.kabine : kabineStandard(plan.typ, a)), linie: { a: plan.a, b: plan.b, pa: plan.pa, pb: plan.pb, stufe: plan.stufe || "normal" } };
+    const f = { id: plan.fid || "__neu", typ: plan.typ, kabine: plan.kabine || (alt ? alt.kabine : kabineStandard(plan.typ, a)), linie: linienDaten(plan, alt?.linie) };
+    if (a.hq && f.linie.ticketpreis === undefined) f.linie.ticketpreis = Math.round(ticket(entfernung(plan.a, plan.b))*STUFEN[f.linie.stufe].preis);
     const neu = angebotVon(st, aid, f);
     const kopie = (e) => ({ ...e, wunsch: 0, pax: jeGast(() => 0), umRoh: jeGast(() => 0), umVon: {}, um0: e.umRoh, um: { ...e.um }, kosten: { ...e.kosten } });
     const prNeu = paar(plan.a, plan.b), prAlt = alt && alt.linie ? paar(alt.linie.a, alt.linie.b) : null;
@@ -1431,7 +1456,11 @@
   function fixkosten(st, a) {
     let k = a.hq ? HQ_STUFEN[a.hq - 1].unterhalt + a.gates * gateUnterhalt(a) : 0;
     for (const [rolle, sterne] of Object.entries(a.assistenten || {})) if (sterne) k += ASSISTENTEN[rolle].gehalt[sterne];
-    k += a.kredit * REGELN.kreditZins;
+    if (a.hq) {
+      k = HQ_STUFEN[a.hq - 1].unterhalt + a.gates * gateUnterhalt(a);
+      for (const [id, stufe] of Object.entries(a.abteilungen || {})) k += ABTEILUNGEN[id].stufen[stufe-1].unterhalt;
+    }
+    k += a.kredit * REGELN.kreditZins * (niveau(a, "finanzen") >= 2 ? 0.75 : 1);
     return k;
   }
 
@@ -1452,6 +1481,8 @@
       if (frei(st, s, art, aid) + zusatz - doppelt < 1) return "voll";
     }
     if (!alt && a.hq && a.flotte.length >= flottenGrenze(st, aid).max) return "hq";
+    if (plan.ticketpreis !== undefined && !gueltigerPreis(plan.ticketpreis)) return "preis";
+    if (plan.sitze && (!a.hq || !sitzeErlaubt(a, plan.typ, km, plan.sitze))) return "sitze";
     if (!plan.fid && a.geld < flugzeugPreis(plan.typ)) return "geld";
     return null;
   }
@@ -1459,7 +1490,8 @@
   function vorschau(st, aid, plan, mitSpanne) {
     const a = st.airlines[aid];
     const alt = plan.fid ? flugzeugVon(a, plan.fid) : null;
-    const f = { id: plan.fid || "__neu", typ: plan.typ, kabine: plan.kabine || (alt ? alt.kabine : kabineStandard(plan.typ, a)), linie: { a: plan.a, b: plan.b, pa: plan.pa, pb: plan.pb, stufe: plan.stufe || "normal" } };
+    const f = { id: plan.fid || "__neu", typ: plan.typ, kabine: plan.kabine || (alt ? alt.kabine : kabineStandard(plan.typ, a)), linie: linienDaten(plan, alt?.linie) };
+    if (a.hq && f.linie.ticketpreis === undefined) f.linie.ticketpreis = Math.round(ticket(entfernung(plan.a, plan.b))*STUFEN[f.linie.stufe].preis);
     const s = sichtFuer(st, aid, plan.a, plan.b);
     // Ein vorhandenes Flugzeug fliegt dann nicht mehr seine alte Linie.
     let gemerkt = null;
@@ -1557,6 +1589,15 @@
         if (w > best.wert * 1.02 + 200 && (!kb || w > kb.wert)) kb = { wert: w, kabine };
       }
       if (kb) best = { wert: kb.wert, plan: { ...best.plan, kabine: kb.kabine } };
+    }
+    if (best && air.hq) {
+      const job = fest?.analyseId && air.analysen?.[fest.analyseId];
+      const passt = job && job.plan.a === a && job.plan.b === b && job.plan.typ === best.plan.typ && (job.plan.fid || null) === (best.plan.fid || null);
+      const empfehlung = passt && analyseErgebnis(st, aid, fest.analyseId);
+      if (empfehlung) { best.empfehlung = empfehlung; Object.assign(best.plan, { sitze: empfehlung.sitze, ticketpreis: empfehlung.ticketpreis }); }
+      if (fest?.ticketpreis !== undefined) best.plan.ticketpreis = fest.ticketpreis;
+      if (fest?.sitze) best.plan.sitze = { ...fest.sitze };
+      best.wert = wert(best.plan, best.plan.fid);
     }
     if (best) { best.v = vorschau(st, aid, best.plan); best.netz = best.wert + (best.plan.fid ? 0 : flugzeugPreis(best.plan.typ) / 120); }
     return best;
@@ -1662,6 +1703,7 @@
   // ---------- Linie anlegen, ändern, einstellen ----------
   function linieAnlegen(st, aid, plan, startflotte = false) {
     const a = st.airlines[aid];
+    if (a.hq && plan.fid && !flugzeugVon(a, plan.fid)) return { ok:false, grund:"flugzeug" };
     const fehler = pruefen(st, aid, plan);
     if (fehler) return { ok: false, grund: fehler };
     let f = plan.fid ? flugzeugVon(a, plan.fid) : null;
@@ -1671,7 +1713,8 @@
       f = { id: aid + "f" + a.naechste++, typ: plan.typ, kabine: plan.kabine || kabineStandard(plan.typ, a), linie: null, gekauft: tagVon(st) };
       a.flotte.push(f);
     } else if (plan.kabine) f.kabine = plan.kabine;
-    f.linie = { a: plan.a, b: plan.b, pa: plan.pa, pb: plan.pb, stufe: plan.stufe || "normal" };
+    f.linie = linienDaten(plan, f.linie);
+    if (a.hq && f.linie.ticketpreis === undefined) f.linie.ticketpreis = Math.round(ticket(entfernung(plan.a, plan.b))*STUFEN[f.linie.stufe].preis);
     delete f.buchungen;
     delete f.markteintritt;
     f.seit = tagVon(st);
@@ -1722,6 +1765,7 @@
     a.geld -= tauschPreis(f, typ);
     delete f.buchungen;
     delete f.markteintritt;
+    if (f.linie.sitze && !sitzeErlaubt(a, typ, entfernung(f.linie.a, f.linie.b), f.linie.sitze)) delete f.linie.sitze;
     f.typ = typ; f.kabine = kabineStandard(typ, a); f.gekauft = tagVon(st); f.seit = tagVon(st); f.verlauf = []; f.verlust = 0;
     geaendert(st);
     return { ok: true };
@@ -1740,6 +1784,7 @@
   function preisStufe(st, aid, fid, stufe) {
     const f = flugzeugVon(st.airlines[aid], fid);
     if (!f || !f.linie || !STUFEN[stufe]) return false;
+    if (st.version === 6) return linienPreisSetzen(st, aid, fid, Math.round(ticket(entfernung(f.linie.a,f.linie.b))*STUFEN[stufe].preis));
     if (f.linie.stufe !== stufe) delete f.buchungen;
     f.linie.stufe = stufe;
     geaendert(st);
@@ -1774,6 +1819,7 @@
   }
   function grundsatzSetzen(st, aid, k, wert) {
     const a = st.airlines[aid];
+    if (a.hq) return false;
     if (!GRUNDSAETZE[k] || !GRUNDSAETZE[k].optionen[wert]) return false;
     a.grundsaetze = { ...a.grundsaetze, [k]: wert };
     geaendert(st);
@@ -1795,10 +1841,148 @@
   };
   function einstellen(st, aid, rolle, sterne) {
     const a = st.airlines[aid];
-    if (!ASSISTENTEN[rolle]) return false;
+    if (a.hq || !ASSISTENTEN[rolle]) return false;
     a.assistenten = { ...a.assistenten, [rolle]: sterne || 0 };
     geaendert(st);
     return true;
+  }
+
+  const sitzTexte = {
+    eco: ["Stoffsitz mit fester Kopfstütze.", "Kontursitz mit besserer Polsterung.", "Kopfstütze mit Seitenflügeln.", "Ergonomische Rückenlehne mit verstellbarer Neigung.", "Sitz mit einstellbarer Lordosenstütze."],
+    business: ["Gepolsterter Sitz mit eigener Armlehne.", "Kontursitz mit verstellbarer Kopfstütze.", "Liegesitz mit ausfahrbarer Beinstütze.", "Auf Langstrecken lässt sich der Sitz zum Bett ausfahren.", "Individuell einstellbares Flachbett mit Sichtschutz."],
+    first: ["Einzelsitz mit Flachbettfunktion.", "Flachbett mit einstellbaren Polsterzonen.", "Flachbett mit hoher seitlicher Abschirmung.", "Suite mit verschließbarer Tür.", "Suite mit einstellbarer Liegehärte und Leselicht."],
+    kueche: ["Einfache Basisverpflegung.", "Größere Auswahl an Snacks.", "Warme Mahlzeiten an Bord.", "Gourmetmenüs für die Gäste.", "Verfeinerte Menüauswahl in allen Klassen."],
+    analyse: ["Erste Empfehlungen zur Linie.", "Genauere Empfehlungen zu Preis und Sitzmix.", "Feinere Prognosen für das Streckennetz."],
+    finanzen: ["Aktienhandel und Wochenbericht.", "Günstigere Finanzierung.", "Übernahmen durch Aktientausch."],
+    tanklager: ["Größere Sammelbestellungen für Kerosin.", "Zusätzlicher Mengenrabatt.", "Günstigste Mengenstaffel."],
+    wartung: ["Eigene Werkstatt verkürzt den Ausfall.", "Mehr Zeit zwischen Werkstattbesuchen.", "Kürzere Wartung und niedrigere Technikkosten."],
+    schulung: ["Grundkurs für das Kabinenpersonal.", "Vertiefte Serviceschulung.", "Fortgeschrittenes Training für die Kabinencrew."],
+  };
+  const abteilungsNamen = { eco: "Economy", business: "Business", first: "First", kueche: "Küche", analyse: "Analyse", finanzen: "Finanzen", tanklager: "Tanklager", wartung: "Wartung", schulung: "Schulung" };
+  const ABTEILUNGEN = Object.fromEntries(Object.entries(sitzTexte).map(([id, texte]) => {
+    const basis = { eco: 150000, business: 350000, first: 650000, analyse: 50000, finanzen: 150000, tanklager: 500000, wartung: 500000, schulung: 150000, kueche: 200000 }[id];
+    return [id, { name: abteilungsNamen[id], stufen: texte.map((text, i) => ({
+      text, preis: !i && id === "eco" ? 0 : basis * 2 ** i, unterhalt: !i && id === "eco" ? 0 : basis * (i + 1) / 100,
+      abHq: Math.min(5, i + (id === "first" ? 3 : ["business", "finanzen", "tanklager", "wartung", "schulung"].includes(id) ? 2 : 1)),
+    })) }];
+  }));
+  function niveau(a, id) { return a.abteilungen?.[id] ?? (id === "eco" ? 1 : 0); }
+  function klassen(st, aid) {
+    return Object.fromEntries(["eco", "business", "first"].map(id => {
+      const stufe = niveau(st.airlines[aid], id);
+      return [id, { stufe, text: sitzTexte[id][stufe - 1] || "Noch nicht gebaut.", preiswirkung: (id === "eco" ? 0.06 : 0.1) * Math.max(0, stufe - 1) }];
+    }));
+  }
+  function abteilungKaufen(st, aid, id) {
+    const a = st.airlines[aid], alt = niveau(a, id), neu = ABTEILUNGEN[id]?.stufen[alt];
+    if (!neu || a.weg) return { ok: false, grund: "max" };
+    if (!a.hq || a.hq < neu.abHq) return { ok: false, grund: "hq" };
+    if (a.geld < neu.preis) return { ok: false, grund: "geld" };
+    a.geld -= neu.preis;
+    (a.abteilungen ||= { eco: 1 })[id] = alt + 1;
+    if (id === "analyse") a.assistenten.analyst = alt + 1;
+    if (id === "finanzen") a.assistenten.controller = 1;
+    melden(st, { art: "ausbau", aid, text: a.name + " baut " + abteilungsNamen[id] + " auf Stufe " + (alt + 1) + " aus." });
+    geaendert(st);
+    return { ok: true };
+  }
+  function sitzPlan(typ, km, business = 0, first = 0) {
+    const eco = Math.floor(TYPEN[typ].sitze - business * (km >= 3000 ? 4 : 2.5) - first * 6.5);
+    return { eco, business, first };
+  }
+  function sitzeErlaubt(a, typ, km, mix) {
+    const g = kabineGrenzen(typ);
+    return mix && ["eco", "business", "first"].every(id => Number.isSafeInteger(mix[id]) && mix[id] >= 0)
+      && mix.eco <= sitzPlan(typ, km, mix.business, mix.first).eco && mix.eco + mix.business + mix.first > 0
+      && (!mix.business || (g.business > 0 && niveau(a, "business") > 0))
+      && (!mix.first || (g.first > 0 && km >= 3000 && niveau(a, "first") > 0));
+  }
+  const gueltigerPreis = preis => Number.isSafeInteger(preis) && preis > 0;
+  function linienDaten(plan, alt) {
+    const basis = { a: plan.a, b: plan.b, pa: plan.pa, pb: plan.pb, stufe: plan.stufe || "normal" };
+    const gleich = alt && paar(alt.a, alt.b) === paar(plan.a, plan.b);
+    const preis = plan.ticketpreis ?? (gleich ? alt.ticketpreis : undefined);
+    const sitze = plan.sitze ?? (gleich ? alt.sitze : undefined);
+    if (preis !== undefined) basis.ticketpreis = preis;
+    if (sitze) basis.sitze = { ...sitze };
+    return basis;
+  }
+  function linienPreisSetzen(st, aid, fid, preis) {
+    const f = flugzeugVon(st.airlines[aid], fid);
+    if (!f?.linie || !gueltigerPreis(preis)) return false;
+    f.linie.ticketpreis = preis;
+    geaendert(st);
+    return true;
+  }
+  function sitzaufteilungSetzen(st, aid, fid, mix) {
+    const a = st.airlines[aid], f = flugzeugVon(a, fid);
+    if (!f?.linie || !a.hq || !sitzeErlaubt(a, f.typ, entfernung(f.linie.a, f.linie.b), mix)) return false;
+    f.linie.sitze = { eco: mix.eco, business: mix.business, first: mix.first };
+    geaendert(st);
+    return true;
+  }
+  function tarifFaktor(a, l, gast) {
+    if (!gueltigerPreis(l.ticketpreis)) {
+      const sf = STUFEN[l.stufe || "normal"];
+      return gast === "geschaeft" && profil(a).treu && sf.geschaeftTreu ? sf.geschaeftTreu : sf[gast];
+    }
+    const norm = ticket(entfernung(l.a, l.b)) * (1 + 0.06 * (niveau(a, "eco") - 1));
+    const elastizitaet = { spar: 4.1, familie: 3.2, geschaeft: 1.65, geniesser: 1.45 }[gast];
+    return Math.exp(Math.max(-300, Math.min(2, elastizitaet * (1 - l.ticketpreis / norm))));
+  }
+  function linienEmpfehlung(st, aid, plan) {
+    const a = st.airlines[aid], stufe = niveau(a, "analyse");
+    if (!stufe || !TYPEN[plan.typ] || !STADT[plan.a] || !STADT[plan.b] || plan.a === plan.b) return null;
+    const km = entfernung(plan.a, plan.b), n = TYPEN[plan.typ].sitze;
+    const alt = plan.fid && flugzeugVon(a, plan.fid);
+    const tage = (alt?.buchungen || []).filter(x => x.tag < tagVon(st) && x.plaetze > 0);
+    const last = tage.length ? tage.reduce((s,x) => s+x.gaeste,0) / tage.reduce((s,x) => s+x.plaetze,0) : 0.8;
+    const breite = REGELN.schaetzFehler[stufe] / (1 + 0.2 * tage.length);
+    const faktor = 1 + (2 * hash(st.schaetz + paar(plan.a, plan.b)) - 1) * breite;
+    const sicht = { pr: paar(plan.a, plan.b) };
+    rechnung(st);
+    const basis = ticket(km) * (1 + 0.06 * (niveau(a, "eco") - 1));
+    const schritt = 0.12 / stufe;
+    let best = null;
+    for (let b = 0; b <= (niveau(a, "business") ? 0.6 : 0) + 1e-8; b += schritt) {
+      for (let f = 0; f <= (niveau(a, "first") ? 0.25 : 0) + 1e-8; f += schritt) {
+        const sitze = sitzPlan(plan.typ, km, Math.round(n*b/(km >= 3000 ? 4 : 2.5)), Math.round(n*f/6.5));
+        if (!sitzeErlaubt(a, plan.typ, km, sitze)) continue;
+        for (let k = 0.55; k <= 2.4; k += schritt) {
+          const ticketpreis = Math.max(1, Math.round(basis*k*(0.92+0.1*last)));
+          const gewinn = mitSicht(sicht, faktor, () => wirkung(st, aid, { ...plan, sitze, ticketpreis }).delta);
+          if (!best || gewinn > best.gewinn) best = { sitze, ticketpreis, gewinn };
+        }
+      }
+    }
+    return best;
+  }
+  function analyseStarten(st, aid, plan) {
+    const a = st.airlines[aid];
+    if (!niveau(a, "analyse") || !TYPEN[plan.typ] || !STADT[plan.a] || !STADT[plan.b] || pruefen(st, aid, plan)) return null;
+    const id = (a.analyseNummer || 0) + 1;
+    a.analyseNummer = id;
+    (a.analysen ||= {})[id] = { plan: { ...plan }, fertig: tagVon(st) + (niveau(a, "analyse") === 3 ? 1 : 2) };
+    return id;
+  }
+  function analyseErgebnis(st, aid, id) {
+    const job = st.airlines[aid].analysen?.[id];
+    if (!job || tagVon(st) < job.fertig) return null;
+    return job.ergebnis ||= linienEmpfehlung(st, aid, job.plan);
+  }
+  function betriebsZeit(a, f, zeit) {
+    if (!a.hq) return zeit;
+    const intervall = [3,5,8,12][niveau(a, "wartung")], dauer = [8,6,4,3][niveau(a, "wartung")]/24;
+    const alter = Math.max(0, zeit - ((f.gekauft || 1) - 1)), anzahl = Math.floor(alter/intervall);
+    return zeit - Math.max(0, anzahl-1)*dauer - (anzahl ? Math.min(dauer, alter % intervall) : 0);
+  }
+  function wartung(st, aid, fid) {
+    const a = st.airlines[aid], f = flugzeugVon(a, fid);
+    if (!f) return null;
+    const stufe = niveau(a, "wartung"), intervall = [3,5,8,12][stufe], dauer = [8,6,4,3][stufe];
+    const alter = Math.max(0, st.zeit - ((f.gekauft || 1) - 1)), phase = alter % intervall;
+    const inWartungBis = alter >= intervall && phase < dauer / 24 ? st.zeit + dauer/24 - phase : null;
+    return { intervall, dauer, faelligInTagen: intervall - phase, inWartungBis };
   }
 
   const HQ_STUFEN = [
@@ -1830,6 +2014,18 @@
   const gateUnterhalt = a => REGELN.miete.gate[STADT[a.basis].k] * 0.4;
   function ausbauVorschau(st, aid, id) {
     const a = st.airlines[aid], jetzt = HQ_STUFEN[a.hq - 1], neu = HQ_STUFEN[a.hq];
+    if (jetzt && ABTEILUNGEN[id]) {
+      const stufe = niveau(a, id), neu = ABTEILUNGEN[id].stufen[stufe];
+      if (!neu) return null;
+      const kopie = klonen(st), air = kopie.airlines[aid];
+      air.geld = Math.max(air.geld, neu.preis);
+      const gewinnVorher = (rechnung(st).airlines[aid]?.gewinn || 0) - fixkosten(st, a);
+      if (!abteilungKaufen(kopie, aid, id).ok) return { ...neu, grund: "hq", wirkung: [], gewinnVorher, gewinnNachher: null, tageBisBezahlt: null };
+      const gewinnNachher = (rechnung(kopie).airlines[aid]?.gewinn || 0) - fixkosten(kopie, air);
+      return { preis: neu.preis, unterhalt: neu.unterhalt - (ABTEILUNGEN[id].stufen[stufe-1]?.unterhalt || 0),
+        wirkung: [{ text: neu.text, vorher: stufe, nachher: stufe+1 }], gewinnVorher, gewinnNachher,
+        tageBisBezahlt: gewinnNachher > gewinnVorher ? neu.preis/(gewinnNachher-gewinnVorher) : null };
+    }
     if (!jetzt || (id !== "gate" && (id !== "hq" || !neu))) return null;
     const gate = id === "gate";
     const unterhalt = gate ? gateUnterhalt(a) : neu.unterhalt - jetzt.unterhalt;
@@ -2044,6 +2240,7 @@
   function aktienQuellen(st, kaeufer, ziel) {
     const h = st.aktien[ziel].halter;
     // An der Airline des Spielers kaufen Rivalen nur über die Börse: Sonst könnten sie sich seine Anteile gegenseitig zuschieben.
+    if (st.version === 6) return [];
     if (ziel === SPIELER && kaeufer !== SPIELER) return [];
     return Object.entries(h).filter(([w]) => w !== "boerse" && w !== kaeufer && w !== SPIELER && st.airlines[w] && !st.airlines[w].weg)
       .map(([w, p]) => ({ wer: w, pct: p, aufschlag: abgabeAufschlag(st, w, ziel, kaeufer) })).sort((x, y) => x.aufschlag - y.aufschlag || y.pct - x.pct);
@@ -2051,6 +2248,7 @@
   // Aktien kaufen darf nur, wer ein Drehkreuz hat. Das gilt für alle. Solange der Spieler keins hat und sich also nicht
   // wehren kann, kaufen Rivalen auch seine Anteile nicht.
   function boerseOffen(st, aid) {
+    if (st.version === 6) return niveau(st.airlines[aid], "finanzen") > 0;
     if (!REGELN.boerseAbDrehkreuz) return true;
     for (const f of Object.values(st.flughaefen)) if (f.drehkreuz === aid) return true;
     // Alte Spielstände: Wer schon Anteile hält oder wessen Anteile schon ein anderer hält, bleibt an der Börse.
@@ -2091,6 +2289,7 @@
     return { ok: true, kosten: r.kosten, pct: r.pct, teile: r.teile };
   }
   function aktienVerkaufen(st, verkaeufer, ziel, pct) {
+    if (st.version === 6 && !boerseOffen(st, verkaeufer)) return { ok: false, grund: "finanzen" };
     pct = r2(Math.min(pct, anteil(st, verkaeufer, ziel)));
     if (pct <= 0) return { ok: false };
     const erloes = verkaufErloes(st, ziel, pct);
@@ -2285,6 +2484,7 @@
           || auswahl.find(c => !belegte.includes(c.id))?.id || auswahl.find(c => belegte.filter(s => s === c.id).length < 2).id;
         a.geld = REGELN.startGeld; a.hq = 1; a.gates = 2;
       } else a.basis = basis;
+      if (a.hq) { a.dienst = kabinenDienst("standard"); a.grundsaetze = { ...VORLAGEN.standard }; }
       a.art = R.art;
       a.ki = { zug: 1 + Math.floor(zufall(st) * g.takt), plan: null, aerger: [], laune: "normal" };
       a.groesse = R.groesse;
@@ -2437,6 +2637,13 @@
     let best = null;
     for (const pa of pas) for (const pb of pbs) for (const stufe of stufen) {
       const plan = { ...grund, pa, pb, stufe };
+      if (a.hq) {
+        const km = entfernung(plan.a, plan.b), norm = ticket(km);
+        plan.ticketpreis = Math.max(1, Math.round(norm * STUFEN[stufe].preis * (1 + 0.06*(niveau(a, "eco")-1)) * (0.96 + 0.08*hash(a.id+plan.b))));
+        const n = TYPEN[grund.typ].sitze, g = kabineGrenzen(grund.typ);
+        plan.sitze = sitzPlan(grund.typ, km, niveau(a,"business") && g.business ? Math.floor(n*0.06) : 0,
+          niveau(a,"first") && g.first && km >= 3000 ? Math.floor(n*0.012) : 0);
+      }
       const w = wirkung(st, aid, plan);
       if (!best || w.delta > best.delta) best = { plan, delta: w.delta, e: w.e };
     }
@@ -2739,7 +2946,7 @@
         const r = kiBesteEinstellung(st, aid, { a: f.linie.a, b: f.linie.b, typ: f.typ, fid: f.id }, zufall(st) < g.klug * 0.6);
         const gesehen = r ? r.delta + kiIrrtum(st, f.typ, g.fehler * 0.4) : 0;
         if (r && gesehen > 1500 + Math.abs(e.gewinn) * 0.05) {
-          f.linie.pa = r.plan.pa; f.linie.pb = r.plan.pb; f.linie.stufe = r.plan.stufe;
+          f.linie = linienDaten(r.plan, f.linie);
           geaendert(st);
           continue;
         }
@@ -2845,6 +3052,14 @@
   function kiZug(st, aid, tag) {
     const a = st.airlines[aid], C = charakter(a), g = GEGNER[st.gegner], ki = kiVon(a);
     if (a.hq) {
+      if (a.flotte.length && a.geld > 1500000) {
+        const reihenfolge = Object.keys(ABTEILUNGEN).sort((x,y) => hash(a.id+x) - hash(a.id+y));
+        const id = reihenfolge.find(id => {
+          const neu = ABTEILUNGEN[id].stufen[niveau(a,id)];
+          return neu && neu.abHq <= a.hq && neu.preis < a.geld * 0.12;
+        });
+        if (id) abteilungKaufen(st, aid, id);
+      }
       if (!a.flotte.length) { kiNeueLinie(st, aid, { budget: a.geld }); return; }
       if (a.flotte.length >= flottenGrenze(st, aid).max && HQ_STUFEN[a.hq]?.preis + TYPEN.libelle.preis < a.geld) hqAusbauen(st, aid);
       if (!frei(st, a.basis, "gate", aid) && a.geld > gateKosten(a) + TYPEN.libelle.preis) gateAnbauen(st, aid);
@@ -2876,6 +3091,7 @@
             if (sichtbar) melden(st, { art: "preiskampf", aid, text: `${a.name} zieht auf ${name} ans Gate, weil ${grund}.` });
           }
         } else if (f.linie.stufe !== "angreifen" && wirkung(st, aid, { a: f.linie.a, b: f.linie.b, typ: f.typ, fid: f.id, pa: f.linie.pa, pb: f.linie.pb, stufe: "angreifen" }).delta > -schmerz) {
+          if (a.hq) f.linie.ticketpreis = Math.round(ticket(entfernung(f.linie.a, f.linie.b))*0.86);
           f.linie.stufe = "angreifen"; f.kiStreit = tag; geaendert(st);
           st.beiStreckenreaktion?.("preis", ausloeser);
           if (sichtbar) melden(st, { art: "preiskampf", aid, text: `${a.name} senkt die Preise auf ${name}, weil ${grund}.` });
@@ -3268,6 +3484,7 @@
   // ---------- Ein Tag ist um ----------
   const strategieCache = new WeakMap();
   function strategie(st, a) {
+    if (a.hq) return { standardisierung: 0, jeTyp: {}, stationen: {}, ferien: 0, typ: "Netzwerk" };
     let cache = strategieCache.get(st);
     if (!cache || cache.stand !== st.stand) {
       cache = {stand:st.stand, werte:{}};
@@ -3336,7 +3553,7 @@
     const aktive=st.reihenfolge.map(id=>st.airlines[id]).filter(a=>!a.weg && a.stimmen>0);
     aktive.sort((a,b)=>sternTrend(b)-sternTrend(a) || a.id.localeCompare(b.id));
     const preise={};
-    for(const art of ["Gesamt","Billig","Urlaub","Premium","Regional"]) {
+    for(const art of (st.version === 6 ? ["Gesamt"] : ["Gesamt","Billig","Urlaub","Premium","Regional"])) {
       const sieger=aktive.find(a=>art==="Gesamt"||betriebsProfil(a)===art);
       if(sieger){preise[art]=sieger.id; (sieger.pokale ||= {})[art]=(sieger.pokale[art]||0)+1;}
     }
@@ -3411,7 +3628,7 @@
       for (const f of a.flotte) {
         const e = f.linie && rg.linien[f.id];
         if (!e) continue;
-        const tk = e.takt, h = hash(f.id), u0 = von * tk.rt + h, u1 = bis * tk.rt + h;
+        const tk = e.takt, h = hash(f.id), u0 = betriebsZeit(a, f, von) * (tk.basisRt ?? tk.rt) + h, u1 = betriebsZeit(a, f, bis) * (tk.basisRt ?? tk.rt) + h;
         const p1 = tk.flug / tk.umlauf, p2 = (2 * tk.flug + tk.boden) / tk.umlauf;
         const n1 = Math.floor(u1 - p1) - Math.floor(u0 - p1), n2 = Math.floor(u1 - p2) - Math.floor(u0 - p2);
         if (n1 + n2 <= 0) continue;
@@ -3461,7 +3678,8 @@
     const a = st.airlines[aid];
     const km = entfernung(f.linie.a, f.linie.b);
     const tk = takt(a, f.typ, km, vorfeldEnden(f.linie));
-    const phase = ((st.zeit * tk.rt + hash(f.id)) % 1) * tk.umlauf;
+    if (a.hq && wartung(st, aid, f.id)?.inWartungBis) return { a: f.linie.a, b: f.linie.b, anteil: 0, hin: true, amBoden: true, inWartung: true };
+    const phase = ((betriebsZeit(a, f, st.zeit) * tk.rt + hash(f.id)) % 1) * tk.umlauf;
     const w = tk.boden;
     if (phase < tk.flug) return { a: f.linie.a, b: f.linie.b, anteil: phase / tk.flug, hin: true, amBoden: false };
     if (phase < tk.flug + w) return { a: f.linie.a, b: f.linie.b, anteil: 1, hin: true, amBoden: true };
@@ -3488,6 +3706,7 @@
   const klonen = (st) => JSON.parse(JSON.stringify(st));
 
   return {
+    ABTEILUNGEN, abteilungKaufen, klassen, linienPreisSetzen, sitzaufteilungSetzen, analyseStarten, analyseErgebnis, wartung,
     HQ_STUFEN, flottenGrenze, hqAusbauen, ausbauVorschau, flugsteig, gateAnbauen, drehkreuzWahl,
     strategie, betriebsProfil, sternTrend, KABINENDIENST, dienstSetzen, dienstFaktor, urteil, gastGruende, SPIELER, REGELN, AIRLINES, RIVALEN, GEGNER, START_STUFE, KONTINENTE, ALLE, STADT, TYPEN, GRUPPEN, STUFEN, KLASSEN, KLASSEN_MAX, GRUNDSAETZE, VORLAGEN, SERVICE, SAISONEN, ASSISTENTEN, ZIELE, ARTEN,
     GESCHLECHTER, AUSSEHEN, aussehenFuer, managerPruefen, managerSetzen, anrede,

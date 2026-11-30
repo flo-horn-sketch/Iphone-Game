@@ -1355,3 +1355,46 @@ test("HQ und Flugsteig berechnen Kauf und laufende Kosten genau einmal", () => {
   assert.equal(L.flottenGrenze(st, P).max, 20);
   assert.equal(L.flugsteig(st, P).gates, 3);
 });
+
+test("Sitze und Preis bleiben getrennt editierbar, Analyst braucht zwei Tage", () => {
+  const st = neu({ drehkreuz: "frankfurt" }), a = st.airlines[P];
+  a.geld = 20000000;
+  const plan = { a: "frankfurt", b: "london", typ: "a320", pa: "gate", pb: "gate", ticketpreis: 123 };
+  const { fid } = L.linieAnlegen(st, P, plan);
+  assert.ok(fid);
+  assert.equal(L.rechnung(st).linien[fid].preis, 123);
+  assert.equal(L.sitzaufteilungSetzen(st,P,fid,{eco:100,business:4,first:0}), false);
+  assert.ok(L.hqAusbauen(st,P).ok);
+  assert.ok(L.abteilungKaufen(st,P,"business").ok);
+  assert.ok(L.sitzaufteilungSetzen(st,P,fid,{eco:100,business:4,first:0}));
+  assert.equal(L.sitzaufteilungSetzen(st,P,fid,{eco:10000,business:4,first:0}),false);
+  assert.ok(L.abteilungKaufen(st,P,"analyse").ok);
+  const id = L.analyseStarten(st,P,{...plan,fid});
+  assert.ok(id);
+  assert.equal(L.analyseErgebnis(st,P,id),null);
+  st.zeit += 2;
+  const rat = L.analyseErgebnis(st,P,id);
+  assert.ok(rat.ticketpreis>0);
+  assert.equal(rat.sitze.first,0);
+  assert.equal(a.flotte[0].linie.ticketpreis,123);
+  assert.ok(L.sitzaufteilungSetzen(st,P,fid,rat.sitze));
+  assert.equal(a.flotte[0].linie.ticketpreis,123);
+  assert.ok(L.linienPreisSetzen(st,P,fid,177));
+  assert.deepEqual(a.flotte[0].linie.sitze,rat.sitze);
+  assert.deepEqual(L.analyseErgebnis(st,P,id),rat);
+  assert.equal(L.rechnung(st).linien[fid].preis,177);
+  const vor = L.rechnung(st).linien[fid].gaeste;
+  assert.ok(L.linienPreisSetzen(st,P,fid,Number.MAX_SAFE_INTEGER));
+  assert.ok(L.rechnung(st).linien[fid].gaeste < vor);
+  assert.ok(Number.isFinite(L.rechnung(st).linien[fid].gewinn));
+});
+
+test("Wartung senkt die verfügbaren Flüge und die Karte meldet den Ausfall", () => {
+  const st = neu({ drehkreuz:"frankfurt" });
+  const plan = L.angebote(st,"europa")[0].plan, {fid} = L.linieAnlegen(st,P,plan);
+  const normal = L.rechnung(st).linien[fid].fluege;
+  st.zeit = 3;
+  assert.ok(L.wartung(st,P,fid).inWartungBis > st.zeit);
+  assert.ok(L.position(st,P,st.airlines[P].flotte[0]).inWartung);
+  assert.ok(L.rechnung(st).linien[fid].fluege < normal);
+});
