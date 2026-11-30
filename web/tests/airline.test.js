@@ -7,6 +7,8 @@ const P = L.SPIELER;
 // Die meisten Tests prüfen die Regeln mit den echten Zahlen. Wie ungenau der Spieler neue Strecken schätzt, hat eigene Tests.
 const SCHAETZ = { ...L.REGELN.schaetzFehler };
 L.REGELN.schaetzFehler = { 0: 0, 1: 0, 2: 0, 3: 0 };
+// Ebenso die Börse: Die Aktien-Tests brauchen kein Drehkreuz, die Regel "erst ab Drehkreuz" hat einen eigenen Test.
+L.REGELN.boerseAbDrehkreuz = false;
 
 const neu = (opt) => L.neuesSpiel(Object.assign({ seed: 7, gegner: "mittel", airline: 2 }, opt));
 function mitLinie(opt) {
@@ -926,4 +928,29 @@ test("Analyst schlägt die Sitzklassen vor, ohne Analyst bleibt es beim Standard
   const g = L.kabineGrenzen("a350");
   assert.ok(mit.plan.kabine.business <= g.business + 1e-9 && mit.plan.kabine.first <= g.first + 1e-9);
   assert.ok(mit.v.gewinn > L.vorschau(st, P, { ...mit.plan, kabine: undefined }).gewinn);
+});
+
+test("Börse: Aktien gibt es erst mit dem ersten Drehkreuz, für Spieler und Rivalen", () => {
+  L.REGELN.boerseAbDrehkreuz = true;
+  try {
+    const st = neu();
+    const r = st.reihenfolge.find((x) => x !== P), z = st.reihenfolge.find((x) => x !== P && x !== r);
+    st.airlines[P].geld = 1e9; st.airlines[r].geld = 1e9;
+    // Ohne Drehkreuz: nichts zu kaufen, auch nicht die eigenen Anteile.
+    assert.equal(L.boerseOffen(st, P), false);
+    assert.equal(L.aktienKaufbar(st, P, z), 0);
+    assert.deepEqual([L.aktienKaufen(st, P, z, 5).ok, L.aktienKaufen(st, P, z, 5).grund], [false, "drehkreuz"]);
+    assert.equal(L.aktienKaufen(st, P, P, 5).ok, false);
+    assert.equal(L.aktienKaufen(st, r, z, 5).ok, false);
+    // Ein Rivale mit Drehkreuz darf kaufen, aber nicht beim Spieler, solange der sich nicht wehren kann.
+    L.flughafen(st, "paris").drehkreuz = r;
+    assert.ok(L.aktienKaufen(st, r, z, 5).ok);
+    assert.deepEqual([L.aktienKaufen(st, r, P, 5).ok, L.aktienKaufen(st, r, P, 5).grund], [false, "drehkreuz"]);
+    // Mit dem eigenen Drehkreuz öffnet die Börse in beide Richtungen.
+    L.flughafen(st, "frankfurt").drehkreuz = P;
+    assert.equal(L.boerseOffen(st, P), true);
+    assert.ok(L.aktienKaufen(st, P, z, 5).ok);
+    assert.ok(L.aktienVerkaufen(st, P, P, 20).ok);
+    assert.ok(L.aktienKaufen(st, r, P, 5).ok);
+  } finally { L.REGELN.boerseAbDrehkreuz = false; }
 });

@@ -611,14 +611,12 @@
     hud.boerse = el("button", { class: "kachel rundknopf knopf-mit", onclick: () => zeigeBoerse(), "aria-label": "Börse" }, "💹");
     hud.frei = el("span", { class: "abzeichen" });
     hud.flotte = el("button", { class: "kachel linienknopf knopf-mit", onclick: () => (ui.tafel === "flotte" ? tafelZu() : zeigeFlotte()) }, "✈️ Flotte", hud.frei);
-    hud.ton = el("button", { class: "kachel rundknopf tonknopf", onclick: tonFenster, "aria-label": "Ton" });
     hud.menue = el("button", { class: "kachel rundknopf", onclick: menueZeigen, "aria-label": "Menü" }, "☰");
-    oben.append(hud.geldK, hud.uhr, hud.tempo, el("div", { class: "luecke" }), hud.platz, hud.boerse, hud.flotte, hud.ton, hud.menue);
+    oben.append(hud.geldK, hud.uhr, hud.tempo, el("div", { class: "luecke" }), hud.platz, hud.boerse, hud.flotte, hud.menue);
     hud.ziel = el("button", { class: "zielleiste", onclick: zielAntippen });
     hud.warn = el("div");
     hud.neu = el("button", { class: "neue-linie", onclick: () => zielWahlStarten(null, null) }, "+ Neue Linie");
     feld.append(oben, hud.ziel, hud.warn, hud.neu);
-    tonKnopf();
     hudAktualisieren();
   }
 
@@ -640,6 +638,7 @@
     hud.balken.style.width = ((st.zeit % 1) * 100).toFixed(1) + "%";
     textSetzen(hud.tempo, ui.tempo === 0 ? "❚❚" : "▶");
     hud.tempo.classList.toggle("pause", ui.tempo === 0);
+    hud.boerse.classList.toggle("zu", !L.boerseOffen(st, P));
     const pl = st.platz || L.platz(st);
     if (hud.platzSig !== pl) {
       hud.platzSig = pl;
@@ -1378,6 +1377,8 @@
   for (let x = 0.25; x <= 20.0001; x += 0.25) MENGEN.push(Math.round(x * 100) / 100);
   function zeigeBoerse(wahl) {
     const p = ich();
+    // Die Börse öffnet mit dem ersten Drehkreuz. Wer pleite ist, darf trotzdem eigene Anteile verkaufen.
+    if (!L.boerseOffen(st, P) && !(wahl === P && p.geld < 0)) { tippZeigen("Die Börse öffnet mit deinem ersten Drehkreuz. Dann kannst du Anteile kaufen, und Rivalen auch deine.", hud.boerse, "unten", "OK"); return; }
     ui.boerse = ui.boerse || { wahl: null, menge: 5 };
     if (wahl) ui.boerse.wahl = wahl;
     const liste = st.reihenfolge.filter((aid) => !st.airlines[aid].weg).sort((x, y) => (y === P) - (x === P) || L.kurs(st, y) - L.kurs(st, x));
@@ -1593,7 +1594,8 @@
       punkt("✈️", "Meine Airline", () => meineAirline("airline")),
       punkt("📊", "Statistik", statistikZeigen),
       punkt("📋", "Letzter Wochenbericht", () => berichtZeigen(st.berichte[st.berichte.length - 1])),
-      punkt("💾", "Spielstände", plaetzeFenster));
+      punkt("💾", "Spielstände", plaetzeFenster),
+      punkt(!window.Ton || window.Ton.an ? "🔊" : "🔇", "Ton", tonFenster));
     feld.append(m);
     const weg = (e) => {
       if (m.isConnected && !m.contains(e.target) && !hud.menue.contains(e.target)) m.remove();
@@ -1892,18 +1894,13 @@
     ui.letzterAbschluss = st.letzterTag && st.letzterTag.tag;
     ui.letzteMeldung = st.meldungen.length ? st.meldungen[st.meldungen.length - 1].id : 0;
   }
-  function tonKnopf() {
-    const an = !window.Ton || window.Ton.an;
-    hud.ton.classList.toggle("aus", !an);
-    hud.ton.replaceChildren(icon(an ? "🔊" : "🔇"));
-  }
-  // Kleines Fenster unter dem Lautsprecher: zwei Schalter, Töne und Hintergrundklang.
+  // Kleines Fenster aus dem Menü: zwei Schalter, Töne und Hintergrundklang (der Knopf oben ist weg, Florian 2026-11-30).
   function tonFenster() {
     const alt = feld.querySelector(".tonfenster");
     if (alt) { alt.remove(); return; }
     if (!window.Ton) return;
     const T = window.Ton;
-    const zeile = (zeichen, text, an, f) => el("button", { class: "ton-zeile" + (an ? " an" : ""), onclick: () => { f(); tonKnopf(); fenster.remove(); tonFenster(); } },
+    const zeile = (zeichen, text, an, f) => el("button", { class: "ton-zeile" + (an ? " an" : ""), onclick: () => { f(); fenster.remove(); tonFenster(); } },
       el("span", { class: "gross-icon" }, icon(zeichen)), el("span", { text }), el("span", { class: "schieber" }, el("i")));
     const fenster = el("div", { class: "tonfenster" },
       zeile(T.an ? "🔊" : "🔇", "Töne", T.an, () => T.anSetzen(!T.an)),
@@ -1911,7 +1908,7 @@
     feld.append(fenster);
     // Tippen daneben schließt das Fenster.
     const weg = (e) => {
-      if (fenster.isConnected && !fenster.contains(e.target) && !hud.ton.contains(e.target)) fenster.remove();
+      if (fenster.isConnected && !fenster.contains(e.target)) fenster.remove();
       if (!fenster.isConnected) document.removeEventListener("pointerdown", weg, true);
     };
     document.addEventListener("pointerdown", weg, true);
@@ -2175,7 +2172,7 @@
     if (z && z.id === "gross" && linien.length >= 2 && hinweis("ziel-gross", "Nächstes Ziel: ein großer Flughafen. Dort warten viel mehr Reisende, aber Miete und Gebühren sind hoch. Tipp: erst ein etwas größeres Flugzeug.", () => hud.ziel, { seite: "oben" })) return;
     if (z && z.id === "drehkreuz" && hinweis("ziel-drehkreuz", "Nächstes Ziel: dein erstes Drehkreuz. Das geht nur an großen Flughäfen" + (linienZahl() ? ", an denen du schon " + linienZahl() + " eigene Linien hast" : "") + ". Tippe dort auf den Flughafen.",
       () => hud.ziel, { seite: "oben", bilder: [["🔁", "mehr Umsteiger"], ["🛡️", "Platz sicher"], ["💶", "weniger Miete"]] })) return;
-    if ((tag >= 12 || (z && z.id === "uebernahme")) && hinweis("boerse", "Alle Airlines sind Aktiengesellschaften. Hier an der Börse kaufst du Anteile von Rivalen, und sie von dir.", () => hud.boerse,
+    if (L.boerseOffen(st, P) && hinweis("boerse", "Alle Airlines sind Aktiengesellschaften. Hier an der Börse kaufst du Anteile von Rivalen, und sie von dir.", () => hud.boerse,
       { bilder: [["💹", "Anteile kaufen"], ["🪙", "Dividende"], ["🏆", "ab " + R.mehrheit + " %: übernommen"]] })) return;
     if (linien.length >= 3 && !(p.assistenten && (p.assistenten.analyst || p.assistenten.controller)) && hinweis("assistenten", "Tipp: Unter „Meine Airline“ stellst du Assistenten ein. Ein Analyst schätzt neue Linien genauer, ein Controller sagt dir jede Woche, wo es hakt.", () => hud.geldK)) return;
     if (st.berichte && st.berichte.length && hinweis("woche", "Die erste Woche ist um. Im Menü findest du den Wochenbericht und die Statistik.", () => hud.menue)) return;

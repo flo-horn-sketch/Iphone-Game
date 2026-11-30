@@ -48,6 +48,8 @@
     kursDruck: 0.012, boersenGebuehr: 0.005, rueckkaufAufschlag: 0.3, angebotEigen: 0.5, angebotGross: 0.6, angebotGrossAb: 25, mehrheit: 51, dividende: 0.25, kursTage: 60,
     // Vor dem ersten Flug kennt niemand die Reisenden einer Strecke genau. So weit kann die Schätzung danebenliegen, ohne
     // und mit Analyst (Sterne): 0.3 heißt, es können bis zu 30 % mehr oder weniger Reisende sein als gedacht.
+    // Die Börse öffnet für eine Airline erst mit ihrem ersten Drehkreuz (Florian, 2026-11-30).
+    boerseAbDrehkreuz: true,
     schaetzFehler: { 0: 0.3, 1: 0.18, 2: 0.09, 3: 0.03 },
     auktionStart: { 1: 200000, 2: 600000, 3: 1500000 }, auktionSchritt: { 1: 50000, 2: 100000, 3: 250000 },
     auktionWert: { 1: 500000, 2: 1500000, 3: 4000000 },
@@ -1507,7 +1509,16 @@
     return Object.entries(h).filter(([w]) => w !== "boerse" && w !== kaeufer && w !== SPIELER && st.airlines[w] && !st.airlines[w].weg)
       .map(([w, p]) => ({ wer: w, pct: p, aufschlag: abgabeAufschlag(st, w, ziel, kaeufer) })).sort((x, y) => x.aufschlag - y.aufschlag || y.pct - x.pct);
   }
+  // Aktien kaufen darf nur, wer ein Drehkreuz hat. Das gilt für alle. Solange der Spieler keins hat und sich also nicht
+  // wehren kann, kaufen Rivalen auch seine Anteile nicht. Wer aus einem alten Spielstand schon Anteile hält, bleibt dabei.
+  function boerseOffen(st, aid) {
+    if (!REGELN.boerseAbDrehkreuz) return true;
+    for (const f of Object.values(st.flughaefen)) if (f.drehkreuz === aid) return true;
+    return st.reihenfolge.some((z) => z !== aid && st.aktien[z] && (st.aktien[z].halter[aid] || 0) > 0);
+  }
+  const boerseZu = (st, kaeufer, ziel) => !boerseOffen(st, kaeufer) || (ziel === SPIELER && kaeufer !== SPIELER && !boerseOffen(st, SPIELER));
   function aktienKaufbar(st, kaeufer, ziel) {
+    if (boerseZu(st, kaeufer, ziel)) return 0;
     return r2((st.aktien[ziel].halter.boerse || 0) + aktienQuellen(st, kaeufer, ziel).reduce((x, q) => x + q.pct, 0));
   }
   // Was kosten pct Prozent, und von wem kommen sie? { kosten, vonBoerse, teile: [{ wer, pct, aufschlag, preis }] }
@@ -1524,6 +1535,7 @@
     return { kosten, vonBoerse, teile, pct: r2(pct - Math.max(0, rest)) };
   }
   function aktienKaufen(st, kaeufer, ziel, pct) {
+    if (boerseZu(st, kaeufer, ziel)) return { ok: false, grund: "drehkreuz" };
     pct = r2(Math.min(pct, aktienKaufbar(st, kaeufer, ziel)));
     if (pct <= 0 || st.airlines[ziel].weg) return { ok: false, grund: "keine" };
     const k = st.airlines[kaeufer], r = kaufKosten(st, kaeufer, ziel, pct);
@@ -2177,7 +2189,8 @@
     const dran = ki.plan && ki.plan.art === "uebernahme" ? ki.plan.ziel : null;
     // Nach einer Übernahme ist erst einmal Ruhe: Die neue Flotte will eingegliedert sein.
     const satt = ki.uebernahme && tag - ki.uebernahme < 90;
-    if (dran || (!satt && zufall(st) < C.aktien)) {
+    const boerse = boerseOffen(st, aid);
+    if (boerse && (dran || (!satt && zufall(st) < C.aktien))) {
       const wert = firmenwert(st, aid);
       const ziele = st.reihenfolge.filter((x) => x !== aid && x !== SPIELER && !st.airlines[x].weg && (x === dran || (firmenwert(st, x) < wert * 0.25 && (st.airlines[x].r === a.r || anteil(st, aid, x) > 0))));
       ziele.sort((x, y) => (y === dran) - (x === dran) || firmenwert(st, x) - firmenwert(st, y));
@@ -2190,7 +2203,7 @@
     // Anteile am Spieler. Liegt die Mehrheit an der Börse, wird er bewertet wie jede andere Airline, auch wenn er gar nicht
     // fliegt und nur Geld und Beteiligungen hat. Sonst sind seine Anteile eine Geldanlage wegen der Dividende.
     const frei2 = st.aktien[SPIELER].halter.boerse || 0;
-    if (frei2 > 0 && g.jagd > 0 && (dran === SPIELER || zufall(st) < g.jagd * (C.aktien + 0.25))) {
+    if (boerse && boerseOffen(st, SPIELER) && frei2 > 0 && g.jagd > 0 && (dran === SPIELER || zufall(st) < g.jagd * (C.aktien + 0.25))) {
       const p = st.airlines[SPIELER];
       const r = kiUebernahmeRechnen(st, aid, SPIELER);
       if (r && r.nutzen > 0) sehen({ art: "aktien", kosten: r.kosten, nutzen: r.nutzen * (dran === SPIELER ? 1.3 : 1), ziel: SPIELER, fehlt: r.fehlt });
@@ -2640,7 +2653,7 @@
     kabineGrenzen, kabineStandard, sitzeVon, umsteigerVon, umHerkunft, takt, kannFliegen, kannStrecke, streckenFarbe, streckenTage, landeGrund, mindestKlasse, bodenzeit, vorfeldZeit, linienAm, flugzeugPreis, verkaufWert, flugzeugVon, freieFlugzeuge,
     rechnung, berechnen, sichtFuer, fixkosten, pruefen, vorschau, rat, linieAnlegen, tauschPreis, tauschGrund, tauschVorschau, flugzeugTauschen, platzWechseln, preisStufe, linieEinstellen, flugzeugVerkaufen, kabineSetzen, grundsatzSetzen, umbenennen,
     einstellen, drehkreuzPreis, drehkreuzMoeglich, drehkreuzKaufen, drehkreuzeVon,
-    firmenwert, kurs, anteil, kaufPreis, verkaufErloes, kaufKosten, aktienQuellen, aktienKaufbar, aktienKaufen, aktienVerkaufen, kursTrend, aktie,
+    firmenwert, kurs, anteil, kaufPreis, verkaufErloes, kaufKosten, aktienQuellen, aktienKaufbar, aktienKaufen, aktienVerkaufen, boerseOffen, kursTrend, aktie,
     kreditRahmen, kreditAufnehmen, tilgen,
     angebote, schnell, wirkung, kiNeueLinie, kiTag, kiPlanText, geaendert, stadtMischung, stadtArt, kiChancen, kiEinstiegPlanen, kiEinstiegAusfuehren, sonderDividende, einstiegeAuf, paar, GAESTE, GAST, summe, charakter, CHARAKTER, verwaltung,
     auktionBieten, auktionKi, auktionEnde, auktionAuto,
