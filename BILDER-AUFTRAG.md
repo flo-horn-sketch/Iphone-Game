@@ -182,6 +182,60 @@ Wichtig: PNG mit **durchsichtigem Hintergrund**, quadratisch 256 × 256. Das Spi
 | `ico-andrang.png` | 256 × 256 | Dichte Menschenmenge mit Koffern, von der Seite (Grund "Viel Andrang") |
 | `ico-kerosin.png` | 256 × 256 | Zapfsäule mit Tropfen, goldgelb (Grund "Viel Kerosin") |
 
+### 9. Hauptquartier, Abteilungen, Klassen und eigener Flugsteig (neu, siehe `HAUPTQUARTIER-AUFTRAG.md`)
+
+Allgemeiner Stil wie oben. Gebäude als freundliche, leicht schräg von oben gesehene Illustration (isometrisch), freigestellt auf ruhigem, hellem Himmel, damit sie auf einer Karte gut wirken. Alle Gebäude in derselben Farbwelt (Nachtblau, Himmelblau, warmes Gold), damit sie zusammen wie ein Gelände aussehen. Kein Logo, keine Schrift.
+
+| Datei | Größe | Prompt |
+|---|---|---|
+| `hq-1.png` | 1536 × 768 | Kleines gemietetes Büro: zwei Fenster im Erdgeschoss eines Hauses am Flughafenzaun, davor ein Fahrrad, im Hintergrund ein startendes Flugzeug. Bescheiden, aber hoffnungsvoll. |
+| `hq-2.png` | 1536 × 768 | Eigenes kleines Bürohaus mit drei Stockwerken, Glasfront, Parkplatz mit ein paar Autos, Flughafen im Hintergrund. |
+| `hq-3.png` | 1536 × 768 | Moderne Zentrale: großes Bürogebäude aus Glas und hellem Stein, Vorplatz mit Fahnenmasten ohne Flaggen-Motiv, Flugzeuge am Horizont. |
+| `hq-4.png` | 1536 × 768 | Konzernzentrale: geschwungenes Hochhaus aus Glas neben dem Flughafen, ein Flugzeugleitwerk als Skulptur auf dem Vorplatz, abends mit warmem Licht. |
+| `hq-5.png` | 1536 × 768 | Weitläufiger Airline-Campus: mehrere moderne Gebäude, Grünflächen, Wartungshalle und Schulungszentrum im Hintergrund, ein Großraumflugzeug rollt vorbei. Eindrucksvoll. |
+| `abt-tanklager.png` | 1024 × 768 | Tanklager am Flughafen: drei runde weiße Tanks mit goldenem Streifen, Tankwagen davor. |
+| `abt-wartung.png` | 1024 × 768 | Große Wartungshalle mit offenem Tor, darin ein Jet mit geöffneter Triebwerksverkleidung, Arbeitsbühnen und Techniker. |
+| `abt-schulung.png` | 1024 × 768 | Schulungszentrum für Flugbegleiter: Kabinen-Nachbau im Raum, Trainerin zeigt einer Gruppe in Uniform den Service am Wagen. |
+| `abt-finanzen.png` | 1024 × 768 | Finanzabteilung: helles Büro mit großen Bildschirmen voller Kurskurven, Blick aufs Vorfeld. |
+| `abt-analyse.png` | 1024 × 768 | Analyse-Abteilung: Team an einem großen Tisch mit leuchtender Weltkarte und Fluglinien als Bögen. |
+| `air-flugsteig.png` | 1536 × 768 | Eigener Flugsteig an einem Terminal von schräg oben: ein langer Arm mit vielen Fluggastbrücken, an denen Flugzeuge in derselben Lackierung stehen, am Ende eine Baustelle für weitere Gates. |
+
+Klassen: die Kabine von innen, Blick nach vorn, ohne Menschen oder mit wenigen ohne erkennbare Gesichter. Jede Stufe sichtbar besser als die vorige, damit man den Ausbau sieht. Der Sitzabstand ist in allen Stufen einer Klasse gleich.
+
+| Datei | Größe | Prompt |
+|---|---|---|
+| `klasse-eco-1.png` | 1024 × 768 | Schlichte Economy-Kabine, einfache Sitze, Klapptische, kein Bildschirm. |
+| `klasse-eco-2.png` | 1024 × 768 | Wie Stufe 1, auf jedem Tisch ein Becher Wasser und ein kleiner Snack. |
+| `klasse-eco-3.png` | 1024 × 768 | Economy mit Bildschirm in jeder Rückenlehne, warmes Licht. |
+| `klasse-eco-4.png` | 1024 × 768 | Economy mit Bildschirmen, serviertes Menü auf den Tischen, Kissen und Decke. |
+| `klasse-eco-5.png` | 1024 × 768 | Hochwertige Economy: Ledersitze, Stimmungslicht, gutes Menü mit Glas Wein, Kopfhörer. |
+| `klasse-business-1.png` | 1024 × 768 | Business auf der Kurzstrecke: Economy-Sitze, der Mittelplatz frei mit kleinem Tischchen. |
+| `klasse-business-2.png` | 1024 × 768 | Breite Business-Sitze, zwei und zwei, warmes Menü auf Porzellan. |
+| `klasse-business-3.png` | 1024 × 768 | Liegesitze in Business, Decken, im Hintergrund Blick in eine Lounge. |
+| `klasse-business-4.png` | 1024 × 768 | Business mit Flachbetten in Fischgrätanordnung, Gourmet-Teller. |
+| `klasse-business-5.png` | 1024 × 768 | Business mit Flachbett und eigenem Gangzugang für jeden Platz, Schiebetür halbhoch, Sterneküche. |
+| `klasse-first-1.png` | 1024 × 768 | First: wenige Flachbetten mit viel Platz, Gourmet-Menü. |
+| `klasse-first-2.png` | 1024 × 768 | First mit breiteren Flachbetten, Tischdecke, Champagnerglas. |
+| `klasse-first-3.png` | 1024 × 768 | First-Suite mit eigenem Schrank und großem Bildschirm. |
+| `klasse-first-4.png` | 1024 × 768 | First-Suite, Flugbegleiter serviert à la carte am gedeckten Tisch. |
+| `klasse-first-5.png` | 1024 × 768 | Geschlossene First-Suite mit Tür, Sessel und Bett getrennt, angedeutete Dusche an Bord. |
+
+Symbole (Regeln wie in Abschnitt 8, 256 × 256, durchsichtiger Hintergrund):
+
+| Datei | Größe | Motiv |
+|---|---|---|
+| `ico-hq.png` | 256 × 256 | Bürogebäude mit kleinem Flugzeug darüber |
+| `ico-tanklager.png` | 256 × 256 | runder Tank mit goldenem Tropfen |
+| `ico-wartung.png` | 256 × 256 | Schraubenschlüssel vor einem Triebwerk |
+| `ico-schulung.png` | 256 × 256 | Flugbegleiter-Mütze mit goldenem Stern |
+| `ico-finanzen.png` | 256 × 256 | Aktenkoffer mit Kurslinie |
+| `ico-analyse.png` | 256 × 256 | Lupe über einer Fluglinie mit zwei Punkten |
+| `ico-flugsteig.png` | 256 × 256 | Terminal-Arm von oben mit drei angedockten Flugzeugen |
+| `ico-schloss.png` | 256 × 256 | geschlossenes Vorhängeschloss (noch nicht freigeschaltet) |
+| `ico-economy.png` | 256 × 256 | einfacher Flugzeugsitz, himmelblau |
+| `ico-business.png` | 256 × 256 | breiter Liegesitz, nachtblau |
+| `ico-first.png` | 256 × 256 | Suite-Sitz mit Krone darüber, gold |
+
 ## Kontrolle
 
 Nach dem Hochladen die Seite https://flo-horn-sketch.github.io/Iphone-Game/ ein paar Minuten später neu laden. Fehlende Bilder zeigt das Spiel als Symbol.
