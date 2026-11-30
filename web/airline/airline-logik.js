@@ -70,6 +70,9 @@
     // Rivalen der einträglichsten Strecke einer der fünf wertvollsten Airlines, die einen seiner eigenen Flughäfen berührt.
     // Das trifft den Spieler genauso wie einen führenden Rivalen. Ob er wirklich einsteigt, entscheidet wie immer die Rechnung.
     einstiegBlicke: 3, einstiegGewinn: 5000, einstiegTage: 120, einstiegVorlauf: 3, einstiegSpitze: 0,
+    // einstiegDick: so stark zieht es Rivalen auf Strecken mit vielen Geschäftsreisenden und Genießern (0 = egal).
+    // einstiegGedraenge: so viele Airlines fliegen höchstens dieselbe Strecke, bevor ein Rivale die Finger davon lässt.
+    einstiegDick: 3, einstiegGedraenge: { leicht: 2, mittel: 3, schwer: 4 },
     zielBelohnung: [500000, 800000, 900000, 2000000, 5000000, 10000000],
   };
   // ---------- Grundsätze der Airline ----------
@@ -2107,10 +2110,14 @@
       const kap = angebote.reduce((x, e) => x + e.kap, 0), gaeste = angebote.reduce((x, e) => x + e.gaeste / 2, 0);
       const gewinn = angebote.reduce((x, e) => x + Math.max(0, e.gewinn), 0);
       if (gaeste < kap * 0.85 || gewinn <= 0) continue;
+      // Lukrative Strecken sind umkämpfter (Florian, 2026-11-30): Wo viele Geschäftsreisende und Genießer fliegen, schauen
+      // Rivalen zuerst hin. Wie viele Airlines sich eine Strecke teilen, hängt an der Stufe (einstiegGedraenge).
+      if (new Set(angebote.map((e) => e.aid)).size >= (REGELN.einstiegGedraenge[st.gegner] || 3)) continue;
+      const nf = grundNachfrage(st, e0.a, e0.b, tagVon(st)), dick = 1 + REGELN.einstiegDick * (nf.geschaeft + nf.geniesser) / Math.max(1, summe(nf));
       // Auffällig ist, wo viel verdient wird, wo teuer verkauft wird und was nah am eigenen Netz liegt.
       const teuer = angebote.some((e) => (flugzeugVon(st.airlines[e.aid], e.fid).linie.stufe) === "abschoepfen") ? 1.5 : 1;
       const nah = (orte.has(e0.a) || orte.has(e0.b) ? 2 : 1) * (STADT[e0.a].r === a.r || STADT[e0.b].r === a.r ? 1.5 : 0.6);
-      liste.push({ a: e0.a, b: e0.b, typ: angebote.slice().sort((x, y) => y.kap - x.kap)[0].typ, reiz: gewinn * teuer * nah * (0.5 + zufall(st)), oben: !!spitze && (orte.has(e0.a) || orte.has(e0.b)) && angebote.some((e) => spitze.has(e.aid)) });
+      liste.push({ a: e0.a, b: e0.b, typ: angebote.slice().sort((x, y) => y.kap - x.kap)[0].typ, dick, reiz: gewinn * teuer * nah * dick * (0.5 + zufall(st)), oben: !!spitze && (orte.has(e0.a) || orte.has(e0.b)) && angebote.some((e) => spitze.has(e.aid)) });
     }
     liste.sort((x, y) => y.reiz - x.reiz);
     if (spitze && zufall(st) < REGELN.einstiegSpitze * g.reaktion) {
@@ -2129,7 +2136,7 @@
         if (!r || pruefen(st, aid, r.plan) === "voll") continue;
         const delta = r.delta - mehrBuero + kiIrrtum(st, typ, g.fehler * 0.5);
         if (delta < REGELN.einstiegGewinn || TYPEN[typ].preis / delta > REGELN.einstiegTage) continue;
-        if (!best || delta / TYPEN[typ].preis > best.delta / best.preis) best = { plan: r.plan, delta, preis: TYPEN[typ].preis };
+        if (!best || delta / TYPEN[typ].preis > best.delta / best.preis) best = { plan: r.plan, delta, preis: TYPEN[typ].preis, dick: k.dick };
         if (best) break;
       }
       if (best) out.push(best);
@@ -2327,7 +2334,7 @@
     const a = st.airlines[aid], C = charakter(a), g = GEGNER[st.gegner], ki = kiVon(a);
     const rg = rechnung(st);
     const out = [];
-    const sehen = (o) => { o.rendite = o.nutzen / Math.max(1, o.kosten); o.gefuehl = o.rendite * (C.neigung[o.art] || 1) * (1 + (zufall(st) - 0.5) * 2 * g.fehler * 0.6); out.push(o); };
+    const sehen = (o) => { o.rendite = o.nutzen / Math.max(1, o.kosten); o.gefuehl = o.rendite * (C.neigung[o.art] || 1) * (o.zug || 1) * (1 + (zufall(st) - 0.5) * 2 * g.fehler * 0.6); out.push(o); };
     const rahmen = Math.max(0, kreditRahmen(st, aid) - a.kredit) * C.mut * 0.6;
     const hoechstens = a.geld - kiReserve(a) + rahmen;
     // Neue Linie: einmal mit dem Geld, das da ist, und einmal mit dem, worauf man sparen könnte.
@@ -2338,7 +2345,7 @@
       if (traum && traum.delta > 0 && traum.preis > Math.max(0, hoechstens)) sehen({ art: "linie", kosten: traum.preis, nutzen: traum.delta, plan: traum.plan, sparen: { art: "flugzeug", typ: traum.plan.typ } });
     }
     // Dem Geld folgen: Strecken, auf denen andere gut verdienen. Nur ein angekündigter Einstieg auf einmal.
-    if (!ki.einstieg) for (const c of kiChancen(st, aid, Math.max(0, hoechstens))) sehen({ art: "einstieg", kosten: c.preis, nutzen: c.delta, plan: c.plan });
+    if (!ki.einstieg) for (const c of kiChancen(st, aid, Math.max(0, hoechstens))) sehen({ art: "einstieg", kosten: c.preis, nutzen: c.delta, plan: c.plan, zug: Math.pow(c.dick, g.reaktion) });   // dicke Strecken locken, je Stufe stärker
     // Volle Linie: ein zweites Flugzeug dazu, gleich groß oder eine Nummer größer. Gerechnet wird, was unterm Strich
     // für die ganze Airline dazukommt (das erste Flugzeug verliert ja Gäste an das zweite).
     const voll = a.flotte.filter((f) => f.linie && rg.linien[f.id] && rg.linien[f.id].auslastung > 0.9 && rg.linien[f.id].gewinn > 0)

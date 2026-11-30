@@ -53,3 +53,13 @@ node web/tests/probepartie.js 300 6 leicht,mittel,schwer europa  # Verlauf Tag 1
 Ein kurzer Bericht: gemessene Zahlen als Tabelle, die auffälligsten Probleme, und zu jedem Problem ein Vorschlag mit der
 konkreten Stellschraube und dem neuen Wert. Gemessenes und Vermutetes bitte klar trennen. Nichts im Repository ändern
 und nichts pushen: Die Änderungen baut Claude ein, nachdem Florian zugestimmt hat.
+
+## Neu seit 2026-11-30: Gäste nach Streckenlänge, umkämpfte Strecken
+
+- `REGELN.mischung`: Wer reist, hängt jetzt auch an der Entfernung. Unter 300 km fast nur Geschäftsreisende (bis 750 km
+  abnehmend), ab 3.000 km mehr Genießer und Geschäftsreisende und weniger Sparfüchse, zu Ferienzielen fliegt die Masse
+  (`urlaubMasse`). Bitte prüfen: Lohnen sich Geschäfts- und Urlaubsstrecken ähnlich gut, auf verschiedene Art?
+- `REGELN.einstiegDick`, `einstiegGedraenge`: Rivalen zieht es auf Strecken mit vielen Geschäftsreisenden und Genießern,
+  je Stufe fliegen höchstens 2, 3 oder 4 Airlines dieselbe Strecke.
+- Die farbigen Kreise bei der Zielwahl gibt es nicht mehr, der Spieler plant mit der Reiseziele-Seite (`L.reiseziele`).
+  Der Test-Spieler rechnet weiter mit `L.rat`.
