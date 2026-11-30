@@ -966,12 +966,20 @@
       pax: jeGast(() => 0), um: umsteigerVon(st, a, l), umRoh: jeGast(() => 0), umVon: {},
     };
     // Am eigenen Drehkreuz sind auch die Landegebühren billiger.
-    const geb = (s2) => REGELN.gebuehr[STADT[s2].k] * (flughafen(st, s2).drehkreuz === aid ? 1 - REGELN.drehkreuzRabatt : 1);
+    const vorteil=strategie(st,a);
+    const geb = ort => {
+      const rabatt=flughafen(st,ort).drehkreuz===aid ? REGELN.drehkreuzRabatt : 0;
+      const regional=0.25*Math.min(1,(vorteil.stationen[ort]||0)/12);
+      return REGELN.gebuehr[STADT[ort].k]*(1-Math.max(rabatt,regional));
+    };
+    if (vorteil.typ==="Premium" && a.sterne>=4 && (flughafen(st,l.a).drehkreuz===aid || flughafen(st,l.b).drehkreuz===aid)) {
+      e.att.geschaeft*=1.06;
+    }
     e.kosten = {
       kerosin: tk.fluege * km * t.verbrauch * sv.betrieb * st.kerosin,
       gebuehr: tk.rt * (geb(l.a) + geb(l.b)) * t.groesse,
-      crew: t.crew * Math.max(1, (tk.fluege * tk.flug) / 12),
-      technik: tk.fluege * tk.flug * t.groesse * REGELN.technik,
+      crew: (1-0.10*vorteil.standardisierung)*t.crew * Math.max(1, (tk.fluege * tk.flug) / 12),
+      technik: (1-0.15*vorteil.standardisierung)*tk.fluege * tk.flug * t.groesse * REGELN.technik,
       miete: miete(st, l.a, l.pa, aid) + miete(st, l.b, l.pb, aid),
     };
     return e;
@@ -1037,6 +1045,15 @@
     e.einnahmen = 2 * (eco * basis * KLASSEN.eco.preis * (1 + REGELN.gateEco * gates)
       + business * basis * (e.km >= 3000 ? 4.5 : KLASSEN.business.preis) * (1 + REGELN.gateVorne * gates)
       + first * basis * 8 * (1 + REGELN.gateVorne * gates));
+    const strategieWert=strategie(st,st.airlines[e.aid]);
+    const ferienzeit=saison(tag);
+    if(strategieWert.ferien>0.5 && [e.a,e.b].some(ort=>ferienzeit[STADT[ort].t]>1)) {
+      // Ein Veranstalter übernimmt ein festes Kontingent zum vereinbarten Basistarif.
+      // Einzelverkauf ist nur aus dem übrigen Sitzbestand möglich.
+      const kontingent=0.2*S.eco;
+      const verdraengt=Math.max(0,eco-(S.eco-kontingent));
+      e.einnahmen+=2*(kontingent*0.75*ticket(e.km)-verdraengt*basis*(1+REGELN.gateEco*gates));
+    }
     // Umsteiger zahlen je Flug etwas weniger: Ihr Ticket für die ganze Reise ist billiger als zwei einzelne.
     if (um > 0) e.einnahmen *= 1 - (1 - REGELN.umsteigerPreis) * Math.min(1, um / Math.max(1, first + business + eco));
     const dienst = st.airlines[e.aid].dienst, lang = e.km >= 3000;
@@ -2821,6 +2838,31 @@
   }
 
   // ---------- Ein Tag ist um ----------
+  const strategieCache = new WeakMap();
+  function strategie(st, a) {
+    let cache = strategieCache.get(st);
+    if (!cache || cache.stand !== st.stand) {
+      cache = {stand:st.stand, werte:{}};
+      strategieCache.set(st,cache);
+    }
+    if (cache.werte[a.id]) return cache.werte[a.id];
+    const typen={}, stationen={};
+    let urlaub=0, linien=0;
+    for (const f of a.flotte) {
+      typen[f.typ]=(typen[f.typ]||0)+1;
+      if (!f.linie) continue;
+      linien++;
+      const {a:von,b:nach}=f.linie,kilometer=entfernung(von,nach);
+      const frequenz=takt(a,f.typ,kilometer,vorfeldEnden(f.linie)).rt;
+      for(const ort of [von,nach]) if(STADT[ort].k===1) stationen[ort]=(stationen[ort]||0)+frequenz;
+      if(STADT[von].t || STADT[nach].t) urlaub++;
+    }
+    const gleich=Math.max(0,...Object.values(typen));
+    const standardisierung=Math.min(1,Math.max(0,(gleich-1)/5))*Math.min(1,gleich/Math.max(1,a.flotte.length)/0.8);
+    const wert={standardisierung,stationen,ferien:linien?urlaub/linien:0,typ:betriebsProfil(a)};
+    cache.werte[a.id]=wert;
+    return wert;
+  }
   function betriebsProfil(a) {
     const linien = a.flotte.filter(f=>f.linie), n=linien.length;
     let urlaub=0, regional=0, premium=0;
@@ -2993,7 +3035,7 @@
   const klonen = (st) => JSON.parse(JSON.stringify(st));
 
   return {
-    betriebsProfil, sternTrend, KABINENDIENST, dienstSetzen, dienstFaktor, urteil, SPIELER, REGELN, AIRLINES, RIVALEN, GEGNER, START_STUFE, KONTINENTE, ALLE, STADT, TYPEN, GRUPPEN, STUFEN, KLASSEN, KLASSEN_MAX, GRUNDSAETZE, VORLAGEN, SERVICE, SAISONEN, ASSISTENTEN, ZIELE, ARTEN,
+    strategie, betriebsProfil, sternTrend, KABINENDIENST, dienstSetzen, dienstFaktor, urteil, SPIELER, REGELN, AIRLINES, RIVALEN, GEGNER, START_STUFE, KONTINENTE, ALLE, STADT, TYPEN, GRUPPEN, STUFEN, KLASSEN, KLASSEN_MAX, GRUNDSAETZE, VORLAGEN, SERVICE, SAISONEN, ASSISTENTEN, ZIELE, ARTEN,
     GESCHLECHTER, AUSSEHEN, aussehenFuer, managerPruefen, managerSetzen, anrede,
     neuesSpiel, laden, istAlterStand, klonen, entfernung, tagVon, saison, ticket, grundNachfrage, reisende, staedte, profil,
     flughafen, plaetzeGesamt, belegung, frei, platzListe, istVoll, miete,

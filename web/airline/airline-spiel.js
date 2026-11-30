@@ -1665,6 +1665,8 @@
         el("div", {class:"ma-ruf"},el("b",{text:p.sterne+" Sterne"}),el("small",{text:"Trend "+(L.sternTrend(p)>p.sterne+0.3?"steigend":L.sternTrend(p)<p.sterne-0.3?"fallend":"stabil")+" · "+L.betriebsProfil(p)}),
           el("small",{text:Object.entries(p.pokale||{}).map(([art,n])=>art+" × "+n).join(" · ")})),
         el("div", { class: "k", text: "Grundsätze für alle Linien" }),
+        el("small",{class:"blass",text:"Einheitliche Flotte · Technik −"+Math.round(15*L.strategie(st,p).standardisierung)+" %, Crew −"+Math.round(10*L.strategie(st,p).standardisierung)+" %. Voller Vorteil ab sechs gleichen Flugzeugen und 80 % Flottenanteil."}),
+        el("small",{class:"blass",text:"Ferienlinien "+Math.round(100*L.strategie(st,p).ferien)+" % · Kontingente in der Saison ab über 50 %. Regionalrabatt wächst bis zwölf Abflüge am Tag."}),
         dienstTafel(p),
         Object.entries(L.GRUNDSAETZE).filter(([k]) => ["boarding","koffer","platzwahl"].includes(k)).map(([k, g]) => {
           const wert = p.grundsaetze[k];

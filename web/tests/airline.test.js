@@ -1093,3 +1093,9 @@ test("Sterne werden nach 28 Tagen verliehen", () => {
   assert.equal(st.verleihung.tag,28);
   assert.ok(st.verleihung.preise.Gesamt);
 });
+
+test("Ein Startflugzeug allein bekommt keinen Flottenrabatt", () => {
+  const st=L.neuesSpiel({seed:17}),a=st.airlines[P];
+  L.linieAnlegen(st,P,L.angebote(st,"europa")[0].plan);
+  assert.equal(L.strategie(st,a).standardisierung,0);
+});
