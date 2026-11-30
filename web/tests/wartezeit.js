@@ -40,7 +40,7 @@ function moeglichkeit(st, budget) {
     const g = L.drehkreuzMoeglich(st, P, s);
     if (g && g !== "geld") continue;
     const preis = L.drehkreuzPreis(st, P, s);
-    if (preis <= budget && (st.ziel === 2 || L.kiDrehkreuzNutzen(st, P, s) * 100 >= preis)) return "Drehkreuz " + s;
+    if (preis <= budget && ((L.ZIELE[st.ziel] || {}).id === "drehkreuz" || L.kiDrehkreuzNutzen(st, P, s) * 100 >= preis)) return "Drehkreuz " + s;
   }
   // 3. Eine neue Linie mit einem neuen Flugzeug: erst grob alle Ziele ab den eigenen Flughäfen, dann die besten genau.
   const typen = Object.keys(L.TYPEN).filter((t) => L.TYPEN[t].preis <= budget);

@@ -667,7 +667,8 @@
     const z = L.zielStand(st);
     if (!z) return zeigeRang();
     if (z.id === "linie") return ich().flotte.length ? zeigeFlotte() : zielWahlStarten(null, null);
-    if (z.id === "gross") return zielWahlStarten(null, null);
+    if (z.id === "gross" || z.id === "zwei" || z.id === "fuenf" || z.id === "fern") return zielWahlStarten(null, null);
+    if (z.id === "gewinn") { tippZeigen("Unter deinem Geld steht, was gestern übrig blieb. Mehr Linien, vollere Flugzeuge oder ein besserer Preis bringen mehr.", hud.geldK, null, "OK"); return; }
     if (z.id === "drehkreuz") { tippZeigen("Ein Drehkreuz gibt es an einem großen Flughafen, an dem du drei Linien hast. Tippe dort auf den Flughafen.", hud.ziel, "oben", "OK"); return; }
     if (z.id === "uebernahme") return zeigeBoerse();
     zeigeRang();
@@ -1528,7 +1529,7 @@
         el("span", { class: "rg-wert zahl", text: geld(x.wert) }), el("span", { class: "rg-fz zahl blass", text: x.flugzeuge + " ✈" })));
     }
     const ziele = L.ZIELE.map((z, i) => el("div", { class: "rg-ziel" + (i < st.ziel ? " fertig" : i === st.ziel ? " jetzt" : "") },
-      el("span", { class: "rg-haken", text: i < st.ziel ? "✓" : String(i + 1) }), el("span", { text: z.text }), el("small", { class: "blass", text: "🎁 " + geld(L.REGELN.zielBelohnung[i]) })));
+      el("span", { class: "rg-haken", text: i < st.ziel ? "✓" : String(i + 1) }), el("span", { text: z.text }), el("small", { class: "blass", text: "🎁 " + geld(L.zielGeld(i)) })));
     fenster("rang", "Rangliste", "Nach Firmenwert. Antippen öffnet die Aktie.", [
       el("div", { class: "rg-spalten" },
         el("div", { class: "rg-links" },
