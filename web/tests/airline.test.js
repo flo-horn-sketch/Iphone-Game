@@ -1791,3 +1791,24 @@ test("Finanzierung wahrt die Mehrheit, zeigt ungedeckten Bedarf und berücksicht
   r.abteilungen.finanzen=2;
   assert.equal(L.kaufKosten(st,"r1",P,1).kosten,L.kaufKosten(st,P,P,1).kosten);
 });
+test("Die Eingliederung blockiert den nächsten Kontrollkauf für Spieler und KI bis zum angekündigten Tag",()=>{
+  for (const aid of [P,"r3"]) {
+    const st=neu({drehkreuz:"frankfurt"}),k=st.airlines[aid];
+    k.geld=1e8;k.abteilungen={finanzen:3};
+    for (const id of ["r1","r2"]) {
+      st.airlines[id].abteilungen={finanzen:1};
+      assert.ok(L.aktienVerkaufen(st,id,id,60).ok);
+    }
+    const v=L.uebernahmeVorschau(st,aid,"r1",51);
+    assert.ok(L.aktienKaufen(st,aid,"r1",51).ok);
+    assert.equal(k.integrationBis,L.tagVon(st)+v.integrationTage);
+    assert.ok(L.aktienKaufen(st,aid,"r2",10).ok);
+    st.zeit=k.integrationBis-2;
+    const vorher=JSON.stringify(st);
+    assert.equal(L.aktienKaufen(st,aid,"r2",41).grund,"integration");
+    assert.equal(JSON.stringify(st),vorher);
+    st.zeit+=1;
+    assert.ok(L.aktienKaufen(st,aid,"r2",41).ok);
+    assert.equal(st.airlines.r2.weg.von,aid);
+  }
+});
