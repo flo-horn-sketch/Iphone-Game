@@ -90,7 +90,7 @@ function moeglichkeit(st, budget) {
     if (++n > 6) break;
     const r = L.rat(st, P, k.von, k.nach, null);
     if (!r || r.plan.fid || L.TYPEN[r.plan.typ].preis > budget) continue;
-    const netto = L.REGELN.netzBewertung ? r.netz : r.v.gewinn - (L.verwaltung(p.flotte.length + 1) - L.verwaltung(p.flotte.length));
+    const netto = L.REGELN.netzBewertung ? r.netz : r.v.gewinn;
     if (netto > 2000 && netto / L.TYPEN[r.plan.typ].preis > 1 / 110) return "Linie " + k.von + "-" + k.nach + " " + r.plan.typ;
   }
   return null;

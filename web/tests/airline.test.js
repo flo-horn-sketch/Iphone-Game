@@ -405,14 +405,13 @@ test("Der Preis wirkt: teurer kostet Gäste, billiger bringt welche", () => {
   assert.ok(g("abschoepfen") < g("normal") * 0.9);
 });
 
-test("Verwaltung: kleine Flotten zahlen nichts, große spürbar, und die Vorschau sagt es", () => {
-  assert.equal(L.verwaltung(L.REGELN.verwaltungAb), 0);
-  assert.ok(L.verwaltung(30) > 4 * L.verwaltung(15));
-  const { st, plan } = mitLinie();
-  assert.equal(L.vorschau(st, P, plan).buero, 0);
-  for (let i = 0; i < 12; i++) st.airlines[P].flotte.push({ id: "x" + i, typ: "libelle", linie: null });
-  assert.ok(L.vorschau(st, P, plan).buero > 0);
-  assert.ok(L.fixkosten(st, st.airlines[P]) >= L.verwaltung(13));
+test("Keine Verwaltungskosten: eine große Flotte kostet am Tag nicht mehr als ihre Flugzeuge (Florian, 2026-11-30)", () => {
+  const { st } = mitLinie();
+  const a = st.airlines[P];
+  const vorher = L.fixkosten(st, a);
+  for (let i = 0; i < 40; i++) a.flotte.push({ id: "x" + i, typ: "libelle", linie: null });
+  assert.equal(L.fixkosten(st, a), vorher);
+  assert.equal(L.verwaltung, undefined);
 });
 
 test("Abwägen: die schnelle Rechnung der Rivalen stimmt mit der Vorschau überein und zählt eigene Verluste mit", () => {

@@ -33,7 +33,6 @@
     gebuehr: { 1: 1200, 2: 3600, 3: 8000 },  // pro Landung, mal Flugzeuggröße
     qualitaet: 0.05, 
     technik: 6500,                   // Wartung, Abschreibung, Bodendienst: pro Flugstunde mal Flugzeuggröße
-    verwaltung: 500, verwaltungAb: 10, // Verwaltung pro Tag: verwaltung × Flugzeuge × (Flugzeuge − verwaltungAb). Große Flotten kosten spürbar.
     // Drehkreuz: Das erste kostet überall drehkreuzErstes. Jedes weitere kostet nach Größe des Flughafens (drehkreuzPreis)
     // und je schon vorhandenem weiteren Drehkreuz drehkreuzAufschlag mehr (Florian, 2026-11-30: ab dem dritten war es mit
     // "jedes Mal doppelt" viel zu teuer). Mehr Drehkreuze kosten also mehr Abstimmung, aber nicht ins Uferlose.
@@ -57,7 +56,7 @@
     // Die Börse öffnet für eine Airline erst mit ihrem ersten Drehkreuz (Florian, 2026-11-30).
     boerseAbDrehkreuz: true,
     // Neue Linien werden danach bewertet, was sie der ganzen Airline am Tag bringen: mit verlorenen Gästen auf eigenen
-    // Linien, Umsteigern, Mieten und der zusätzlichen Verwaltung. Zum Vergleichen beim Messen abschaltbar.
+    // Linien, Umsteigern und Mieten. Zum Vergleichen beim Messen abschaltbar.
     netzBewertung: true,
     // Chancen: leise Hinweise in den ersten Wochen. Bis zu diesem Tag, nach so vielen Tagen ohne eigene Handlung, und frühestens
     // so viele Tage nach dem letzten Hinweis.
@@ -1410,14 +1409,11 @@
   const flugzeugVon = (a, fid) => a.flotte.find((f) => f.id === fid) || null;
   const freieFlugzeuge = (a) => a.flotte.filter((f) => !f.linie);
 
-  // Verwaltung: Je größer die Flotte, desto mehr Büro braucht es. Bremst Riesenflotten, für alle Airlines gleich.
-  const verwaltung = (n) => REGELN.verwaltung * n * Math.max(0, n - REGELN.verwaltungAb);
   // Fixkosten einer Airline am Tag (ohne Flugzeuge): Assistenten und Zinsen.
   function fixkosten(st, a) {
     let k = 0;
     for (const [rolle, sterne] of Object.entries(a.assistenten || {})) if (sterne) k += ASSISTENTEN[rolle].gehalt[sterne];
     k += a.kredit * REGELN.kreditZins;
-    k += verwaltung(a.flotte.length);
     return k;
   }
 
@@ -1464,7 +1460,6 @@
       umsteiger: e.umsteiger || 0, umAnteil: e.um.anteil, umVon: e.umVon, umHub: e.um.hub.a ? plan.a : e.um.hub.b ? plan.b : null, umZiele: e.um.ziele,
       posten: e.kosten, kap: e.kap, nachfrage: e.nachfrage, faktor: { a: r.faktor[plan.a] ?? 1, b: r.faktor[plan.b] ?? 1 },
       rivalen: (r.angebote[paar(plan.a, plan.b)] || []).filter((x) => x.aid !== aid),
-      buero: plan.fid ? 0 : verwaltung(a.flotte.length + 1) - verwaltung(a.flotte.length),     // so viel mehr Verwaltung kostet ein weiteres Flugzeug am Tag
     };
   }
   // Keine Scheingenauigkeit bei voller Kabine: Die Planung zeigt gerundete Größenordnungen.
@@ -1504,13 +1499,12 @@
   }
 
   // Was bringt ein Plan der ganzen Airline am Tag? Der Gewinn der neuen Linie, dazu, was die eigenen anderen Linien
-  // gewinnen (Umsteiger) oder verlieren (Gäste, die jetzt hier fliegen), und für ein weiteres Flugzeug die zusätzliche
-  // Verwaltung. Neue Strecken rechnet der Spieler mit seiner Schätzung.
+  // gewinnen (Umsteiger) oder verlieren (Gäste, die jetzt hier fliegen). Neue Strecken rechnet der Spieler mit seiner
+  // Schätzung. (Verwaltungskosten gibt es seit 2026-11-30 nicht mehr, Florians Wunsch.)
   function netzWert(st, aid, plan) {
-    const s = sichtFuer(st, aid, plan.a, plan.b), n = st.airlines[aid].flotte.length;
+    const s = sichtFuer(st, aid, plan.a, plan.b);
     rechnung(st);       // die echte Tagesrechnung zuerst, damit sie nicht mit der Schätzung gemerkt wird
-    const d = mitSicht(s, s ? s.f : 1, () => wirkung(st, aid, plan).delta);
-    return d - (plan.fid || !REGELN.netzBewertung ? 0 : verwaltung(n + 1) - verwaltung(n));
+    return mitSicht(s, s ? s.f : 1, () => wirkung(st, aid, plan).delta);
   }
   // Rat des Analysten: bester Platz an jedem Ende, bestes Flugzeug, beste Preisstufe.
   function rat(st, aid, a, b, fest) {
@@ -2370,8 +2364,6 @@
     if (!starts.length) return null;
     const heim = ALLE.filter((c) => c.r === a.r);
     const fehler = g.fehler;
-    const n = a.flotte.length;
-    const mehrBuero = opt.fid ? 0 : verwaltung(n + 1) - verwaltung(n);
     const budget = opt.budget ?? a.geld - 100000;
     const fest = opt.fid ? flugzeugVon(a, opt.fid).typ : null;
     const kandidaten = [];
@@ -2393,7 +2385,7 @@
         if (!kannStrecke(typ, von, nach) || (!fest && TYPEN[typ].preis > budget)) continue;
         const w = schnell(st, aid, von, nach, typ, pa, pb) + kiIrrtum(st, typ, fehler);
         // Erster Blick: Was bringt es im Verhältnis zum Preis?
-        kandidaten.push({ a: von, b: nach, typ, w, rang: fest ? w : (w - mehrBuero) / TYPEN[typ].preis });
+        kandidaten.push({ a: von, b: nach, typ, w, rang: fest ? w : w / TYPEN[typ].preis });
       }
     }
     if (!kandidaten.length) return null;
@@ -2409,7 +2401,7 @@
       if (gesehen.size > tiefe) break;
       const r = kiBesteEinstellung(st, aid, { a: k.a, b: k.b, typ: k.typ, fid: opt.fid }, zufall(st) < g.klug);
       if (!r || pruefen(st, aid, r.plan) === "voll") continue;
-      const delta = r.delta + kiIrrtum(st, k.typ, fehler * 0.5) - mehrBuero;
+      const delta = r.delta + kiIrrtum(st, k.typ, fehler * 0.5);
       const preis = opt.fid ? 0 : TYPEN[k.typ].preis;
       const rendite = opt.fid ? delta : delta / preis;
       if (!best || rendite > best.rendite) best = { plan: r.plan, delta, preis, rendite };
@@ -2447,7 +2439,6 @@
       const i = liste.findIndex((x) => x.oben);
       if (i > 0) liste.unshift(liste.splice(i, 1)[0]);
     }
-    const n = a.flotte.length, mehrBuero = verwaltung(n + 1) - verwaltung(n);
     const out = [];
     for (const k of liste.slice(0, Math.max(1, Math.round(REGELN.einstiegBlicke * g.klug)))) {
       // Mit dem Flugzeug, das dort schon fliegt, oder einer Nummer kleiner (wenn das Geld reicht).
@@ -2457,7 +2448,7 @@
         if (!typ || TYPEN[typ].preis > budget || !kannStrecke(typ, k.a, k.b)) continue;
         const r = kiBesteEinstellung(st, aid, { a: k.a, b: k.b, typ }, true);
         if (!r || pruefen(st, aid, r.plan) === "voll") continue;
-        const delta = r.delta - mehrBuero + kiIrrtum(st, typ, g.fehler * 0.5);
+        const delta = r.delta + kiIrrtum(st, typ, g.fehler * 0.5);
         if (delta < REGELN.einstiegGewinn || TYPEN[typ].preis / delta > REGELN.einstiegTage) continue;
         if (!best || delta / TYPEN[typ].preis > best.delta / best.preis) best = { plan: r.plan, delta, preis: TYPEN[typ].preis, dick: k.dick };
         if (best) break;
@@ -2499,7 +2490,6 @@
       if (gewinn > 0) liste.push({ a: e0.a, b: e0.b, ort: revier.has(e0.a) ? e0.a : e0.b, typ: angebote.slice().sort((x, y) => y.kap - x.kap)[0].typ, gewinn });
     }
     liste.sort((x, y) => y.gewinn - x.gewinn);
-    const n = a.flotte.length, mehrBuero = verwaltung(n + 1) - verwaltung(n);
     const budget = a.geld + Math.max(0, kreditRahmen(st, aid) - a.kredit) * 0.5;
     for (const k of liste.slice(0, 2)) {
       const i = KI_TYPEN.indexOf(k.typ);
@@ -2507,7 +2497,7 @@
         if (!typ || TYPEN[typ].preis > budget || !kannStrecke(typ, k.a, k.b)) continue;
         const r = kiBesteEinstellung(st, aid, { a: k.a, b: k.b, typ }, true);
         if (!r || pruefen(st, aid, r.plan) === "voll") continue;
-        if (r.delta - mehrBuero + kiIrrtum(st, typ, g.fehler * 0.5) < R.revierGewinn) continue;
+        if (r.delta + kiIrrtum(st, typ, g.fehler * 0.5) < R.revierGewinn) continue;
         kiEinstiegPlanen(st, aid, r.plan, tag, k.ort);
         ki.revier = tag;
         return true;
@@ -2531,11 +2521,10 @@
     if (!x || tag < x.ab) return;
     ki.einstieg = null;
     const spieler = fliegtDort(st, SPIELER, x.plan.a, x.plan.b), name = streckenName(x.plan.a, x.plan.b);
-    const n = a.flotte.length, mehrBuero = verwaltung(n + 1) - verwaltung(n);
     const r = kiBesteEinstellung(st, aid, { a: x.plan.a, b: x.plan.b, typ: x.plan.typ }, true);
     const preis = TYPEN[x.plan.typ].preis;
-    let ok = r && a.geld >= 0 && (x.revier ? r.delta - mehrBuero >= REGELN.revierGewinn * 0.6
-      : r.delta - mehrBuero >= REGELN.einstiegGewinn * 0.6 && preis / (r.delta - mehrBuero) <= REGELN.einstiegTage * 1.5);
+    let ok = r && a.geld >= 0 && (x.revier ? r.delta >= REGELN.revierGewinn * 0.6
+      : r.delta >= REGELN.einstiegGewinn * 0.6 && preis / r.delta <= REGELN.einstiegTage * 1.5);
     if (ok && a.geld < preis) kreditAufnehmen(st, aid, runde(preis - a.geld, REGELN.kreditSchritt) + REGELN.kreditSchritt);
     ok = ok && linieAnlegen(st, aid, r.plan).ok;
     for (const s of [x.plan.a, x.plan.b]) { const fh = flughafen(st, s), i = fh.reserviert.findIndex((y) => y.aid === aid && y.einstieg); if (i >= 0) fh.reserviert.splice(i, 1); }
@@ -2712,13 +2701,12 @@
     // für die ganze Airline dazukommt (das erste Flugzeug verliert ja Gäste an das zweite).
     const voll = a.flotte.filter((f) => f.linie && rg.linien[f.id] && rg.linien[f.id].auslastung > 0.9 && rg.linien[f.id].gewinn > 0)
       .sort((x, y) => rg.linien[y.id].nachfrage / rg.linien[y.id].kap - rg.linien[x.id].nachfrage / rg.linien[x.id].kap).slice(0, 2);
-    const n = a.flotte.length, mehrBuero = verwaltung(n + 1) - verwaltung(n);
     for (const f of voll) {
       const i = KI_TYPEN.indexOf(f.typ);
       for (const typ of [f.typ, KI_TYPEN[i + 1]]) {
         if (!typ || !kannStrecke(typ, f.linie.a, f.linie.b)) continue;
         const r = kiBesteEinstellung(st, aid, { a: f.linie.a, b: f.linie.b, typ }, zufall(st) < g.klug);
-        if (r && r.delta - mehrBuero > 0 && !pruefen(st, aid, { ...r.plan, fid: "x" })) sehen({ art: "zweit", kosten: TYPEN[typ].preis, nutzen: r.delta - mehrBuero + kiIrrtum(st, typ, g.fehler * 0.5), plan: r.plan });
+        if (r && r.delta > 0 && !pruefen(st, aid, { ...r.plan, fid: "x" })) sehen({ art: "zweit", kosten: TYPEN[typ].preis, nutzen: r.delta + kiIrrtum(st, typ, g.fehler * 0.5), plan: r.plan });
       }
     }
     // Drehkreuz: dort, wo viele eigene Linien zusammenlaufen.
@@ -3322,7 +3310,7 @@
     for (const aid of st.reihenfolge) {
       const a = st.airlines[aid];
       if (a.weg) continue;
-      // Feste Kosten laufen gleichmäßig über den Tag mit: Mieten für Gates und Vorfeld, Gehälter, Verwaltung, Zinsen.
+      // Feste Kosten laufen gleichmäßig über den Tag mit: Mieten für Gates und Vorfeld, Gehälter, Zinsen.
       let fest = fixkosten(st, a);
       for (const f of a.flotte) { const e = f.linie && rg.linien[f.id]; if (e) fest += e.kosten.miete; }
       if (fest) { const teil = fest * (bis - von); a.geld -= teil; a.vorab = (a.vorab || 0) - teil; }
@@ -3416,7 +3404,7 @@
     einstellen, drehkreuzPreis, drehkreuzMoeglich, drehkreuzKaufen: mitTat(drehkreuzKaufen), drehkreuzeVon,
     firmenwert, kurs, anteil, kaufPreis, verkaufErloes, kaufKosten, aktienQuellen, aktienKaufbar, aktienKaufen, aktienVerkaufen, boerseOffen, kursTrend, aktie,
     chance, chanceGezeigt, kreditRahmen, kreditAufnehmen, tilgen,
-    angebote, schnell, wirkung, kiNeueLinie, kiTag, kiPlanText, geaendert, stadtMischung, stadtArt, kiChancen, kiEinstiegPlanen, kiEinstiegAusfuehren, sonderDividende, einstiegeAuf, paar, GAESTE, GAST, summe, charakter, CHARAKTER, verwaltung,
+    angebote, schnell, wirkung, kiNeueLinie, kiTag, kiPlanText, geaendert, stadtMischung, stadtArt, kiChancen, kiEinstiegPlanen, kiEinstiegAusfuehren, sonderDividende, einstiegeAuf, paar, GAESTE, GAST, summe, charakter, CHARAKTER,
     auktionBieten, auktionKi, auktionEnde, auktionAuto, auktionStarten, mitbieten, ausschreibung,
     zielStand, zielPruefen, zielGeld, rangliste, platz, kontinentVonSpieler, kontinentVonAirline, wochenbericht,
     tagesAbschluss, vorruecken, position,

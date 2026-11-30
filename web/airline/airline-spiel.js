@@ -1201,7 +1201,6 @@
           el("small", { class: "blass", text: v.auslastung > 0.97 ? "Voraussichtlich fast voll" : Math.round(v.auslastung * 100) + " % der Sitze besetzt" }),
           el("div", { class: "li-gewinn" }, el("small", { class: "blass", text: "Geschätzter Tagesgewinn" }),
             el("b", { class: "zahl", style: { color: zahlFarbe(g, plan.typ) }, text: spanneText })),
-          v.buero > 0 ? el("small", { class: "blass mini", text: "Dazu Verwaltung: " + geld(-v.buero, true) + " am Tag (wächst mit der Flotte)" }) : null,
           grund ? el("small", { class: "blass mini", text: grund.art === "konkurrenz" && grund.gut ? "Bisher fliegt hier kein Rivale direkt." : grund.art === "reisende" && grund.gut ? "Die geschätzte Nachfrage übersteigt die angebotenen Plätze." : grund.warum }) : null,
           el("button", { class: "hauptknopf", disabled: !!fehler, onclick: () => {
             const r = L.linieAnlegen(st, P, plan);
@@ -2578,7 +2577,6 @@
     if (st.berichte && st.berichte.length && hinweis("woche", "Die erste Woche ist um. Im Menü findest du den Wochenbericht und die Statistik.", () => hud.menue)) return;
     const voll = [...new Set(linien.flatMap((f) => [f.linie.a, f.linie.b]))].find((s) => L.istVoll(st, s));
     if (voll && hinweis("voll-fh", name(voll) + " ist voll, siehst du den roten Ring? Dort geht keine neue Linie. Bleibt es eine Woche so, wird ausgebaut.", stadtPunkt(voll))) return;
-    if (p.flotte.length > R.verwaltungAb && hinweis("verwaltung", "Ab dem " + (R.verwaltungAb + 1) + ". Flugzeug kostet die Verwaltung Geld, und mit jedem weiteren mehr. Prüf, ob jede Linie noch lohnt.", () => hud.flotte)) return;
   }
 
 
