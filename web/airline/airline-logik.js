@@ -56,6 +56,9 @@
     // Chancen: leise Hinweise in den ersten Wochen. Bis zu diesem Tag, nach so vielen Tagen ohne eigene Handlung, und frühestens
     // so viele Tage nach dem letzten Hinweis.
     chancen: true, chancenBis: 30, chancenNach: 3,
+    // Wer reist, hängt auch an der Streckenlänge (siehe mischung). kurz: unter kurzAb km fast nur Geschäftsreisende, ab kurzBis
+    // wie die Städte. lang: ab langAb km wachsend bis langVoll. urlaubMasse: so viel mehr Urlauber fliegen zu Ferienzielen.
+    mischung: { kurzAb: 300, kurzBis: 750, kurzGeschaeft: 0.6, langAb: 3000, langVoll: 6500, langGeschaeft: 0.15, langGenuss: 0.09, langSpar: 0.45, langFamilie: 0.6, urlaubMasse: 1.6 },
     schaetzFehler: { 0: 0.3, 1: 0.18, 2: 0.09, 3: 0.03 },
     auktionStart: { 1: 200000, 2: 600000, 3: 1500000 }, auktionSchritt: { 1: 50000, 2: 100000, 3: 250000 },
     auktionWert: { 1: 500000, 2: 1500000, 3: 4000000 },
@@ -570,16 +573,36 @@
     const basis = REGELN.nachfrage * Math.pow(A.g * B.g, REGELN.nachfrageExp) * entfernungsFaktor(km) / (A.r !== B.r ? 1.3 : 1);
     const sai = saison(tag);
     const sf = (s) => (s.t ? sai[s.t] : 1);
-    return mischung(basis, A, B, Math.min(1.8, Math.sqrt(sf(A) * sf(B))));
+    return mischung(basis, A, B, Math.min(1.8, Math.sqrt(sf(A) * sf(B))), km);
   }
   // Wer reist zwischen zwei Städten? Jede Stadt hat ihren Charakter (Florian, 2026-11-30: "nach Palma wollen mehr Urlauber,
   // zwischen London und Frankfurt mehr Business"). Geschäftlich wird nur gereist, wenn beide Enden Geschäftsstädte sind:
   // Es zählt vor allem die schwächere der beiden. Urlauber sind Sparfüchse und Familien, zu Ferienzielen (Sonne, Schnee,
   // Tropen) reisen mehr Familien.
-  function mischung(basis, A, B, ferien) {
-    const w = Math.min(0.75, 1.1 * (0.7 * Math.min(A.w, B.w) + 0.3 * Math.sqrt(A.w * B.w)));
-    const urlaub = basis * (1 - w) * 0.92 * ferien, fam = A.t || B.t ? 0.5 : 0.3;
-    return { spar: urlaub * (1 - fam), familie: urlaub * fam, geschaeft: basis * w * 0.82, geniesser: basis * (0.08 + 0.1 * w) };
+  // Dazu zählt die Entfernung (Florian, 2026-11-30: "bei sehr kurzen Flügen wollen hauptsächlich Business-Leute fliegen",
+  // "an die Realität angleichen"):
+  //  - kurz: Urlauber nehmen Zug oder Auto, im Flugzeug sitzen vor allem Geschäftsreisende.
+  //  - mittel: die Urlaubsdistanz. Zu Ferienzielen fliegt die Masse, viele Sparfüchse und Familien, das ganze Jahr.
+  //    Geld bringt dort die Menge, nicht das einzelne Ticket.
+  //  - lang: teure Tickets, also weniger Sparfüchse; Familien nur zu Fernreisezielen. Dafür mehr Genießer und Geschäftsreisende.
+  // Ohne km (Anzeige "wer reist hier" an einem Flughafen) gilt die reine Stadt-Mischung.
+  function mischung(basis, A, B, ferien, km) {
+    const M = REGELN.mischung, ferienziel = !!(A.t || B.t);
+    let w = Math.min(0.75, 1.1 * (0.7 * Math.min(A.w, B.w) + 0.3 * Math.sqrt(A.w * B.w)));
+    let spar = 1, fam = ferienziel ? 0.5 : 0.3, genuss = 0.08 + 0.1 * w, masse = 1;
+    if (km !== undefined) {
+      const kurz = Math.max(0, Math.min(1, (M.kurzBis - km) / (M.kurzBis - M.kurzAb)));
+      const lang = Math.max(0, Math.min(1, (km - M.langAb) / (M.langVoll - M.langAb)));
+      w = Math.min(0.85, w + (1 - w) * M.kurzGeschaeft * kurz * Math.min(1, w / 0.4));
+      w = Math.min(0.85, w * (1 + M.langGeschaeft * lang));
+      genuss = 0.08 + 0.1 * w + M.langGenuss * lang;
+      spar = 1 - M.langSpar * lang;
+      if (!ferienziel) fam *= 1 - M.langFamilie * lang;
+      // Ferienziele: die Masse. Am stärksten auf der Urlaubsdistanz, auf sehr kurzen Strecken nicht (da fährt man hin).
+      if (ferienziel) masse = 1 + (M.urlaubMasse - 1) * (1 - kurz) * (1 - 0.5 * lang) * (1 - Math.min(1, 2 * Math.min(A.w, B.w)));
+    }
+    const urlaub = basis * (1 - w) * 0.92 * ferien * masse;
+    return { spar: urlaub * (1 - fam) * spar, familie: urlaub * fam, geschaeft: basis * w * 0.82, geniesser: basis * genuss };
   }
   // Der Charakter einer Stadt für die Anzeige am Flughafen: wer dort typischerweise reist, und ein Wort dafür.
   const stadtMischung = (stadt) => mischung(1, STADT[stadt], STADT[stadt], 1);
