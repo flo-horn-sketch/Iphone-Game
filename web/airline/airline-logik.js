@@ -50,6 +50,9 @@
     // und mit Analyst (Sterne): 0.3 heißt, es können bis zu 30 % mehr oder weniger Reisende sein als gedacht.
     // Die Börse öffnet für eine Airline erst mit ihrem ersten Drehkreuz (Florian, 2026-11-30).
     boerseAbDrehkreuz: true,
+    // Neue Linien werden danach bewertet, was sie der ganzen Airline am Tag bringen: mit verlorenen Gästen auf eigenen
+    // Linien, Umsteigern, Mieten und der zusätzlichen Verwaltung. Zum Vergleichen beim Messen abschaltbar.
+    netzBewertung: true,
     schaetzFehler: { 0: 0.3, 1: 0.18, 2: 0.09, 3: 0.03 },
     auktionStart: { 1: 200000, 2: 600000, 3: 1500000 }, auktionSchritt: { 1: 50000, 2: 100000, 3: 250000 },
     auktionWert: { 1: 500000, 2: 1500000, 3: 4000000 },
@@ -58,7 +61,7 @@
     // Airline mindestens einstiegGewinn am Tag bringt und sich das Flugzeug in einstiegTage bezahlt macht. Der Einstieg
     // wird einstiegVorlauf Tage vorher angekündigt: Wer dort schon fliegt, kann reagieren.
     einstiegBlicke: 3, einstiegGewinn: 5000, einstiegTage: 120, einstiegVorlauf: 3,
-    zielBelohnung: [500000, 700000, 1000000, 2000000, 5000000, 10000000],
+    zielBelohnung: [500000, 800000, 900000, 2000000, 5000000, 10000000],
   };
   // ---------- Grundsätze der Airline ----------
   // Statt fester Service-Stufen legt man einzelne Grundsätze fest. Daraus ergibt sich, wen man anlockt.
@@ -1185,6 +1188,15 @@
       buero: plan.fid ? 0 : verwaltung(a.flotte.length + 1) - verwaltung(a.flotte.length),     // so viel mehr Verwaltung kostet ein weiteres Flugzeug am Tag
     };
   }
+  // Was bringt ein Plan der ganzen Airline am Tag? Der Gewinn der neuen Linie, dazu, was die eigenen anderen Linien
+  // gewinnen (Umsteiger) oder verlieren (Gäste, die jetzt hier fliegen), und für ein weiteres Flugzeug die zusätzliche
+  // Verwaltung. Neue Strecken rechnet der Spieler mit seiner Schätzung.
+  function netzWert(st, aid, plan) {
+    const s = sichtFuer(st, aid, plan.a, plan.b), n = st.airlines[aid].flotte.length;
+    rechnung(st);       // die echte Tagesrechnung zuerst, damit sie nicht mit der Schätzung gemerkt wird
+    const d = mitSicht(s, s ? s.f : 1, () => wirkung(st, aid, plan).delta);
+    return d - (plan.fid || !REGELN.netzBewertung ? 0 : verwaltung(n + 1) - verwaltung(n));
+  }
   // Rat des Analysten: bester Platz an jedem Ende, bestes Flugzeug, beste Preisstufe.
   function rat(st, aid, a, b, fest) {
     const air = st.airlines[aid];
@@ -1195,9 +1207,7 @@
     // Alle bezahlbaren Typen ansehen (mit der schnellen Rechnung geht das), nicht nur die kleinsten und größten.
     for (const t of Object.keys(TYPEN)) if (kannStrecke(t, a, b) && TYPEN[t].preis <= air.geld) typen.push({ typ: t, fid: null });
     let best = null;
-    const s = sichtFuer(st, aid, a, b);
-    rechnung(st);       // die echte Tagesrechnung zuerst, damit sie nicht mit der Schätzung gemerkt wird
-    const wert = (plan, fid) => mitSicht(s, s ? s.f : 1, () => wirkung(st, aid, plan).delta) - (fid ? 0 : flugzeugPreis(plan.typ) / 120);
+    const wert = (plan, fid) => netzWert(st, aid, plan) - (fid ? 0 : flugzeugPreis(plan.typ) / 120);
     const platzWahl = (s) => ARTEN.filter((art) => frei(st, s, art, aid) > 0 || (fest && fest.fid && (() => { const f = flugzeugVon(air, fest.fid); return f && f.linie && ((f.linie.a === s && f.linie.pa === art) || (f.linie.b === s && f.linie.pb === art)); })()));
     const pas = fest && fest.pa ? [fest.pa] : platzWahl(a), pbs = fest && fest.pb ? [fest.pb] : platzWahl(b);
     const typWahl = fest && fest.typ ? typen.filter((x) => x.typ === fest.typ && (fest.fid ? x.fid === fest.fid : true)) : typen;
@@ -1220,7 +1230,7 @@
       }
       if (kb) best = { wert: kb.wert, plan: { ...best.plan, kabine: kb.kabine } };
     }
-    if (best) best.v = vorschau(st, aid, best.plan);
+    if (best) { best.v = vorschau(st, aid, best.plan); best.netz = best.wert + (best.plan.fid ? 0 : flugzeugPreis(best.plan.typ) / 120); }
     return best;
   }
 
@@ -1253,7 +1263,8 @@
     // Genau die Rechnung des Rats im Linien-Fenster: Flugzeug, Platz und Preis wie dort empfohlen.
     const r = rat(st, aid, von, nach, fest ? { fid: fest.id, typ: fest.typ } : null);
     if (!r) return { farbe: "grau", grund: "voll" };
-    return { farbe: streckenFarbe(r.v.gewinn, r.plan.typ), typ: r.plan.typ, fid: r.plan.fid, gewinn: r.v.gewinn, plan: r.plan };
+    const g = REGELN.netzBewertung ? r.netz : r.v.gewinn;
+    return { farbe: streckenFarbe(g, r.plan.typ), typ: r.plan.typ, fid: r.plan.fid, gewinn: g, plan: r.plan };
   }
 
   // Die zwei oder drei wichtigsten Gründe für eine geplante Linie, wichtigste zuerst. Keine Formel, keine Zahlenflut:
@@ -1510,10 +1521,12 @@
       .map(([w, p]) => ({ wer: w, pct: p, aufschlag: abgabeAufschlag(st, w, ziel, kaeufer) })).sort((x, y) => x.aufschlag - y.aufschlag || y.pct - x.pct);
   }
   // Aktien kaufen darf nur, wer ein Drehkreuz hat. Das gilt für alle. Solange der Spieler keins hat und sich also nicht
-  // wehren kann, kaufen Rivalen auch seine Anteile nicht. Wer aus einem alten Spielstand schon Anteile hält, bleibt dabei.
+  // wehren kann, kaufen Rivalen auch seine Anteile nicht.
   function boerseOffen(st, aid) {
     if (!REGELN.boerseAbDrehkreuz) return true;
     for (const f of Object.values(st.flughaefen)) if (f.drehkreuz === aid) return true;
+    // Alte Spielstände: Wer schon Anteile hält oder wessen Anteile schon ein anderer hält, bleibt an der Börse.
+    if (Object.keys(st.aktien[aid].halter).some((w) => w !== aid && w !== "boerse" && st.aktien[aid].halter[w] > 0)) return true;
     return st.reihenfolge.some((z) => z !== aid && st.aktien[z] && (st.aktien[z].halter[aid] || 0) > 0);
   }
   const boerseZu = (st, kaeufer, ziel) => !boerseOffen(st, kaeufer) || (ziel === SPIELER && kaeufer !== SPIELER && !boerseOffen(st, SPIELER));
@@ -2651,7 +2664,7 @@
     flughafen, plaetzeGesamt, belegung, frei, platzListe, istVoll, miete,
     zielBewertung, gruende,
     kabineGrenzen, kabineStandard, sitzeVon, umsteigerVon, umHerkunft, takt, kannFliegen, kannStrecke, streckenFarbe, streckenTage, landeGrund, mindestKlasse, bodenzeit, vorfeldZeit, linienAm, flugzeugPreis, verkaufWert, flugzeugVon, freieFlugzeuge,
-    rechnung, berechnen, sichtFuer, fixkosten, pruefen, vorschau, rat, linieAnlegen, tauschPreis, tauschGrund, tauschVorschau, flugzeugTauschen, platzWechseln, preisStufe, linieEinstellen, flugzeugVerkaufen, kabineSetzen, grundsatzSetzen, umbenennen,
+    rechnung, berechnen, sichtFuer, netzWert, kiDrehkreuzNutzen, fixkosten, pruefen, vorschau, rat, linieAnlegen, tauschPreis, tauschGrund, tauschVorschau, flugzeugTauschen, platzWechseln, preisStufe, linieEinstellen, flugzeugVerkaufen, kabineSetzen, grundsatzSetzen, umbenennen,
     einstellen, drehkreuzPreis, drehkreuzMoeglich, drehkreuzKaufen, drehkreuzeVon,
     firmenwert, kurs, anteil, kaufPreis, verkaufErloes, kaufKosten, aktienQuellen, aktienKaufbar, aktienKaufen, aktienVerkaufen, boerseOffen, kursTrend, aktie,
     kreditRahmen, kreditAufnehmen, tilgen,

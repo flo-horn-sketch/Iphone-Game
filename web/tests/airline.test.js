@@ -952,5 +952,11 @@ test("Börse: Aktien gibt es erst mit dem ersten Drehkreuz, für Spieler und Riv
     assert.ok(L.aktienKaufen(st, P, z, 5).ok);
     assert.ok(L.aktienVerkaufen(st, P, P, 20).ok);
     assert.ok(L.aktienKaufen(st, r, P, 5).ok);
+    // Alter Spielstand: Hält schon ein Rivale Anteile am Spieler, darf der Spieler auch ohne Drehkreuz zurückkaufen.
+    const alt = neu();
+    alt.airlines[P].geld = 1e9;
+    alt.aktien[P].halter = { [P]: 70, boerse: 10, r1: 20 };
+    assert.equal(L.boerseOffen(alt, P), true);
+    assert.ok(L.aktienKaufen(alt, P, P, 5).ok);
   } finally { L.REGELN.boerseAbDrehkreuz = false; }
 });
