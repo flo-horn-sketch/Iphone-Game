@@ -1538,3 +1538,78 @@ test("Zwei passende Linien vermitteln Anschlüsse außerhalb der Heimatbasis", (
   assert.ok(x.umsteiger>0);
   assert.ok(Math.abs(x.umsteiger-y.umsteiger)<1e-8);
 });
+
+test("Standortvertrag besteht auch nach Tag 28 und übernimmt alte Verträge unbefristet", () => {
+  const st=neu({drehkreuz:"frankfurt"});
+  L.standortVereinbaren(st,P,"rom");
+  const v=st.airlines[P].standorte.rom;
+  assert.equal(v.bis,undefined);
+  v.bis=28;
+  const geladen=L.laden(JSON.stringify(st));
+  geladen.zeit=29;
+  L.tagesAbschluss(geladen);
+  assert.ok(geladen.airlines[P].standorte.rom);
+  assert.equal(geladen.airlines[P].standorte.rom.bis,undefined);
+});
+
+test("Frankfurt nach Athen: Familien und Sparfüchse nehmen den günstigeren Anschluss über zwei Airlines", () => {
+  const st=neu({drehkreuz:"frankfurt"});
+  const ids=[
+    [P,"frankfurt","rom",65],["r1","athen","rom",65],["r2","frankfurt","athen",180],
+  ].map(([aid,a,b,ticketpreis])=>{
+    st.airlines[aid].geld=3e8;
+    const r=L.linieAnlegen(st,aid,{a,b,ticketpreis,typ:"a320",pa:"gate",pb:"gate"});
+    assert.ok(r.ok);
+    return r.fid;
+  });
+  const [hin,weiter,direkt]=ids.map(fid=>L.rechnung(st).linien[fid]);
+  assert.deepEqual(hin.umRoh,weiter.umRoh);
+  for (const gast of ["spar","familie"]) assert.ok(hin.umRoh[gast]>direkt.pax[gast]);
+  for (const gast of ["geschaeft","geniesser"]) assert.ok(direkt.pax[gast]>hin.umRoh[gast]);
+  L.linienPreisSetzen(st,"r2",ids[2],120);
+  assert.equal(L.rechnung(st).linien[ids[0]].umsteiger,0);
+});
+
+test("Rivale entscheidet selbst über Minderheitsanlage und Mehrheitskauf, auch beim Spieler", () => {
+  for (const [ziel,pct] of [[P,15],["r2",60],[P,60]]) {
+    const st=neu({drehkreuz:"frankfurt",gegner:"schwer"}), kaeufer="r1";
+    const a=st.airlines[kaeufer], z=st.airlines[ziel];
+    a.geld=3e7;
+    const plan=L.angebote(st,a.r,kaeufer)[0].plan;
+    assert.ok(L.linieAnlegen(st,kaeufer,plan).ok);
+    a.abteilungen={finanzen:3};
+    a.hq=4;
+    a.ki.zug=0;
+    for (const id of st.reihenfolge) if (id!==kaeufer && id!==P) st.airlines[id].ki.zug=1000;
+    z.abteilungen={finanzen:1};
+    z.geld=1e7;
+    z.verlauf=[{tag:1,gewinn:500000}];
+    assert.ok(L.aktienVerkaufen(st,ziel,ziel,pct).ok);
+    for(let i=1;i<=12 && !L.anteil(st,kaeufer,ziel) && !z.weg;i++) {a.ki.zug=0; L.kiTag(st,i);}
+    if (pct<51) {assert.ok(L.anteil(st,kaeufer,ziel)>0);assert.ok(!z.weg);}
+    else assert.equal(z.weg?.von,kaeufer);
+  }
+});
+
+test("HQ-Zielprämien sind einmalig und für jede Airline gleich hoch", () => {
+  const st=neu({drehkreuz:"frankfurt"});
+  for(const aid of [P,"r1"]) {
+    assert.ok(L.linieAnlegen(st,aid,L.angebote(st,st.airlines[aid].r,aid)[0].plan).ok);
+    const a=st.airlines[aid], geld=a.geld;
+    assert.equal(L.zielPruefen(st,aid).belohnung,15000);
+    assert.equal(a.geld,geld+15000);
+    assert.equal(L.zielPruefen(st,aid),null);
+    a.verlauf=[{gewinn:100},{gewinn:100},{gewinn:-10}];
+    assert.equal(L.zielPruefen(st,aid),null);
+    a.verlauf.push({gewinn:500},{gewinn:500},{gewinn:500});
+    assert.equal(L.zielPruefen(st,aid).belohnung,25000);
+    assert.equal(a.geld,geld+40000);
+  }
+  const alt=L.klonen(st);alt.zielFassung=2;
+  const geladen=L.laden(alt);
+  assert.equal(geladen.ziel,2);
+  assert.equal(L.zielStand(geladen).id,"netz");
+  assert.equal(L.zielPruefen(geladen),null);
+  assert.equal(L.zielPruefen(geladen,"r1"),null);
+  assert.equal(L.zielStand(L.laden(JSON.stringify(geladen))).id,"netz");
+});
