@@ -964,10 +964,18 @@
     if (!tourFlughafen() && c.k >= 2 && meine.length && !fh.drehkreuz) {
       const n = L.linienAm ? L.linienAm(st, P, id) : meine.length;
       hinweis("dk-fh", dk === "linien" ? "Hier kannst du später ein Drehkreuz kaufen. Dafür brauchst du " + linienZahl() + " eigene Linien ab " + c.name + ", du hast " + n + "."
-        : "Hier kannst du " + c.name + " zu deinem Drehkreuz machen: mehr Umsteiger, feste Plätze, weniger Miete. Jedes weitere kostet doppelt so viel.", inTafel(".fh-dk"), { seite: "links" });
+        : "Hier kannst du " + c.name + " zu deinem Drehkreuz machen: mehr Umsteiger, feste Plätze, weniger Miete. Jedes weitere kostet nur etwas mehr als das vorige.", inTafel(".fh-dk"), { seite: "links" });
     }
   }
 
+  // Was das Drehkreuz heute ungefähr am Tag bringt und wann es bezahlt ist (dieselbe Schätzung wie bei den Rivalen).
+  function dkBringt(id, preis) {
+    const n = L.kiDrehkreuzNutzen(st, P, id);
+    if (n <= 0) return el("div", { class: "mini", text: "Mit deinen Linien hier bringt es heute kaum etwas. Mehr Linien ab hier machen es wertvoller." });
+    const tage = Math.ceil(preis / n / 10) * 10;
+    return el("div", { class: "mini" }, "Bringt dir heute etwa ", el("b", { class: "plus", text: geld(Math.round(n / 1000) * 1000) + " am Tag" }),
+      tage <= 400 ? ", bezahlt in etwa " + tage + " Tagen. Jede weitere Linie ab hier bringt mehr." : ". Bis es bezahlt ist, dauert es lange. Jede weitere Linie ab hier bringt mehr.");
+  }
   function drehkreuzFenster(id) {
     const c = L.STADT[id], preis = L.drehkreuzPreis(st, P, id), p = ich();
     const R = L.REGELN;
@@ -977,7 +985,8 @@
         karte2("🔁", "Umsteiger", "+" + Math.round(R.drehkreuzGaeste * 100) + " %", "mehr Gäste ab " + c.name + ". Wer zwischen zwei deiner Ziele reist, steigt hier um, wenn auf beiden Flügen Platz ist"),
         karte2("🛡️", "Platz sicher", R.drehkreuzPlaetze.gate + " + " + R.drehkreuzPlaetze.vorfeld, "Gates und Vorfeld nur für dich, auch wenn " + c.name + " voll ist"),
         karte2("💶", "Weniger Kosten", "−" + Math.round(R.drehkreuzRabatt * 100) + " %", "Miete und Landegebühren in " + c.name)),
-      el("div", { class: "blass mini", text: "Einmal zahlen, keine laufenden Kosten. Dein erstes Drehkreuz kostet überall " + geld(R.drehkreuzErstes) + ", jedes weitere mehr." }),
+      dkBringt(id, preis),
+      el("div", { class: "blass mini", text: "Einmal zahlen, keine laufenden Kosten. Das erste kostet überall " + geld(R.drehkreuzErstes) + ", jedes weitere nach Größe des Flughafens, mit " + Math.round(R.drehkreuzAufschlag * 100) + " % Aufschlag je weiterem." }),
       el("div", { class: "knopfreihe" },
         el("div", { class: "dk-geld" }, el("small", { class: "blass", text: "Dein Geld" }), el("b", { class: "zahl", text: geld(p.geld) })),
         el("button", { class: "hauptknopf", disabled: p.geld < preis, onclick: () => {

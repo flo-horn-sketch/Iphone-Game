@@ -34,7 +34,11 @@
     qualitaet: 0.05, 
     technik: 6500,                   // Wartung, Abschreibung, Bodendienst: pro Flugstunde mal Flugzeuggröße
     verwaltung: 500, verwaltungAb: 10, // Verwaltung pro Tag: verwaltung × Flugzeuge × (Flugzeuge − verwaltungAb). Große Flotten kosten spürbar.
-    drehkreuzPreis: { 1: 0, 2: 2000000, 3: 6000000 }, drehkreuzErstes: 2000000, drehkreuzTeurer: 2, drehkreuzLinien: 3,
+    // Drehkreuz: Das erste kostet überall drehkreuzErstes. Jedes weitere kostet nach Größe des Flughafens (drehkreuzPreis)
+    // und je schon vorhandenem weiteren Drehkreuz drehkreuzAufschlag mehr (Florian, 2026-11-30: ab dem dritten war es mit
+    // "jedes Mal doppelt" viel zu teuer). Mehr Drehkreuze kosten also mehr Abstimmung, aber nicht ins Uferlose.
+    drehkreuzPreis: { 1: 0, 2: 4000000, 3: 12000000 }, drehkreuzErstes: 2000000, drehkreuzAufschlag: 0.25, drehkreuzLinien: 3,
+    kiDrehkreuze: 2,                 // so viele Drehkreuze hält ein Rivale höchstens
     drehkreuzPlaetze: { gate: 2, vorfeld: 2 }, drehkreuzRabatt: 0.4, drehkreuzGaeste: 0.15,
     // Umsteiger sind echte Reisende mit Start und Ziel (2026-11-30). Wer von X nach Y will, steigt am Drehkreuz einer
     // Airline um, wenn sie beide Städte von dort anfliegt: umsteigerAnteil der Reisenden zwischen X und Y, weniger bei
@@ -1789,9 +1793,9 @@
     const k = STADT[stadt].k;
     const schon = Object.values(st.flughaefen).filter((f) => f.drehkreuz === aid).length;
     // Das erste Drehkreuz kostet immer 2 Mio, egal wie groß der Flughafen ist (Florian, 2026-11-29). Jedes weitere kostet
-    // nach Größe des Flughafens und jedes Mal doppelt so viel.
+    // nach Größe des Flughafens, mit einem kleinen Aufschlag je weiterem (Florian, 2026-11-30, vorher jedes Mal doppelt).
     if (!schon) return REGELN.drehkreuzErstes;
-    return REGELN.drehkreuzPreis[k] * Math.pow(REGELN.drehkreuzTeurer, schon);
+    return Math.round(REGELN.drehkreuzPreis[k] * (1 + REGELN.drehkreuzAufschlag * (schon - 1)) / 100000) * 100000;
   }
   const linienAm = (st, aid, stadt) => st.airlines[aid].flotte.filter((f) => f.linie && (f.linie.a === stadt || f.linie.b === stadt)).length;
   function drehkreuzMoeglich(st, aid, stadt) {
@@ -1933,7 +1937,7 @@
     if (a.weg) return 0;
     let w = a.geld - a.kredit;
     for (const f of a.flotte) w += verkaufWert(f);
-    for (const s of drehkreuzeVon(st, aid)) w += REGELN.drehkreuzPreis[STADT[s].k] * 0.5;
+    for (const s of drehkreuzeVon(st, aid)) w += REGELN.drehkreuzPreis[STADT[s].k] * 0.25;
     const v = a.verlauf.slice(-7);
     const schnitt = v.length ? v.reduce((x, y) => x + y.gewinn, 0) / v.length : 0;
     w += REGELN.gewinnWert * Math.max(0, schnitt);
@@ -2719,11 +2723,11 @@
     }
     // Drehkreuz: dort, wo viele eigene Linien zusammenlaufen.
     const hubs = drehkreuzeVon(st, aid).length;
-    // Höchstens zwei Drehkreuze je Rivale. Und solange der Spieler noch keins hat, bleibt auf jedem Kontinent ein großer
+    // Höchstens REGELN.kiDrehkreuze Drehkreuze je Rivale. Und solange der Spieler noch keins hat, bleibt auf jedem Kontinent ein großer
     // Flughafen frei, sonst wäre sein Ziel "erstes Drehkreuz" dort nicht mehr zu schaffen (in Ozeanien gibt es nur vier).
     const spielerOhne = !drehkreuzeVon(st, SPIELER).length;
     const letzter = (s) => spielerOhne && ALLE.filter((c) => c.r === STADT[s].r && c.k >= 2 && !flughafen(st, c.id).drehkreuz).length <= 1;
-    if (hubs < 2) {
+    if (hubs < REGELN.kiDrehkreuze) {
       const zahl = {};
       for (const f of a.flotte) if (f.linie) for (const s of [f.linie.a, f.linie.b]) zahl[s] = (zahl[s] || 0) + 1;
       const orte = Object.keys(zahl).filter((s) => zahl[s] >= REGELN.drehkreuzLinien && STADT[s].k >= 2 && !flughafen(st, s).drehkreuz && !letzter(s)).sort((x, y) => zahl[y] - zahl[x]).slice(0, 2);
