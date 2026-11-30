@@ -1085,7 +1085,7 @@
       // eigenes freies zuerst), normaler Preis, Vorfeld. Den Rest überlegt man selbst (Florian, 2026-11-30).
       const analyst = (p.assistenten && p.assistenten.analyst) || 0;
       const r = analyst ? L.rat(st, P, start.a, start.b, fest) : null;
-      plan = r ? { ...r.plan } : null;
+      plan = r ? { ...r.plan, stufe: "normal" } : null;
       if (!plan) {
         const eigenes = fest ? null : L.freieFlugzeuge(p).find((f) => L.kannStrecke(f.typ, start.a, start.b));
         const passt = Object.keys(L.TYPEN).filter((t) => L.kannStrecke(t, start.a, start.b));
@@ -1140,12 +1140,11 @@
     };
     const preisWahl = el("div", { class: "segment" }, ["angreifen", "normal", "abschoepfen"].map((k) =>
       el("button", { class: plan.stufe === k ? "an" : "", onclick: () => { plan.stufe = k; neu(); } },
-        L.STUFEN[k].kurz, el("small", { text: "ca. " + Math.round(L.economyPreis(p, km, L.grundNachfrage(st, plan.a, plan.b, L.tagVon(st)), L.ticket(km) * L.STUFEN[k].preis)) + " €" }), marke(empf && empf.stufe === k))));
+        L.STUFEN[k].kurz, el("small", { text: "ca. " + Math.round(L.economyPreis(p, km, L.grundNachfrage(st, plan.a, plan.b, L.tagVon(st)), L.ticket(km) * L.STUFEN[k].preis)) + " €" }))));
     const fehler = v.fehler;
     const kaufText = fehler ? GRUND[fehler] || "Geht nicht" : plan.fid ? "Linie eröffnen" : "Kaufen und Linie eröffnen · " + geld(v.kaufpreis);
-    // Liegt die Spanne eng beieinander (volles Flugzeug, sehr guter Analyst), reicht eine Zahl.
-    const eng = !v.geschaetzt || v.spanne[1] - v.spanne[0] < Math.max(2000, Math.abs(v.gewinn) * 0.08);
-    const spanneText = eng ? geld(v.gewinn, true) : geldSpanne(v.spanne[0], v.spanne[1]);
+    const spanneText = geldSpanne(...L.planungsSpanne(v, analyst));
+    const grund = L.gruende(st, P, plan, v).find(x => x.art !== "tage");
     const g = v.gewinn;
     fenster("linie", strecke2(plan.a, plan.b), (start && start.zuerst ? "Deine erste Linie · " : "Neue Linie · ") + km.toLocaleString("de-DE") + " km · etwa " + Math.round(L.summe(n)) + " Reisende am Tag", [
       el("div", { class: "li-spalten" },
@@ -1163,11 +1162,11 @@
           el("div", { class: "li-zahl" }, el("b", { text: (Math.round(v.fluege * 10) / 10).toLocaleString("de-DE") }), el("small", { text: "Flüge am Tag" })),
           el("div", { class: "li-zahl" }, el("b", { text: Math.round(v.gaeste).toLocaleString("de-DE") }), el("small", { text: v.geschaetzt ? "Gäste am Tag (geschätzt)" : "Gäste am Tag" })),
           el("div", { class: "auslastung" }, el("i", { style: { width: Math.round(Math.min(1, v.auslastung) * 100) + "%", background: v.auslastung > 0.9 ? "#4ADE80" : v.auslastung > 0.6 ? "#FACC15" : "#F87171" } })),
-          el("small", { class: "blass", text: v.auslastung > 0.97 ? "Immer voll: ein größeres Flugzeug oder teurer lohnt sich" : Math.round(v.auslastung * 100) + " % der Sitze besetzt" }),
-          el("div", { class: "li-gewinn" }, el("small", { class: "blass", text: !v.geschaetzt ? "Gewinn am Tag" : analyst ? "Gewinn am Tag (Analyst schätzt)" : "Gewinn am Tag (grob geschätzt)" }),
+          el("small", { class: "blass", text: v.auslastung > 0.97 ? "Voraussichtlich fast voll" : Math.round(v.auslastung * 100) + " % der Sitze besetzt" }),
+          el("div", { class: "li-gewinn" }, el("small", { class: "blass", text: "Geschätzter Tagesgewinn" }),
             el("b", { class: "zahl", style: { color: zahlFarbe(g, plan.typ) }, text: spanneText })),
           v.buero > 0 ? el("small", { class: "blass mini", text: "Dazu Verwaltung: " + geld(-v.buero, true) + " am Tag (wächst mit der Flotte)" }) : null,
-          !v.geschaetzt ? null : el("small", { class: "blass mini", text: analyst >= 3 ? "Genau weiß man es erst, wenn die Linie fliegt." : analyst ? "Genau weiß man es erst, wenn die Linie fliegt. Ein besserer Analyst schätzt genauer." : "Genau weiß man es erst, wenn die Linie fliegt. Ein Analyst schätzt genauer und empfiehlt. Einstellen unter Meine Airline." }),
+          grund ? el("small", { class: "blass mini", text: grund.art === "konkurrenz" && grund.gut ? "Bisher fliegt hier kein Rivale direkt." : grund.art === "reisende" && grund.gut ? "Die geschätzte Nachfrage übersteigt die angebotenen Plätze." : grund.warum }) : null,
           el("button", { class: "hauptknopf", disabled: !!fehler, onclick: () => {
             const r = L.linieAnlegen(st, P, plan);
             if (!r.ok) { meldung(GRUND[r.grund] || "Geht nicht"); return; }
@@ -1261,6 +1260,16 @@
     ui.fid = fid; ui.stadt = null;
     const l = f.linie, e = L.rechnung(st).linien[fid] || {};
     const km = L.entfernung(l.a, l.b);
+    const bericht = L.preisbericht(st, P, f);
+    let preisHinweis = "Ein Analyst kann die Buchungen auswerten und einen Tarif empfehlen.";
+    if (bericht?.offen) preisHinweis = "Analyst beobachtet die ersten Flüge. Noch " + (bericht.offen === 1 ? "ein Buchungstag." : "zwei Buchungstage.");
+    else if (bericht) {
+      const tarife = L.STUFEN, aktuell = l.stufe || "normal";
+      const rat = bericht.empfohlen === aktuell ? "Tarif beibehalten." : tarife[bericht.empfohlen].preis > tarife[aktuell].preis
+        ? "Ein höherer Tarif dürfte mehr einbringen." : "Ein günstigerer Tarif dürfte sich durch mehr Buchungen lohnen.";
+      preisHinweis = "Analyst · " + Math.round(bericht.quote * 100) + " % der Plätze waren auf den ausgewerteten Flügen besetzt. " + rat
+        + " Empfehlung: " + tarife[bericht.empfohlen].kurz + ".";
+    }
     const andere = p.flotte.filter((x) => x.id !== fid && x.linie && [x.linie.a, x.linie.b].sort().join() === [l.a, l.b].sort().join());
     const rivalen = (L.rechnung(st).angebote[[l.a, l.b].sort().join("|")] || []).filter((x) => x.aid !== P);
     const platzZeile = (s, seite) => {
@@ -1272,7 +1281,7 @@
     };
     tafel("linie", strecke2(l.a, l.b), L.TYPEN[f.typ].name + " · " + km.toLocaleString("de-DE") + " km",
       el("div", { class: "li-kopf" },
-        el("div", {}, el("small", { class: "blass", text: "Gewinn am Tag" }), el("b", { class: "gross zahl", style: { color: farbeGewinn(e.gewinn || 0) }, text: geld(e.gewinn || 0, true) })),
+        el("div", {}, el("small", { class: "blass", text: "Gewinn letzter Spieltag" }), el("b", { class: "gross zahl", style: { color: farbeGewinn(f.verlauf?.at(-1) || 0) }, text: f.verlauf?.length ? geld(f.verlauf.at(-1), true) : "Noch kein Abschluss" })),
         kurve((f.verlauf || []).slice(-14), 90, 30, null, { null: true })),
       el("div", { class: "auslastung" }, el("i", { style: { width: Math.round(Math.min(1, e.auslastung || 0) * 100) + "%", background: (e.auslastung || 0) > 0.9 ? "#4ADE80" : (e.auslastung || 0) > 0.6 ? "#FACC15" : "#F87171" } })),
       el("small", { class: "blass", text: Math.round((e.auslastung || 0) * 100) + " % besetzt · " + Math.round(e.gaeste || 0) + " Gäste" + (e.umsteiger >= 10 ? " (davon " + Math.round(e.umsteiger) + " Umsteiger" + (L.umHerkunft(e.umVon, 2) ? ", vor allem " + L.umHerkunft(e.umVon, 2) : "") + ")" : "") + " · " + (Math.round((e.fluege || 0) * 10) / 10).toLocaleString("de-DE") + " Flüge am Tag" }),
@@ -1280,6 +1289,7 @@
       el("div", { class: "segment" }, ["angreifen", "normal", "abschoepfen"].map((k) =>
         el("button", { class: l.stufe === k ? "an" : "", onclick: () => { L.preisStufe(st, P, fid, k); nachAktion(); zeigeLinie(fid); } },
           L.STUFEN[k].kurz, el("small", { text: "ca. " + Math.round(L.economyPreis(p, km, e.pax || L.grundNachfrage(st, l.a, l.b, L.tagVon(st)), L.ticket(km) * L.STUFEN[k].preis)) + " €" })))),
+      el("small", { class: "blass", text: preisHinweis }),
       dienstAnalyse({...l,typ:f.typ,kabine:f.kabine}),
       L.einstiegeAuf(st, l.a, l.b).map((x) => el("div", { class: "hinweis", text: airlineVon(x.aid).name + " will ab Tag " + x.ab + " auch hier fliegen. Ein niedrigerer Preis oder mehr Plätze können sie abhalten." })),
       el("div", { class: "spaltentitel", text: "Plätze" }), platzZeile(l.a, "pa"), platzZeile(l.b, "pb"),
@@ -2237,7 +2247,7 @@
       { ziel: imFenster(".li-links > .segment"), text: "Schritt 2: der Preis. Billiger holt mehr Gäste, teurer bringt mehr pro Gast. „Normal“ passt fast immer." },
       { ziel: imFenster(".pl-reihe"), text: "Schritt 3: der Platz. Jedes Flugzeug braucht an beiden Flughäfen einen. Kleine Flugzeuge stehen auf dem billigen Vorfeld.",
         bilder: [["🅿️", "Vorfeld: billig"], ["🚪", "Gate: teuer"]] },
-      { ziel: imFenster(".li-rechts"), seite: "links", text: "Hier siehst du sofort, was die Linie bringt: Flüge, Gäste und der geschätzte Gewinn am Tag. Ändere links etwas, und die Zahlen ändern sich sofort." },
+      { ziel: imFenster(".li-rechts"), seite: "links", text: "Hier siehst du, in welcher Spanne der Tagesgewinn liegen könnte und was die Schätzung beeinflusst." },
       { ziel: imFenster(".li-rechts .hauptknopf"), seite: "oben", warten: "linie", text: "Jetzt du: Tippe auf den gelben Knopf. Du kaufst das Flugzeug, und die Linie startet." },
     ]);
     if (ok) tour.fenster = "linie";

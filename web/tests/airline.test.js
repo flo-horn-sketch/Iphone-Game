@@ -1165,3 +1165,31 @@ test("Rivalen haben eindeutige Marken bei Spielerwahl, Umbenennung und Laden", (
   assert.equal(geladen.airlines.r25.name, "Jetstar");
   assert.deepEqual(geladen.airlines.r25.flotte, st.airlines.r25.flotte);
 });
+
+test("Planung zeigt auch bei voller Kabine und bei Verlust eine echte Spanne", () => {
+  for (const gewinn of [-17000, 0, 5000, 100000]) {
+    for (const stufe of [0, 1, 2, 3]) {
+      const [von, bis] = L.planungsSpanne({ gewinn, spanne: [gewinn, gewinn] }, stufe);
+      assert.ok(von <= gewinn && gewinn <= bis && bis > von);
+    }
+  }
+});
+
+test("Preisrat nutzt abgeschlossene Buchungstage und beginnt nach Tarifwechsel neu", () => {
+  const { st, fid } = mitLinie(), a = st.airlines[P], f = L.flugzeugVon(a, fid);
+  assert.equal(L.preisbericht(st, P, f), null);
+  a.assistenten.analyst = 1;
+  assert.deepEqual(L.preisbericht(st, P, f), { offen: 2 });
+  L.vorruecken(st, 1);
+  assert.deepEqual(L.preisbericht(st, P, f), { offen: 1 });
+  a.assistenten.analyst = 2;
+  assert.ok(L.STUFEN[L.preisbericht(st, P, f).empfohlen]);
+  a.assistenten.analyst = 1;
+  L.vorruecken(st, 1);
+  const bericht = L.preisbericht(st, P, f);
+  assert.ok(bericht.quote > 0 && bericht.quote <= 1 && L.STUFEN[bericht.empfohlen]);
+  const geladen = L.laden(JSON.stringify(st));
+  assert.deepEqual(L.preisbericht(geladen, P, L.flugzeugVon(geladen.airlines[P], fid)), bericht);
+  L.preisStufe(st, P, fid, f.linie.stufe === "angreifen" ? "normal" : "angreifen");
+  assert.deepEqual(L.preisbericht(st, P, f), { offen: 2 });
+});

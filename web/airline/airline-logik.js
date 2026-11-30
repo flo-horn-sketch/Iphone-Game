@@ -1319,6 +1319,33 @@
       buero: plan.fid ? 0 : verwaltung(a.flotte.length + 1) - verwaltung(a.flotte.length),     // so viel mehr Verwaltung kostet ein weiteres Flugzeug am Tag
     };
   }
+  // Keine Scheingenauigkeit bei voller Kabine: Die Planung zeigt gerundete Größenordnungen.
+  function planungsSpanne(v, sterne) {
+    const breite = [10000, 5000, 2500, 1000][sterne || 0];
+    const schritt = Math.max(breite, 10 ** Math.floor(Math.log10(Math.max(1, Math.abs(v.gewinn)))) / 2);
+    const unten = Math.floor(v.spanne[0] / schritt) * schritt;
+    return [unten, Math.max(unten + schritt, Math.ceil(v.spanne[1] / schritt) * schritt)];
+  }
+
+  function preisbericht(st, aid, f) {
+    const sterne = st.airlines[aid].assistenten?.analyst || 0;
+    if (!sterne) return null;
+    const tage = sterne >= 2 ? 1 : 2;
+    const proben = (f.buchungen || []).filter(x => x.tag < tagVon(st)).slice(-tage);
+    if (proben.length < tage) return { offen: tage - proben.length };
+    const plaetze = proben.reduce((sum, x) => sum + x.plaetze, 0);
+    const gaeste = proben.reduce((sum, x) => sum + x.gaeste, 0);
+    const quote = gaeste / Math.max(1, plaetze);
+    const jetzt = f.linie.stufe || "normal";
+    let empfohlen = jetzt, vorteil = 0;
+    for (const stufe of Object.keys(STUFEN)) {
+      if (stufe === jetzt || (quote < 0.8 && STUFEN[stufe].preis > STUFEN[jetzt].preis)) continue;
+      const { delta } = wirkung(st, aid, { ...f.linie, fid: f.id, typ: f.typ, kabine: f.kabine, stufe });
+      if (delta > vorteil + 0.01 && delta > 500) { empfohlen = stufe; vorteil = delta; }
+    }
+    return { empfohlen, quote, tage };
+  }
+
   // Was bringt ein Plan der ganzen Airline am Tag? Der Gewinn der neuen Linie, dazu, was die eigenen anderen Linien
   // gewinnen (Umsteiger) oder verlieren (Gäste, die jetzt hier fliegen), und für ein weiteres Flugzeug die zusätzliche
   // Verwaltung. Neue Strecken rechnet der Spieler mit seiner Schätzung.
@@ -1474,6 +1501,7 @@
       a.flotte.push(f);
     } else if (plan.kabine) f.kabine = plan.kabine;
     f.linie = { a: plan.a, b: plan.b, pa: plan.pa, pb: plan.pb, stufe: plan.stufe || "normal" };
+    delete f.buchungen;
     f.seit = tagVon(st);
     f.verlauf = [];
     // Eine reservierte Stelle (gewonnene Versteigerung) ist damit belegt.
@@ -1511,6 +1539,7 @@
     const grund = tauschGrund(st, aid, fid, typ);
     if (grund) return { ok: false, grund };
     a.geld -= tauschPreis(f, typ);
+    delete f.buchungen;
     f.typ = typ; f.kabine = kabineStandard(typ, a); f.gekauft = tagVon(st); f.seit = tagVon(st); f.verlauf = []; f.verlust = 0;
     geaendert(st);
     return { ok: true };
@@ -1529,6 +1558,7 @@
   function preisStufe(st, aid, fid, stufe) {
     const f = flugzeugVon(st.airlines[aid], fid);
     if (!f || !f.linie || !STUFEN[stufe]) return false;
+    if (f.linie.stufe !== stufe) delete f.buchungen;
     f.linie.stufe = stufe;
     geaendert(st);
     if (aid === SPIELER && stufe === "angreifen") kiAergern(st, f.linie.a, f.linie.b);
@@ -3057,6 +3087,18 @@
         const jeFlug = (e.gewinn + e.kosten.miete) / tk.fluege, betrag = (n1 + n2) * jeFlug;
         a.geld += betrag;
         a.vorab = (a.vorab || 0) + betrag;
+        if (aid === SPIELER) {
+          const tag = Math.floor(von) + 1;
+          const buchungen = (f.buchungen ||= []);
+          if (buchungen[buchungen.length - 1]?.tag !== tag) {
+            buchungen.push({ tag, plaetze: 0, gaeste: 0 });
+            if (buchungen.length > 3) buchungen.shift();
+          }
+          const probe = buchungen[buchungen.length - 1];
+          const plaetze = (n1 + n2) * e.sitze.gesamt;
+          probe.plaetze += plaetze;
+          probe.gaeste += plaetze * e.auslastung;
+        }
         if (aid === SPIELER && out) {
           if (n1) out.push({ fid: f.id, stadt: f.linie.b, betrag: n1 * jeFlug });
           if (n2) out.push({ fid: f.id, stadt: f.linie.a, betrag: n2 * jeFlug });
@@ -3118,7 +3160,7 @@
     GESCHLECHTER, AUSSEHEN, aussehenFuer, managerPruefen, managerSetzen, anrede,
     neuesSpiel, laden, istAlterStand, klonen, entfernung, tagVon, saison, ticket, economyPreis, grundNachfrage, reisende, staedte, profil,
     flughafen, plaetzeGesamt, belegung, frei, platzListe, istVoll, miete,
-    zielBewertung, zielMoeglich, reiseziele, gruende,
+    zielBewertung, zielMoeglich, reiseziele, gruende, planungsSpanne, preisbericht,
     kabineGrenzen, kabineStandard, sitzeVon, umsteigerVon, umHerkunft, takt, kannFliegen, kannStrecke, streckenFarbe, streckenTage, landeGrund, mindestKlasse, bodenzeit, vorfeldZeit, linienAm, flugzeugPreis, verkaufWert, flugzeugVon, freieFlugzeuge,
     rechnung, berechnen, sichtFuer, netzWert, kiDrehkreuzNutzen, kiRevier, fixkosten, pruefen, vorschau, rat, linieAnlegen: mitTat(linieAnlegen), tauschPreis, tauschGrund, tauschVorschau, flugzeugTauschen: mitTat(flugzeugTauschen), platzWechseln: mitTat(platzWechseln), preisStufe: mitTat(preisStufe), linieEinstellen: mitTat(linieEinstellen), flugzeugVerkaufen: mitTat(flugzeugVerkaufen), kabineSetzen: mitTat(kabineSetzen), grundsatzSetzen, umbenennen,
     einstellen, drehkreuzPreis, drehkreuzMoeglich, drehkreuzKaufen: mitTat(drehkreuzKaufen), drehkreuzeVon,
