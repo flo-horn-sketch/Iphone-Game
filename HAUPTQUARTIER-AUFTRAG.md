@@ -39,11 +39,11 @@ Heute: Start irgendwo auf der Welt mit 1,1 Mio und ohne Flugzeug. Rivalen starte
     - Die Stufen gehen in **kleinen Schritten** hoch, Gourmet erst etwa auf Stufe 4, nicht gleich auf Stufe 2.
     - Die **Strategien fallen weg**: Strategie-Vorteile (`strategie`, `betriebsProfil`, Flottenvorteil bei Technik und Crew, Gebührenrabatt, Reiseveranstalter usw. aus PR 79) und die fünf Wertungen der Verleihung (Billig, Urlaub, Premium, Regional). Es bleibt **eine** Service-Rangliste mit Sternen und eine Verleihung "beste Airline".
     - Jeder startet bei 0 und verbessert sich. **Ziel ist am Ende eine Premium-Airline.**
-13. **Economy, Business und First als eigene Ausbauten** (Florian, 2026-11-30, wörtlich: "Die Business Class kannst du erst bauen, wenn du auch eine Stufe Business Class machst, und die kannst du dann auch verbessern ... genauso wie auch die First Class. Da soll es dann am Ende nicht darum gehen, wie viel Stühle die verbrauchen, die sollen in jeder Stufe gleich bleiben, aber die Qualität soll einfach besser werden. Das Gleiche gilt für die Economy Class. Man soll da nicht mehr einstellen können, wie eng die Sitzreihen sind. Das soll ein Standard sein, und je besser du da halt bist, umso einen höheren Preis kannst du auch verlangen. Du kannst auch die Personengruppen weglassen. Das sind einfach nur noch Personen, und das müssten wir nochmal besser ausarbeiten."):
+13. **Economy, Business und First als eigene Ausbauten** (Florian, 2026-11-30, wörtlich: "Die Business Class kannst du erst bauen, wenn du auch eine Stufe Business Class machst, und die kannst du dann auch verbessern ... genauso wie auch die First Class. Da soll es dann am Ende nicht darum gehen, wie viel Stühle die verbrauchen, die sollen in jeder Stufe gleich bleiben, aber die Qualität soll einfach besser werden. Das Gleiche gilt für die Economy Class. Man soll da nicht mehr einstellen können, wie eng die Sitzreihen sind. Das soll ein Standard sein, und je besser du da halt bist, umso einen höheren Preis kannst du auch verlangen. ... das müssten wir nochmal besser ausarbeiten."):
     - **Economy** hat man von Anfang an (Stufe 1) und baut sie aus. **Business** und **First** gibt es erst, wenn man ihre erste Stufe gebaut hat, danach ebenfalls ausbaubar.
     - Der **Platz je Sitz bleibt in jeder Stufe gleich** (ein fester Standard je Klasse). Nur die Qualität steigt. Sitzabstand ist nicht mehr einstellbar.
     - **Bessere Qualität erlaubt höhere Preise.**
-    - Die **vier Gästearten fallen weg** (Sparfüchse, Familien, Geschäftsreisende, Genießer). Es gibt nur noch Reisende.
+    - Die **vier Gästearten bleiben** (Sparfüchse, Familien, Geschäftsreisende, Genießer). Florian wollte sie erst weglassen, dann: "Nee, obwohl lass die Gästearten drin. Das finde ich gut." Jede Gästeart hat weiter eine Erwartung an ihre Klasse, jetzt gemessen an der Klassen-Stufe statt an Sitz und Essen.
     - Florian sagt selbst: **muss noch ausgearbeitet werden.** Dieser Teil ist ein Entwurf, siehe "Offene Fragen zum Service".
 14. Die **Verwaltungskosten** (`REGELN.verwaltung`) fallen weg. Das baut gerade ein eigener Pull Request aus (Branch eines anderen Claude-Threads); bitte auf dessen Stand aufbauen, sobald er auf main ist.
 
@@ -126,9 +126,9 @@ Bitte nach den Regeln in `BILDER-AUFTRAG.md` erstellen und hochladen, Abschnitt 
 ## Offene Fragen zum Service (klärt Florian noch, bitte deine Meinung dazu)
 
 1. Bleibt die Aufteilung der Sitzklassen je Linie einstellbar (wie viel Business im Flugzeug), sobald die Klasse gebaut ist?
-2. Woraus entstehen die Service-Sterne ohne Gästearten? Vorschlag: aus den Klassen-Stufen (nach Zahl der Reisenden gewichtet), Schulung und Pünktlichkeit (Wartung).
+2. Welche Klassen-Stufe erwartet jede Gästeart? Vorschlag: Sparfüchse Economy 1, Familien Economy 2, Geschäftsreisende Economy 3 oder Business 2, Genießer Economy 4, Business 3, First 2. Die Sterne entstehen weiter aus "bekommen gegen erwartet", dazu Schulung und Pünktlichkeit (Wartung).
 3. Bleiben die drei Preisstufen (Billiger, Normal, Teurer) je Linie, oder legt die Klassen-Stufe den Preis fest?
-4. Was zeigt die Reiseziele-Seite je Flughafen und die Erklärung "warum fliegen sie mit dir" (PR 82) ohne Gästearten? Vorschlag: nur noch wie viele Reisende, wie viele davon Business oder First wollen.
+4. Die Gründe je Gästeart (PR 82, "warum fliegen sie mit dir") nennen künftig die fehlende Klassen-Stufe statt Sitz oder Essen ("wünschen sich Business Stufe 3"). Passt das?
 
 ## Was wir von dir wissen wollen
 
@@ -152,7 +152,7 @@ Bitte nach den Regeln in `BILDER-AUFTRAG.md` erstellen und hochladen, Abschnitt 
 ### Wo im Code (Stand main 1fff2c7, Zeilen ungefähr)
 - `REGELN` (ab Zeile 15): Stellschrauben. Weg: `drehkreuzPreis`, `drehkreuzErstes`, `drehkreuzAufschlag`, `drehkreuzLinien`, `kiDrehkreuze`, `drehkreuzPlaetze`, `boerseAbDrehkreuz` (Börse hängt jetzt an der Finanzabteilung). Bleibt: `drehkreuzRabatt`, `drehkreuzGaeste`, alles zu Umsteigern.
 - `GRUNDSAETZE`, `VORLAGEN`, `KABINENDIENST`, `kabinenDienst`, `dienstSetzen`, `urteil`, `dienstFaktor` (ab Zeile 95): ersetzt durch die drei Klassen-Ausbauten. Sitzabstand fällt weg.
-- Gästearten (`GAESTE`, `mischung`, `REGELN.mischung`, Preisstufen je Gästeart in `STUFEN`, `gastGruende`, `gaesteUrteil`): fallen weg, es gibt nur noch Reisende mit einem Anteil, der Business oder First will (nach Strecke und Stadt, wie heute `klassenNachfrage`).
+- Gästearten (`GAESTE`, `mischung`, `STUFEN`, `gastGruende`, `gaesteUrteil`) bleiben. Die Erwartung je Gästeart und Klasse (heute `KABINENDIENST[..].soll` mit Sitz und Essen) wird eine Mindest-Stufe der Klasse, z. B. Geschäftsreisende erwarten Business Stufe 2, Genießer Stufe 3. Darunter kommen deutlich weniger, darüber etwas mehr und sie zahlen mehr (wie heute in `urteil`).
 - `strategie`, `betriebsProfil` (ab Zeile 3188), ihre Nutzung in den Kosten (um Zeile 1123, 1237, 2330) und `verleihen` (Zeile 3253): Strategien und die Wertungen Billig/Urlaub/Premium/Regional fallen weg, nur "Gesamt" bleibt.
 - `takt`, `bodenzeit` (ab Zeile 765): Wartung nimmt Flugstunden weg.
 - Kosten je Linie (um Zeile 1134 und 2331): Kerosin mal Tanklager-Rabatt, Technik mal Wartungsstufe, Essen und Ausstattung je Gast nach Klassen-Stufe.
@@ -175,5 +175,5 @@ Bitte nach den Regeln in `BILDER-AUFTRAG.md` erstellen und hochladen, Abschnitt 
 ### Reihenfolge und Abgabe
 Drei Pull Requests, jeder mit Messung und kurzer Zusammenfassung für Florian in einfachen Worten (was sich ändert, Zahlen vorher/nachher, wo bewusst von diesem Auftrag abgewichen wurde):
 1. Start bei Null, Drehkreuz ab Start, eigener Flugsteig, Hauptquartier mit Flottengrenze, Spielstände zurücksetzen.
-2. Abteilungen (Analyse und Finanzen ersetzen die Assistenten; Tanklager, Wartung, Schulung) und die drei Klassen-Ausbauten, Gästearten weg, Strategien und Sonderwertungen weg, Rivalen bauen mit.
+2. Abteilungen (Analyse und Finanzen ersetzen die Assistenten; Tanklager, Wartung, Schulung) und die drei Klassen-Ausbauten, Strategien und Sonderwertungen weg, Rivalen bauen mit.
 3. Übernahme per Aktientausch.
