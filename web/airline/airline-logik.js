@@ -63,7 +63,10 @@
     // Rivalen folgen dem Geld: Sie prüfen Strecken, auf denen andere gut verdienen, und steigen ein, wenn es der ganzen
     // Airline mindestens einstiegGewinn am Tag bringt und sich das Flugzeug in einstiegTage bezahlt macht. Der Einstieg
     // wird einstiegVorlauf Tage vorher angekündigt: Wer dort schon fliegt, kann reagieren.
-    einstiegBlicke: 3, einstiegGewinn: 5000, einstiegTage: 120, einstiegVorlauf: 3,
+    // einstiegSpitze: Wer oben steht, wird angegriffen. Mit dieser Chance (mal reaktion der Stufe) gilt der erste Blick eines
+    // Rivalen der einträglichsten Strecke einer der fünf wertvollsten Airlines, die einen seiner eigenen Flughäfen berührt.
+    // Das trifft den Spieler genauso wie einen führenden Rivalen. Ob er wirklich einsteigt, entscheidet wie immer die Rechnung.
+    einstiegBlicke: 3, einstiegGewinn: 5000, einstiegTage: 120, einstiegVorlauf: 3, einstiegSpitze: 0,
     zielBelohnung: [500000, 800000, 900000, 2000000, 5000000, 10000000],
   };
   // ---------- Grundsätze der Airline ----------
@@ -187,7 +190,7 @@
 
   // Preis pro Route: angreifen, normal, abschöpfen.
   const STUFEN = {
-    angreifen: { name: "Angreifen", kurz: "Billiger", icon: "⬇", preis: 0.82, spar: 1.75, familie: 1.4, geschaeft: 1.08, geniesser: 1.0 },
+    angreifen: { name: "Angreifen", kurz: "Billiger", icon: "⬇", preis: 0.86, spar: 1.75, familie: 1.4, geschaeft: 1.08, geniesser: 1.0 },
     normal: { name: "Normal", kurz: "Normal", icon: "●", preis: 1.0, spar: 1, familie: 1, geschaeft: 1, geniesser: 1 },
     abschoepfen: { name: "Abschöpfen", kurz: "Teurer", icon: "⬆", preis: 1.25, spar: 0.15, familie: 0.4, geschaeft: 0.85, geniesser: 0.95, geschaeftTreu: 0.92 },
   };
@@ -2053,6 +2056,7 @@
     const eigene = new Set(a.flotte.filter((f) => f.linie).map((f) => paar(f.linie.a, f.linie.b)));
     const orte = new Set(a.flotte.filter((f) => f.linie).flatMap((f) => [f.linie.a, f.linie.b]));
     const kann = (s) => frei(st, s, "vorfeld", aid) + frei(st, s, "gate", aid) > 0;
+    const spitze = REGELN.einstiegSpitze ? new Set(rangliste(st).slice(0, 5).map((x) => x.aid).filter((x) => x !== aid)) : null;
     const liste = [];
     for (const [pr, angebote] of Object.entries(rg.angebote)) {
       if (eigene.has(pr)) continue;
@@ -2064,9 +2068,13 @@
       // Auffällig ist, wo viel verdient wird, wo teuer verkauft wird und was nah am eigenen Netz liegt.
       const teuer = angebote.some((e) => (flugzeugVon(st.airlines[e.aid], e.fid).linie.stufe) === "abschoepfen") ? 1.5 : 1;
       const nah = (orte.has(e0.a) || orte.has(e0.b) ? 2 : 1) * (STADT[e0.a].r === a.r || STADT[e0.b].r === a.r ? 1.5 : 0.6);
-      liste.push({ a: e0.a, b: e0.b, typ: angebote.slice().sort((x, y) => y.kap - x.kap)[0].typ, reiz: gewinn * teuer * nah * (0.5 + zufall(st)) });
+      liste.push({ a: e0.a, b: e0.b, typ: angebote.slice().sort((x, y) => y.kap - x.kap)[0].typ, reiz: gewinn * teuer * nah * (0.5 + zufall(st)), oben: !!spitze && (orte.has(e0.a) || orte.has(e0.b)) && angebote.some((e) => spitze.has(e.aid)) });
     }
     liste.sort((x, y) => y.reiz - x.reiz);
+    if (spitze && zufall(st) < REGELN.einstiegSpitze * g.reaktion) {
+      const i = liste.findIndex((x) => x.oben);
+      if (i > 0) liste.unshift(liste.splice(i, 1)[0]);
+    }
     const n = a.flotte.length, mehrBuero = verwaltung(n + 1) - verwaltung(n);
     const out = [];
     for (const k of liste.slice(0, Math.max(1, Math.round(REGELN.einstiegBlicke * g.klug)))) {

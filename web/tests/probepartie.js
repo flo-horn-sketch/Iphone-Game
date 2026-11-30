@@ -56,6 +56,14 @@ function botZug(st, opt) {
       else if (gewinn > 0 && (preis - p.geld) / gewinn < 12) sparen = preis;
     }
   }
+  // Später: ein weiteres Drehkreuz als Investition, wenn es sich in etwa 100 Tagen bezahlt (so rechnen auch die Rivalen).
+  if (st.ziel > 2 && L.REGELN.botZweitesDrehkreuz !== false) {
+    for (const s of eigene) {
+      if (L.drehkreuzMoeglich(st, P, s)) continue;
+      const preis = L.drehkreuzPreis(st, P, s);
+      if (preis <= p.geld - 500000 && L.kiDrehkreuzNutzen(st, P, s) * 100 >= preis) { L.drehkreuzKaufen(st, P, s); break; }
+    }
+  }
   // Ziel 4: Anteile an der kleinsten Airline kaufen, bei der die Mehrheit zu haben ist.
   if ((st.ziel === 3 || (st.ziel > 3 && p.geld > 6000000 && zufall() < 0.5)) && !sparen) {
     const ziele = st.reihenfolge.filter((x) => x !== P && !st.airlines[x].weg && L.anteil(st, P, x) + L.aktienKaufbar(st, P, x) >= L.REGELN.mehrheit);
