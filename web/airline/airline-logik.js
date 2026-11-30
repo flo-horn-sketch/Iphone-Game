@@ -46,15 +46,28 @@
     kreditZins: 0.002, kreditAnteil: 0.3, kreditMin: 300000, kreditSchritt: 100000,
     mahnTage: 2, letzteChanceTage: 3, rivalenPleiteTage: 6,
     kursDruck: 0.012, boersenGebuehr: 0.005, rueckkaufAufschlag: 0.3, angebotEigen: 0.5, angebotGross: 0.6, angebotGrossAb: 25, mehrheit: 51, dividende: 0.25, kursTage: 60,
-    spanne: { 0: 0.45, 1: 0.25, 2: 0.14, 3: 0.06 },   // so ungenau ist die Schätzung ohne und mit Analyst (Sterne)
+    // Vor dem ersten Flug kennt niemand die Reisenden einer Strecke genau. So weit kann die Schätzung danebenliegen, ohne
+    // und mit Analyst (Sterne): 0.3 heißt, es können bis zu 30 % mehr oder weniger Reisende sein als gedacht.
+    // Die Börse öffnet für eine Airline erst mit ihrem ersten Drehkreuz (Florian, 2026-11-30).
+    boerseAbDrehkreuz: true,
+    // Neue Linien werden danach bewertet, was sie der ganzen Airline am Tag bringen: mit verlorenen Gästen auf eigenen
+    // Linien, Umsteigern, Mieten und der zusätzlichen Verwaltung. Zum Vergleichen beim Messen abschaltbar.
+    netzBewertung: true,
+    // Chancen: leise Hinweise in den ersten Wochen. Bis zu diesem Tag, nach so vielen Tagen ohne eigene Handlung, und frühestens
+    // so viele Tage nach dem letzten Hinweis.
+    chancen: true, chancenBis: 30, chancenNach: 3,
+    schaetzFehler: { 0: 0.3, 1: 0.18, 2: 0.09, 3: 0.03 },
     auktionStart: { 1: 200000, 2: 600000, 3: 1500000 }, auktionSchritt: { 1: 50000, 2: 100000, 3: 250000 },
     auktionWert: { 1: 500000, 2: 1500000, 3: 4000000 },
     saisonTage: 7,
     // Rivalen folgen dem Geld: Sie prüfen Strecken, auf denen andere gut verdienen, und steigen ein, wenn es der ganzen
     // Airline mindestens einstiegGewinn am Tag bringt und sich das Flugzeug in einstiegTage bezahlt macht. Der Einstieg
     // wird einstiegVorlauf Tage vorher angekündigt: Wer dort schon fliegt, kann reagieren.
-    einstiegBlicke: 3, einstiegGewinn: 5000, einstiegTage: 120, einstiegVorlauf: 3,
-    zielBelohnung: [500000, 700000, 1000000, 2000000, 5000000, 10000000],
+    // einstiegSpitze: Wer oben steht, wird angegriffen. Mit dieser Chance (mal reaktion der Stufe) gilt der erste Blick eines
+    // Rivalen der einträglichsten Strecke einer der fünf wertvollsten Airlines, die einen seiner eigenen Flughäfen berührt.
+    // Das trifft den Spieler genauso wie einen führenden Rivalen. Ob er wirklich einsteigt, entscheidet wie immer die Rechnung.
+    einstiegBlicke: 3, einstiegGewinn: 5000, einstiegTage: 120, einstiegVorlauf: 3, einstiegSpitze: 0,
+    zielBelohnung: [500000, 800000, 900000, 2000000, 5000000, 10000000],
   };
   // ---------- Grundsätze der Airline ----------
   // Statt fester Service-Stufen legt man einzelne Grundsätze fest. Daraus ergibt sich, wen man anlockt.
@@ -177,7 +190,7 @@
 
   // Preis pro Route: angreifen, normal, abschöpfen.
   const STUFEN = {
-    angreifen: { name: "Angreifen", kurz: "Billiger", icon: "⬇", preis: 0.82, spar: 1.75, familie: 1.4, geschaeft: 1.08, geniesser: 1.0 },
+    angreifen: { name: "Angreifen", kurz: "Billiger", icon: "⬇", preis: 0.86, spar: 1.75, familie: 1.4, geschaeft: 1.08, geniesser: 1.0 },
     normal: { name: "Normal", kurz: "Normal", icon: "●", preis: 1.0, spar: 1, familie: 1, geschaeft: 1, geniesser: 1 },
     abschoepfen: { name: "Abschöpfen", kurz: "Teurer", icon: "⬆", preis: 1.25, spar: 0.15, familie: 0.4, geschaeft: 0.85, geniesser: 0.95, geschaeftTreu: 0.92 },
   };
@@ -715,6 +728,25 @@
     const preis = gast === "geschaeft" && sv.treu && sf.geschaeftTreu ? sf.geschaeftTreu : sf[gast];
     return sv.gast[gast] * preis;
   }
+  // ---------- Schätzung neuer Strecken (2026-11-30) ----------
+  // Wer eine Strecke noch nicht fliegt, kennt ihre Reisenden nur ungefähr. Der Fehler ist je Strecke fest (zweimal
+  // nachsehen hilft nicht) und wird mit einem besseren Analysten kleiner. Vorschau, Kartenfarbe und Empfehlung rechnen
+  // alle mit derselben geschätzten Zahl. Fliegt man die Strecke, sieht man die echten Zahlen. Rivalen verschätzen sich
+  // auf ihre eigene Art (kiIrrtum).
+  let sicht = null;      // { pr, f }: Solange gesetzt, rechnet verteilen auf dieser Strecke mit f × Reisenden.
+  function sichtFuer(st, aid, a, b) {
+    if (aid !== SPIELER) return null;
+    const air = st.airlines[aid], pr = paar(a, b);
+    if (air.flotte.some((f) => f.linie && paar(f.linie.a, f.linie.b) === pr)) return null;
+    const breite = REGELN.schaetzFehler[(air.assistenten && air.assistenten.analyst) || 0];
+    return { pr, f: 1 + (hash("schaetz" + (st.schaetz || 0) + pr) * 2 - 1) * breite, breite };
+  }
+  function mitSicht(s, f, tun) {
+    const vorher = sicht;
+    sicht = s ? { pr: s.pr, f } : null;
+    try { return tun(); } finally { sicht = vorher; }
+  }
+  const reisendeAuf = (st, a, b, tag) => { const n = grundNachfrage(st, a, b, tag); return sicht && sicht.pr === paar(a, b) ? jeGast((g) => n[g] * sicht.f) : n; };
   function rechnung(st) {
     const c = cache.get(st) || {};
     const tag = tagVon(st);
@@ -883,7 +915,7 @@
   }
   // Eine Strecke: Gäste wählen nach Anziehung. Mehr Angebot holt mehr Leute in die Luft, aber nicht unbegrenzt.
   function verteilen(st, liste, tag) {
-    const n = grundNachfrage(st, liste[0].a, liste[0].b, tag);
+    const n = reisendeAuf(st, liste[0].a, liste[0].b, tag);
     // Häufigkeit zählt: ein Flug am Tag zieht weniger als zehn.
     const gewicht = (e, gast) => e.att[gast] * Math.min(1.25, 0.55 + 0.12 * e.fluege);
     // Nicht jeder Flug wird voll: Reisende wollen an bestimmten Tagen fliegen. Wollen genau so viele mit, wie Plätze da
@@ -948,7 +980,7 @@
     e.kosten.essen = e.gaeste * sv.kosten + 2 * (business * KLASSEN.business.service + first * KLASSEN.first.service) * sv.essenKosten * 0.5;
     e.kostenSumme = e.kosten.kerosin + e.kosten.gebuehr + e.kosten.crew + e.kosten.technik + e.kosten.miete + e.kosten.essen;
     e.gewinn = e.einnahmen - e.kostenSumme;
-    const n = grundNachfrage(st, e.a, e.b, tag);
+    const n = reisendeAuf(st, e.a, e.b, tag);
     e.nachfrage = summe(n); e.mischung = n;
     e.um.anteil = e.nachfrage > 0 ? um / e.nachfrage : 0;
   }
@@ -998,7 +1030,7 @@
       const rg = rechnung(st);
       let m = basisMerk.get(rg);
       if (!m) basisMerk.set(rg, m = {});
-      const k = aid + "|" + alt.id;
+      const k = aid + "|" + alt.id + (sicht ? "|" + sicht.pr + sicht.f : "");
       if (m[k] === undefined) m[k] = wirkungRoh(st, aid, { fid: alt.id, typ: alt.typ, kabine: alt.kabine, a: alt.linie.a, b: alt.linie.b, pa: alt.linie.pa, pb: alt.linie.pb, stufe: alt.linie.stufe || "normal" }).delta;
       r.delta -= m[k];
     }
@@ -1135,29 +1167,41 @@
     if (!plan.fid && a.geld < flugzeugPreis(plan.typ)) return "geld";
     return null;
   }
-  function vorschau(st, aid, plan) {
+  // mitSpanne: auch ausrechnen, zwischen welchen Werten der Gewinn liegen kann (zwei weitere Rechnungen).
+  function vorschau(st, aid, plan, mitSpanne) {
     const a = st.airlines[aid];
     const alt = plan.fid ? flugzeugVon(a, plan.fid) : null;
     const f = { id: plan.fid || "__neu", typ: plan.typ, kabine: plan.kabine || (alt ? alt.kabine : kabineStandard(plan.typ, a)), linie: { a: plan.a, b: plan.b, pa: plan.pa, pb: plan.pb, stufe: plan.stufe || "normal" } };
+    const s = sichtFuer(st, aid, plan.a, plan.b);
     // Ein vorhandenes Flugzeug fliegt dann nicht mehr seine alte Linie.
     let gemerkt = null;
     if (alt) { gemerkt = alt.linie; alt.linie = null; }
     geaendert(st);
-    const r = berechnen(st, tagVon(st), { aid, f });
+    const lauf = (x) => mitSicht(s, x, () => berechnen(st, tagVon(st), { aid, f }));
+    const r = lauf(s ? s.f : 1), e = r.linien[f.id];
+    // Die echte Zahl liegt immer in der Spanne: einmal mit den wenigsten, einmal mit den meisten Reisenden gerechnet.
+    let von = e.gewinn, bis = e.gewinn;
+    if (s && mitSpanne) { von = Math.min(von, lauf(s.f - s.breite).linien[f.id].gewinn); bis = Math.max(bis, lauf(s.f + s.breite).linien[f.id].gewinn); }
     if (alt) alt.linie = gemerkt;
     geaendert(st);
-    const e = r.linien[f.id];
-    const spanne = REGELN.spanne[(a.assistenten && a.assistenten.analyst) || 0];
-    const d = Math.max(1500, Math.abs(e.gewinn) * spanne);
     return {
       fluege: e.fluege, gaeste: e.gaeste, auslastung: e.auslastung, gewinn: e.gewinn, einnahmen: e.einnahmen, kosten: e.kostenSumme,
-      spanne: [e.gewinn - d, e.gewinn + d], preis: e.preis, km: e.km, takt: e.takt, fehler: pruefen(st, aid, plan),
+      spanne: [von, bis], geschaetzt: !!s, mischung: e.mischung, preis: e.preis, km: e.km, takt: e.takt, fehler: pruefen(st, aid, plan),
       kaufpreis: plan.fid ? 0 : flugzeugPreis(plan.typ), klassen: e.klassen, sitze: e.sitze,
       umsteiger: e.umsteiger || 0, umAnteil: e.um.anteil, umVon: e.umVon, umHub: e.um.hub.a ? plan.a : e.um.hub.b ? plan.b : null, umZiele: e.um.ziele,
       posten: e.kosten, kap: e.kap, nachfrage: e.nachfrage, faktor: { a: r.faktor[plan.a] ?? 1, b: r.faktor[plan.b] ?? 1 },
       rivalen: (r.angebote[paar(plan.a, plan.b)] || []).filter((x) => x.aid !== aid),
       buero: plan.fid ? 0 : verwaltung(a.flotte.length + 1) - verwaltung(a.flotte.length),     // so viel mehr Verwaltung kostet ein weiteres Flugzeug am Tag
     };
+  }
+  // Was bringt ein Plan der ganzen Airline am Tag? Der Gewinn der neuen Linie, dazu, was die eigenen anderen Linien
+  // gewinnen (Umsteiger) oder verlieren (Gäste, die jetzt hier fliegen), und für ein weiteres Flugzeug die zusätzliche
+  // Verwaltung. Neue Strecken rechnet der Spieler mit seiner Schätzung.
+  function netzWert(st, aid, plan) {
+    const s = sichtFuer(st, aid, plan.a, plan.b), n = st.airlines[aid].flotte.length;
+    rechnung(st);       // die echte Tagesrechnung zuerst, damit sie nicht mit der Schätzung gemerkt wird
+    const d = mitSicht(s, s ? s.f : 1, () => wirkung(st, aid, plan).delta);
+    return d - (plan.fid || !REGELN.netzBewertung ? 0 : verwaltung(n + 1) - verwaltung(n));
   }
   // Rat des Analysten: bester Platz an jedem Ende, bestes Flugzeug, beste Preisstufe.
   function rat(st, aid, a, b, fest) {
@@ -1169,6 +1213,7 @@
     // Alle bezahlbaren Typen ansehen (mit der schnellen Rechnung geht das), nicht nur die kleinsten und größten.
     for (const t of Object.keys(TYPEN)) if (kannStrecke(t, a, b) && TYPEN[t].preis <= air.geld) typen.push({ typ: t, fid: null });
     let best = null;
+    const wert = (plan, fid) => netzWert(st, aid, plan) - (fid ? 0 : flugzeugPreis(plan.typ) / 120);
     const platzWahl = (s) => ARTEN.filter((art) => frei(st, s, art, aid) > 0 || (fest && fest.fid && (() => { const f = flugzeugVon(air, fest.fid); return f && f.linie && ((f.linie.a === s && f.linie.pa === art) || (f.linie.b === s && f.linie.pb === art)); })()));
     const pas = fest && fest.pa ? [fest.pa] : platzWahl(a), pbs = fest && fest.pb ? [fest.pb] : platzWahl(b);
     const typWahl = fest && fest.typ ? typen.filter((x) => x.typ === fest.typ && (fest.fid ? x.fid === fest.fid : true)) : typen;
@@ -1176,10 +1221,22 @@
       const plan = { a, b, typ: t.typ, fid: t.fid, pa, pb, stufe };
       if (pruefen(st, aid, plan)) continue;
       // Ein neues Flugzeug muss sich lohnen: der Kaufpreis zählt mit (verteilt auf 120 Tage).
-      const wert = wirkung(st, aid, plan).delta - (t.fid ? 0 : flugzeugPreis(t.typ) / 120);
-      if (!best || wert > best.wert) best = { wert, plan };
+      const w = wert(plan, t.fid);
+      if (!best || w > best.wert) best = { wert: w, plan };
     }
-    if (best) best.v = vorschau(st, aid, best.plan);
+    // Ein Analyst schlägt für ein neues Flugzeug auch die Sitzklassen vor.
+    if (best && !best.plan.fid && aid === SPIELER && air.assistenten && air.assistenten.analyst && !(fest && fest.kabine)) {
+      const g = kabineGrenzen(best.plan.typ), std = kabineStandard(best.plan.typ, air);
+      let kb = null;
+      for (let b = 0; b <= g.business + 1e-9; b += 0.1) for (let f = 0; f <= g.first + 1e-9; f += 0.05) {
+        const kabine = { business: Math.round(b * 100) / 100, first: Math.round(f * 100) / 100 };
+        if (kabine.business === std.business && kabine.first === std.first) continue;
+        const w = wert({ ...best.plan, kabine }, null);
+        if (w > best.wert * 1.02 + 200 && (!kb || w > kb.wert)) kb = { wert: w, kabine };
+      }
+      if (kb) best = { wert: kb.wert, plan: { ...best.plan, kabine: kb.kabine } };
+    }
+    if (best) { best.v = vorschau(st, aid, best.plan); best.netz = best.wert + (best.plan.fid ? 0 : flugzeugPreis(best.plan.typ) / 120); }
     return best;
   }
 
@@ -1212,7 +1269,8 @@
     // Genau die Rechnung des Rats im Linien-Fenster: Flugzeug, Platz und Preis wie dort empfohlen.
     const r = rat(st, aid, von, nach, fest ? { fid: fest.id, typ: fest.typ } : null);
     if (!r) return { farbe: "grau", grund: "voll" };
-    return { farbe: streckenFarbe(r.v.gewinn, r.plan.typ), typ: r.plan.typ, fid: r.plan.fid, gewinn: r.v.gewinn, plan: r.plan };
+    const g = REGELN.netzBewertung ? r.netz : r.v.gewinn;
+    return { farbe: streckenFarbe(g, r.plan.typ), typ: r.plan.typ, fid: r.plan.fid, gewinn: g, plan: r.plan };
   }
 
   // Die zwei oder drei wichtigsten Gründe für eine geplante Linie, wichtigste zuerst. Keine Formel, keine Zahlenflut:
@@ -1375,7 +1433,7 @@
   // ---------- Assistenten ----------
   // Analyst: schätzt neue Linien genauer und empfiehlt. Controller: Wochenbericht mit Hinweisen.
   const ASSISTENTEN = {
-    analyst: { name: "Analyst", text: "Schätzt neue Linien und empfiehlt Platz, Flugzeug und Preis. Je mehr Sterne, desto genauer.", gehalt: { 1: 1500, 2: 3500, 3: 7000 } },
+    analyst: { name: "Analyst", text: "Schätzt neue Linien und empfiehlt Flugzeug, Preis, Platz und Sitzklassen. Je mehr Sterne, desto genauer.", gehalt: { 1: 1500, 2: 3500, 3: 7000 } },
     controller: { name: "Controller", text: "Schreibt jede Woche einen Bericht und zeigt, welche Linien Hilfe brauchen.", gehalt: { 1: 2000, 2: 2000, 3: 2000 } },
   };
   function einstellen(st, aid, rolle, sterne) {
@@ -1415,6 +1473,119 @@
     return { ok: true };
   }
   const drehkreuzeVon = (st, aid) => Object.keys(st.flughaefen).filter((s) => st.flughaefen[s].drehkreuz === aid);
+
+  // ---------- Chancen: leise Hinweise in den ersten Wochen ----------
+  // Hat der Spieler drei Tage nichts an Linien, Flugzeugen, Preisen oder Plätzen getan und gibt es wirklich etwas Lohnendes,
+  // das er aus der Kasse bezahlen kann, nennt das Spiel den Grund (nicht die fertige Lösung). Aktien und Kredite zählen
+  // nicht als Handlung. Derselbe Hinweis kommt erst wieder, wenn sich die Lage geändert hat.
+  const mitTat = (f) => function (st, aid) {
+    const r = f.apply(this, arguments);
+    if (aid === SPIELER && (r === true || (r && r.ok !== false))) st.tatTag = tagVon(st);
+    return r;
+  };
+  function chance(st) {
+    const R = REGELN, tag = tagVon(st), p = st.airlines[SPIELER];
+    if (!R.chancen || tag > R.chancenBis || st.ende || p.geld < 0) return null;
+    const linien = p.flotte.filter((f) => f.linie);
+    if (!linien.length) return null;
+    const c = st.chancen || (st.chancen = { tag: 0, alt: {} });
+    if (tag - (st.tatTag || 1) < R.chancenNach || (c.tag && tag - c.tag < R.chancenNach)) return null;
+    const rg = rechnung(st);
+    const neu = (x) => (c.alt[x.key] === x.sig ? null : x);
+    const sn = (s) => STADT[s].name;
+    // 1. Ein anderer Preis, der spürbar mehr bringt.
+    let best = null;
+    for (const f of linien) {
+      const e = rg.linien[f.id];
+      if (!e || tag - (f.seit || 0) < 2) continue;
+      const jetzt = f.linie.stufe || "normal";
+      for (const stufe of Object.keys(STUFEN)) {
+        if (stufe === jetzt) continue;
+        const d = wirkung(st, SPIELER, { a: f.linie.a, b: f.linie.b, typ: f.typ, fid: f.id, kabine: f.kabine, pa: f.linie.pa, pb: f.linie.pb, stufe }).delta;
+        if (d > 2500 && (!best || d > best.d)) best = { d, f, e, stufe, hoch: STUFEN[stufe].preis > STUFEN[jetzt].preis };
+      }
+    }
+    if (best) {
+      const s = sn(best.f.linie.a) + "–" + sn(best.f.linie.b);
+      const text = best.hoch
+        ? (best.e.auslastung > 0.9 ? "Deine Flüge " + s + " sind fast immer voll. Ein höherer Preis könnte sich dort lohnen." : "Auf " + s + " zahlen viele Gäste auch mehr. Ein höherer Preis könnte sich lohnen.")
+        : "Auf " + s + " bleiben viele Plätze leer. Ein günstigerer Preis könnte sie füllen.";
+      const x = neu({ art: "preis", key: "preis|" + best.f.id, sig: best.stufe, text, fid: best.f.id, stufe: best.stufe });
+      if (x) return x;
+    }
+    // 2. Gate statt Vorfeld oder umgekehrt.
+    best = null;
+    for (const f of linien) {
+      if (!rg.linien[f.id] || tag - (f.seit || 0) < 2) continue;
+      for (const [seite, stadt] of [["pa", f.linie.a], ["pb", f.linie.b]]) {
+        const art = f.linie[seite] === "gate" ? "vorfeld" : "gate";
+        if (frei(st, stadt, art, SPIELER) < 1) continue;
+        const plan = { a: f.linie.a, b: f.linie.b, typ: f.typ, fid: f.id, kabine: f.kabine, pa: f.linie.pa, pb: f.linie.pb, stufe: f.linie.stufe || "normal" };
+        plan[seite] = art;
+        const d = wirkung(st, SPIELER, plan).delta;
+        if (d > 2000 && (!best || d > best.d)) best = { d, f, stadt, art };
+      }
+    }
+    if (best) {
+      const text = best.art === "gate"
+        ? "In " + sn(best.stadt) + " steht dein Flugzeug auf dem Vorfeld lange am Boden. Am Gate ginge es schneller."
+        : "In " + sn(best.stadt) + " zahlst du viel Miete für das Gate. Das Vorfeld ist dort billiger.";
+      const x = neu({ art: "platz", key: "platz|" + best.f.id + "|" + best.stadt, sig: best.art, text, fid: best.f.id, stadt: best.stadt, platz: best.art });
+      if (x) return x;
+    }
+    // 3. Ein Drehkreuz, das bezahlbar ist und sich in etwa 100 Tagen bezahlt.
+    const eigene = [...new Set(linien.flatMap((f) => [f.linie.a, f.linie.b]))];
+    for (const s of eigene) {
+      if (drehkreuzMoeglich(st, SPIELER, s)) continue;
+      const preis = drehkreuzPreis(st, SPIELER, s);
+      if (preis > p.geld - 50000 || kiDrehkreuzNutzen(st, SPIELER, s) * 100 < preis) continue;
+      const x = neu({ art: "drehkreuz", key: "drehkreuz", sig: s, stadt: s, text: "In " + sn(s) + " hast du schon " + linienAm(st, SPIELER, s) + " Linien. Als Drehkreuz könnten dort Gäste umsteigen." });
+      if (x) return x;
+    }
+    // 4. Eine neue Linie mit einem Flugzeug, das die Kasse hergibt: erst grob alle Ziele, dann die besten genau.
+    const budget = p.geld - 50000;
+    const typen = Object.keys(TYPEN).filter((t) => TYPEN[t].preis <= budget);
+    if (!typen.length || c.alt.linie === p.flotte.length) return null;
+    const platz = (s) => (frei(st, s, "vorfeld", SPIELER) ? "vorfeld" : frei(st, s, "gate", SPIELER) ? "gate" : null);
+    const kand = [];
+    for (const von of eigene) {
+      const pa = platz(von);
+      if (!pa) continue;
+      for (const z of ALLE) {
+        const nach = z.id;
+        if (nach === von || entfernung(von, nach) < 250) continue;
+        const pb = platz(nach);
+        if (!pb) continue;
+        for (const typ of typen) {
+          if (!kannStrecke(typ, von, nach)) continue;
+          const w = schnell(st, SPIELER, von, nach, typ, pa, pb);
+          if (w > 0) kand.push({ von, nach, rang: w / TYPEN[typ].preis });
+        }
+      }
+    }
+    kand.sort((x, y) => y.rang - x.rang);
+    const gesehen = new Set();
+    for (const k of kand) {
+      const pr = paar(k.von, k.nach);
+      if (gesehen.has(pr)) continue;
+      gesehen.add(pr);
+      if (gesehen.size > 5) break;
+      const r = rat(st, SPIELER, k.von, k.nach, null);
+      if (!r || r.plan.fid || TYPEN[r.plan.typ].preis > budget) continue;
+      if (r.netz > 2000 && r.netz / TYPEN[r.plan.typ].preis > 1 / 110) {
+        const leer = !(rg.angebote[pr] || []).length;
+        return { art: "linie", key: "linie", sig: p.flotte.length, stadt: k.von, a: k.von, b: k.nach,
+          text: "Dein Geld reicht für ein weiteres Flugzeug. Ab " + sn(k.von) + " gibt es Ziele mit vielen Reisenden" + (leer ? ", die noch niemand anfliegt." : ".") };
+      }
+    }
+    return null;
+  }
+  function chanceGezeigt(st, c) {
+    const m = st.chancen || (st.chancen = { tag: 0, alt: {} });
+    m.tag = tagVon(st);
+    m.alt[c.key] = c.sig;
+  }
+
 
   // ---------- Firmenwert, Aktien, Übernahme ----------
   function firmenwert(st, aid) {
@@ -1468,7 +1639,18 @@
     return Object.entries(h).filter(([w]) => w !== "boerse" && w !== kaeufer && w !== SPIELER && st.airlines[w] && !st.airlines[w].weg)
       .map(([w, p]) => ({ wer: w, pct: p, aufschlag: abgabeAufschlag(st, w, ziel, kaeufer) })).sort((x, y) => x.aufschlag - y.aufschlag || y.pct - x.pct);
   }
+  // Aktien kaufen darf nur, wer ein Drehkreuz hat. Das gilt für alle. Solange der Spieler keins hat und sich also nicht
+  // wehren kann, kaufen Rivalen auch seine Anteile nicht.
+  function boerseOffen(st, aid) {
+    if (!REGELN.boerseAbDrehkreuz) return true;
+    for (const f of Object.values(st.flughaefen)) if (f.drehkreuz === aid) return true;
+    // Alte Spielstände: Wer schon Anteile hält oder wessen Anteile schon ein anderer hält, bleibt an der Börse.
+    if (Object.keys(st.aktien[aid].halter).some((w) => w !== aid && w !== "boerse" && st.aktien[aid].halter[w] > 0)) return true;
+    return st.reihenfolge.some((z) => z !== aid && st.aktien[z] && (st.aktien[z].halter[aid] || 0) > 0);
+  }
+  const boerseZu = (st, kaeufer, ziel) => !boerseOffen(st, kaeufer) || (ziel === SPIELER && kaeufer !== SPIELER && !boerseOffen(st, SPIELER));
   function aktienKaufbar(st, kaeufer, ziel) {
+    if (boerseZu(st, kaeufer, ziel)) return 0;
     return r2((st.aktien[ziel].halter.boerse || 0) + aktienQuellen(st, kaeufer, ziel).reduce((x, q) => x + q.pct, 0));
   }
   // Was kosten pct Prozent, und von wem kommen sie? { kosten, vonBoerse, teile: [{ wer, pct, aufschlag, preis }] }
@@ -1485,6 +1667,7 @@
     return { kosten, vonBoerse, teile, pct: r2(pct - Math.max(0, rest)) };
   }
   function aktienKaufen(st, kaeufer, ziel, pct) {
+    if (boerseZu(st, kaeufer, ziel)) return { ok: false, grund: "drehkreuz" };
     pct = r2(Math.min(pct, aktienKaufbar(st, kaeufer, ziel)));
     if (pct <= 0 || st.airlines[ziel].weg) return { ok: false, grund: "keine" };
     const k = st.airlines[kaeufer], r = kaufKosten(st, kaeufer, ziel, pct);
@@ -1640,7 +1823,7 @@
   function neuesSpiel(opt) {
     opt = opt || {};
     const st = {
-      version: 4, zeit: 0, rng: (opt.seed ?? Math.floor(Math.random() * 2 ** 31)) | 0, kerosin: 1,
+      version: 4, zeit: 0, rng: (opt.seed ?? Math.floor(Math.random() * 2 ** 31)) | 0, schaetz: opt.seed != null ? (opt.seed * 7919 + 13) | 0 : Math.floor(Math.random() * 1e9), kerosin: 1,
       airlines: {}, reihenfolge: [SPIELER], flughaefen: {}, aktien: {}, auktion: null, meldungen: [], berichte: [],
       ziel: 0, pleite: { stufe: 0, tage: 0 }, ende: null, stand: 0, platz: null,
       gegner: GEGNER[opt.gegner] ? opt.gegner : "mittel",
@@ -1731,7 +1914,7 @@
     // nach wie vielen Tagen das Flugzeug bezahlt ist. Am liebsten zwei kleine Flughäfen und lauter verschiedene. Wo das
     // nicht reicht (Ozeanien), darf ein Ende ein großer Flughafen sein oder sich ein Flughafen wiederholen.
     const out = [], genutzt = new Set();
-    const nimm = (x) => { const v = vorschau(st, SPIELER, x.plan); out.push({ plan: x.plan, gewinn: v.gewinn, spanne: v.spanne }); genutzt.add(x.plan.a); genutzt.add(x.plan.b); };
+    const nimm = (x) => { const v = vorschau(st, SPIELER, x.plan, true); out.push({ plan: x.plan, gewinn: v.gewinn, spanne: v.spanne }); genutzt.add(x.plan.a); genutzt.add(x.plan.b); };
     const [schnellste, langsamste] = REGELN.startTage;
     for (const [gross, streng, grenze] of [[false, true, langsamste], [true, true, langsamste], [true, false, langsamste], [true, true, Infinity], [true, false, Infinity]]) {
       for (const x of alle) {
@@ -1873,6 +2056,7 @@
     const eigene = new Set(a.flotte.filter((f) => f.linie).map((f) => paar(f.linie.a, f.linie.b)));
     const orte = new Set(a.flotte.filter((f) => f.linie).flatMap((f) => [f.linie.a, f.linie.b]));
     const kann = (s) => frei(st, s, "vorfeld", aid) + frei(st, s, "gate", aid) > 0;
+    const spitze = REGELN.einstiegSpitze ? new Set(rangliste(st).slice(0, 5).map((x) => x.aid).filter((x) => x !== aid)) : null;
     const liste = [];
     for (const [pr, angebote] of Object.entries(rg.angebote)) {
       if (eigene.has(pr)) continue;
@@ -1884,9 +2068,13 @@
       // Auffällig ist, wo viel verdient wird, wo teuer verkauft wird und was nah am eigenen Netz liegt.
       const teuer = angebote.some((e) => (flugzeugVon(st.airlines[e.aid], e.fid).linie.stufe) === "abschoepfen") ? 1.5 : 1;
       const nah = (orte.has(e0.a) || orte.has(e0.b) ? 2 : 1) * (STADT[e0.a].r === a.r || STADT[e0.b].r === a.r ? 1.5 : 0.6);
-      liste.push({ a: e0.a, b: e0.b, typ: angebote.slice().sort((x, y) => y.kap - x.kap)[0].typ, reiz: gewinn * teuer * nah * (0.5 + zufall(st)) });
+      liste.push({ a: e0.a, b: e0.b, typ: angebote.slice().sort((x, y) => y.kap - x.kap)[0].typ, reiz: gewinn * teuer * nah * (0.5 + zufall(st)), oben: !!spitze && (orte.has(e0.a) || orte.has(e0.b)) && angebote.some((e) => spitze.has(e.aid)) });
     }
     liste.sort((x, y) => y.reiz - x.reiz);
+    if (spitze && zufall(st) < REGELN.einstiegSpitze * g.reaktion) {
+      const i = liste.findIndex((x) => x.oben);
+      if (i > 0) liste.unshift(liste.splice(i, 1)[0]);
+    }
     const n = a.flotte.length, mehrBuero = verwaltung(n + 1) - verwaltung(n);
     const out = [];
     for (const k of liste.slice(0, Math.max(1, Math.round(REGELN.einstiegBlicke * g.klug)))) {
@@ -2138,7 +2326,8 @@
     const dran = ki.plan && ki.plan.art === "uebernahme" ? ki.plan.ziel : null;
     // Nach einer Übernahme ist erst einmal Ruhe: Die neue Flotte will eingegliedert sein.
     const satt = ki.uebernahme && tag - ki.uebernahme < 90;
-    if (dran || (!satt && zufall(st) < C.aktien)) {
+    const boerse = boerseOffen(st, aid);
+    if (boerse && (dran || (!satt && zufall(st) < C.aktien))) {
       const wert = firmenwert(st, aid);
       const ziele = st.reihenfolge.filter((x) => x !== aid && x !== SPIELER && !st.airlines[x].weg && (x === dran || (firmenwert(st, x) < wert * 0.25 && (st.airlines[x].r === a.r || anteil(st, aid, x) > 0))));
       ziele.sort((x, y) => (y === dran) - (x === dran) || firmenwert(st, x) - firmenwert(st, y));
@@ -2151,7 +2340,7 @@
     // Anteile am Spieler. Liegt die Mehrheit an der Börse, wird er bewertet wie jede andere Airline, auch wenn er gar nicht
     // fliegt und nur Geld und Beteiligungen hat. Sonst sind seine Anteile eine Geldanlage wegen der Dividende.
     const frei2 = st.aktien[SPIELER].halter.boerse || 0;
-    if (frei2 > 0 && g.jagd > 0 && (dran === SPIELER || zufall(st) < g.jagd * (C.aktien + 0.25))) {
+    if (boerse && boerseOffen(st, SPIELER) && frei2 > 0 && g.jagd > 0 && (dran === SPIELER || zufall(st) < g.jagd * (C.aktien + 0.25))) {
       const p = st.airlines[SPIELER];
       const r = kiUebernahmeRechnen(st, aid, SPIELER);
       if (r && r.nutzen > 0) sehen({ art: "aktien", kosten: r.kosten, nutzen: r.nutzen * (dran === SPIELER ? 1.3 : 1), ziel: SPIELER, fehlt: r.fehlt });
@@ -2599,10 +2788,10 @@
     flughafen, plaetzeGesamt, belegung, frei, platzListe, istVoll, miete,
     zielBewertung, gruende,
     kabineGrenzen, kabineStandard, sitzeVon, umsteigerVon, umHerkunft, takt, kannFliegen, kannStrecke, streckenFarbe, streckenTage, landeGrund, mindestKlasse, bodenzeit, vorfeldZeit, linienAm, flugzeugPreis, verkaufWert, flugzeugVon, freieFlugzeuge,
-    rechnung, berechnen, fixkosten, pruefen, vorschau, rat, linieAnlegen, tauschPreis, tauschGrund, tauschVorschau, flugzeugTauschen, platzWechseln, preisStufe, linieEinstellen, flugzeugVerkaufen, kabineSetzen, grundsatzSetzen, umbenennen,
-    einstellen, drehkreuzPreis, drehkreuzMoeglich, drehkreuzKaufen, drehkreuzeVon,
-    firmenwert, kurs, anteil, kaufPreis, verkaufErloes, kaufKosten, aktienQuellen, aktienKaufbar, aktienKaufen, aktienVerkaufen, kursTrend, aktie,
-    kreditRahmen, kreditAufnehmen, tilgen,
+    rechnung, berechnen, sichtFuer, netzWert, kiDrehkreuzNutzen, fixkosten, pruefen, vorschau, rat, linieAnlegen: mitTat(linieAnlegen), tauschPreis, tauschGrund, tauschVorschau, flugzeugTauschen: mitTat(flugzeugTauschen), platzWechseln: mitTat(platzWechseln), preisStufe: mitTat(preisStufe), linieEinstellen: mitTat(linieEinstellen), flugzeugVerkaufen: mitTat(flugzeugVerkaufen), kabineSetzen: mitTat(kabineSetzen), grundsatzSetzen, umbenennen,
+    einstellen, drehkreuzPreis, drehkreuzMoeglich, drehkreuzKaufen: mitTat(drehkreuzKaufen), drehkreuzeVon,
+    firmenwert, kurs, anteil, kaufPreis, verkaufErloes, kaufKosten, aktienQuellen, aktienKaufbar, aktienKaufen, aktienVerkaufen, boerseOffen, kursTrend, aktie,
+    chance, chanceGezeigt, kreditRahmen, kreditAufnehmen, tilgen,
     angebote, schnell, wirkung, kiNeueLinie, kiTag, kiPlanText, geaendert, stadtMischung, stadtArt, kiChancen, kiEinstiegPlanen, kiEinstiegAusfuehren, sonderDividende, einstiegeAuf, paar, GAESTE, GAST, summe, charakter, CHARAKTER, verwaltung,
     auktionBieten, auktionKi, auktionEnde, auktionAuto,
     zielStand, zielPruefen, rangliste, platz, kontinentVonSpieler, kontinentVonAirline, wochenbericht,

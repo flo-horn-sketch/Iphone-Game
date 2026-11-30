@@ -611,14 +611,12 @@
     hud.boerse = el("button", { class: "kachel rundknopf knopf-mit", onclick: () => zeigeBoerse(), "aria-label": "Börse" }, "💹");
     hud.frei = el("span", { class: "abzeichen" });
     hud.flotte = el("button", { class: "kachel linienknopf knopf-mit", onclick: () => (ui.tafel === "flotte" ? tafelZu() : zeigeFlotte()) }, "✈️ Flotte", hud.frei);
-    hud.ton = el("button", { class: "kachel rundknopf tonknopf", onclick: tonFenster, "aria-label": "Ton" });
     hud.menue = el("button", { class: "kachel rundknopf", onclick: menueZeigen, "aria-label": "Menü" }, "☰");
-    oben.append(hud.geldK, hud.uhr, hud.tempo, el("div", { class: "luecke" }), hud.platz, hud.boerse, hud.flotte, hud.ton, hud.menue);
+    oben.append(hud.geldK, hud.uhr, hud.tempo, el("div", { class: "luecke" }), hud.platz, hud.boerse, hud.flotte, hud.menue);
     hud.ziel = el("button", { class: "zielleiste", onclick: zielAntippen });
     hud.warn = el("div");
     hud.neu = el("button", { class: "neue-linie", onclick: () => zielWahlStarten(null, null) }, "+ Neue Linie");
     feld.append(oben, hud.ziel, hud.warn, hud.neu);
-    tonKnopf();
     hudAktualisieren();
   }
 
@@ -640,6 +638,7 @@
     hud.balken.style.width = ((st.zeit % 1) * 100).toFixed(1) + "%";
     textSetzen(hud.tempo, ui.tempo === 0 ? "❚❚" : "▶");
     hud.tempo.classList.toggle("pause", ui.tempo === 0);
+    hud.boerse.classList.toggle("zu", !L.boerseOffen(st, P));
     const pl = st.platz || L.platz(st);
     if (hud.platzSig !== pl) {
       hud.platzSig = pl;
@@ -822,6 +821,26 @@
     const m = el("div", { class: "meldung", text, onclick: () => m.remove() });
     feld.append(m);
     setTimeout(() => m.remove(), 4800);
+  }
+  // Eine Chance (L.chance): ein leiser Hinweis in den ersten Wochen, wenn der Spieler länger nichts getan hat und es
+  // wirklich etwas Lohnendes gibt. Er nennt den Grund, nicht die fertige Lösung. Antippen öffnet die passende Stelle.
+  let chanceGeprueft = -1;
+  function chancePruefen() {
+    if (!st || st.ende || tour || tippEl || ui.modal || ui.zielWahl || ui.tafel || finger.size || feld.querySelector(".meldung")) return;
+    const tag = L.tagVon(st);
+    if (tag === chanceGeprueft) return;
+    chanceGeprueft = tag;
+    const c = L.chance(st);
+    if (!c) return;
+    L.chanceGezeigt(st, c);
+    const m = el("button", { class: "meldung chance", onclick: () => {
+      m.remove();
+      if (c.art === "linie") zielWahlStarten(c.stadt, null);        // die Karte zeigt die lohnenden Ziele in Grün, wählen muss er selbst
+      else if (c.art === "drehkreuz") zeigeFlughafen(c.stadt);
+      else if (c.fid && L.flugzeugVon(ich(), c.fid)) zeigeLinie(c.fid);
+    } }, el("span", { class: "chance-text", text: c.text }), el("span", { class: "chance-los", text: "Ansehen" }));
+    feld.append(m);
+    setTimeout(() => m.remove(), 14000);
   }
 
   // ---------- Flughafen von oben ----------
@@ -1014,9 +1033,9 @@
   function linieZeichnen(empf, start) {
     const p = ich(), plan = ui.plan;
     const km = L.entfernung(plan.a, plan.b);
-    const v = L.vorschau(st, P, plan);
+    const v = L.vorschau(st, P, plan, true);
     const analyst = (p.assistenten && p.assistenten.analyst) || 0;
-    const n = L.grundNachfrage(st, plan.a, plan.b, L.tagVon(st));
+    const n = v.mischung;       // bei einer neuen Strecke geschätzt, wie alles in diesem Fenster
     const neu = () => linieZeichnen(empf, start);
     const marke = (gleich) => (analyst && empf && gleich ? el("span", { class: "empf", text: "✨ Analyst" }) : null);
     // 1 Flugzeug: eigene freie zuerst, dann kaufen.
@@ -1031,7 +1050,7 @@
       if (lg) return el("button", { class: "fz-wahl gesperrt", onclick: () => meldung(t.kurz + ": " + GRUND[lg] + ".") },
         el("span", { class: "fz-wahl-bild" }, flugzeugBild(typ, "✈️")),
         el("b", { text: t.kurz }), el("small", { text: t.sitze + " Sitze" }), el("small", { class: "minus", text: LANDE_KURZ[lg] }));
-      return el("button", { class: "fz-wahl" + (an ? " an" : "") + (zuTeuer ? " teuer" : ""), onclick: () => { plan.typ = typ; plan.fid = fid || null; neu(); } },
+      return el("button", { class: "fz-wahl" + (an ? " an" : "") + (zuTeuer ? " teuer" : ""), onclick: () => { if (plan.typ !== typ) delete plan.kabine; plan.typ = typ; plan.fid = fid || null; neu(); } },
         el("span", { class: "fz-wahl-bild" }, flugzeugBild(typ, "✈️")),
         el("b", { text: t.kurz }), el("small", { text: t.sitze + " Sitze" }),
         el("small", { class: fid ? "plus" : zuTeuer ? "minus" : "", text: fid ? "deins, frei" : geld(t.preis) }),
@@ -1054,7 +1073,9 @@
         L.STUFEN[k].kurz, el("small", { text: Math.round(L.ticket(km) * L.profil(p).preis * L.STUFEN[k].preis) + " €" }), marke(empf && empf.stufe === k))));
     const fehler = v.fehler;
     const kaufText = fehler ? GRUND[fehler] || "Geht nicht" : plan.fid ? "Linie eröffnen" : "Kaufen und Linie eröffnen · " + geld(v.kaufpreis);
-    const spanneText = analyst >= 3 ? geld(v.gewinn, true) : geldSpanne(v.spanne[0], v.spanne[1]);
+    // Liegt die Spanne eng beieinander (volles Flugzeug, sehr guter Analyst), reicht eine Zahl.
+    const eng = !v.geschaetzt || v.spanne[1] - v.spanne[0] < Math.max(2000, Math.abs(v.gewinn) * 0.08);
+    const spanneText = eng ? geld(v.gewinn, true) : geldSpanne(v.spanne[0], v.spanne[1]);
     const g = v.gewinn;
     fenster("linie", strecke2(plan.a, plan.b), (start && start.zuerst ? "Deine erste Linie · " : "Neue Linie · ") + km.toLocaleString("de-DE") + " km · etwa " + Math.round(L.summe(n)) + " Reisende am Tag", [
       el("div", { class: "li-spalten" },
@@ -1067,17 +1088,17 @@
           el("div", { class: "k", text: "3 Platz an beiden Enden" }),
           el("div", { class: "pl-reihe" }, platzWahl("pa"), platzWahl("pb")),
           el("div", { class: "blass mini", text: L.vorfeldZeit(plan.typ) ? "Vorfeld: billig, aber die " + L.TYPEN[plan.typ].kurz + " steht dort je Halt " + Math.round(L.vorfeldZeit(plan.typ) * 60) + " Min länger (Bus). Gate: teurer, mehr Flüge, lohnt auf vollen Linien." : "Vorfeld: billig, die " + L.TYPEN[plan.typ].kurz + " verliert dort keine Zeit. Gate: teurer, lohnt erst mit größeren Flugzeugen." }),
-          detailsKabine(plan, neu)),
+          detailsKabine(plan, neu, analyst && empf && empf.typ === plan.typ ? empf.kabine : null)),
         el("div", { class: "li-rechts" },
           el("div", { class: "k", text: "So fliegt die Linie" }),
           el("div", { class: "li-zahl" }, el("b", { text: (Math.round(v.fluege * 10) / 10).toLocaleString("de-DE") }), el("small", { text: "Flüge am Tag" })),
-          el("div", { class: "li-zahl" }, el("b", { text: Math.round(v.gaeste).toLocaleString("de-DE") }), el("small", { text: "Gäste am Tag" })),
+          el("div", { class: "li-zahl" }, el("b", { text: Math.round(v.gaeste).toLocaleString("de-DE") }), el("small", { text: v.geschaetzt ? "Gäste am Tag (geschätzt)" : "Gäste am Tag" })),
           el("div", { class: "auslastung" }, el("i", { style: { width: Math.round(Math.min(1, v.auslastung) * 100) + "%", background: v.auslastung > 0.9 ? "#4ADE80" : v.auslastung > 0.6 ? "#FACC15" : "#F87171" } })),
           el("small", { class: "blass", text: v.auslastung > 0.97 ? "Immer voll: ein größeres Flugzeug oder teurer lohnt sich" : Math.round(v.auslastung * 100) + " % der Sitze besetzt" }),
-          el("div", { class: "li-gewinn" }, el("small", { class: "blass", text: analyst ? "Gewinn am Tag (Analyst)" : "Gewinn am Tag (grob geschätzt)" }),
+          el("div", { class: "li-gewinn" }, el("small", { class: "blass", text: !v.geschaetzt ? "Gewinn am Tag" : analyst ? "Gewinn am Tag (Analyst schätzt)" : "Gewinn am Tag (grob geschätzt)" }),
             el("b", { class: "zahl", style: { color: zahlFarbe(g, plan.typ) }, text: spanneText })),
           v.buero > 0 ? el("small", { class: "blass mini", text: "Dazu Verwaltung: " + geld(-v.buero, true) + " am Tag (wächst mit der Flotte)" }) : null,
-          analyst ? null : el("small", { class: "blass mini", text: "Ein Analyst schätzt genauer und empfiehlt. Einstellen unter Meine Airline." }),
+          !v.geschaetzt ? null : el("small", { class: "blass mini", text: analyst >= 3 ? "Genau weiß man es erst, wenn die Linie fliegt." : analyst ? "Genau weiß man es erst, wenn die Linie fliegt. Ein besserer Analyst schätzt genauer." : "Genau weiß man es erst, wenn die Linie fliegt. Ein Analyst schätzt genauer und empfiehlt. Einstellen unter Meine Airline." }),
           el("button", { class: "hauptknopf", disabled: !!fehler, onclick: () => {
             const r = L.linieAnlegen(st, P, plan);
             if (!r.ok) { meldung(GRUND[r.grund] || "Geht nicht"); return; }
@@ -1164,13 +1185,14 @@
         el("button", { text: "+", disabled: wert >= max - 1e-9 ? "" : null, onclick: () => tun(auf(wert + schritt)) })));
   }
   // Sitzklassen, unter "Details" (Florian: Standard nur Strecke, Flugzeug, Preis).
-  function detailsKabine(plan, neu) {
+  function detailsKabine(plan, neu, rat) {
     const g = L.kabineGrenzen(plan.typ);
     if (!g.business && !g.first) return null;
     const k = plan.kabine || (plan.fid ? L.flugzeugVon(ich(), plan.fid).kabine : L.kabineStandard(plan.typ, ich()));
     const offen = !!ui.detailsOffen;
     return el("div", { class: "details" + (offen ? " offen" : "") },
-      el("button", { class: "details-kopf", onclick: () => { ui.detailsOffen = !offen; neu(); } }, (offen ? "▼" : "▶") + " Details: Sitzklassen"),
+      el("button", { class: "details-kopf", onclick: () => { ui.detailsOffen = !offen; neu(); } }, (offen ? "▼" : "▶") + " Details: Sitzklassen",
+        rat && Math.abs(rat.business - k.business) < 1e-9 && Math.abs(rat.first - k.first) < 1e-9 ? el("span", { class: "empf", style: { position: "static", marginLeft: "8px" }, text: "✨ Analyst" }) : null),
       offen ? el("div", { class: "details-rumpf" },
         el("small", { class: "blass", text: "Business braucht doppelt so viel Platz wie Economy, First dreimal so viel. Die meisten Gäste fliegen Economy." }),
         klassenZaehler("Business", "business", k.business, g.business, plan.typ, (x) => { plan.kabine = { ...k, business: x }; neu(); }),
@@ -1397,6 +1419,8 @@
   for (let x = 0.25; x <= 20.0001; x += 0.25) MENGEN.push(Math.round(x * 100) / 100);
   function zeigeBoerse(wahl) {
     const p = ich();
+    // Die Börse öffnet mit dem ersten Drehkreuz. Wer pleite ist, darf trotzdem eigene Anteile verkaufen.
+    if (!L.boerseOffen(st, P) && !(wahl === P && p.geld < 0)) { tippZeigen("Die Börse öffnet mit deinem ersten Drehkreuz. Dann kannst du Anteile kaufen, und Rivalen auch deine.", hud.boerse, "unten", "OK"); return; }
     ui.boerse = ui.boerse || { wahl: null, menge: 5 };
     if (wahl) ui.boerse.wahl = wahl;
     const liste = st.reihenfolge.filter((aid) => !st.airlines[aid].weg).sort((x, y) => (y === P) - (x === P) || L.kurs(st, y) - L.kurs(st, x));
@@ -1612,7 +1636,8 @@
       punkt("✈️", "Meine Airline", () => meineAirline("airline")),
       punkt("📊", "Statistik", statistikZeigen),
       punkt("📋", "Letzter Wochenbericht", () => berichtZeigen(st.berichte[st.berichte.length - 1])),
-      punkt("💾", "Spielstände", plaetzeFenster));
+      punkt("💾", "Spielstände", plaetzeFenster),
+      punkt(!window.Ton || window.Ton.an ? "🔊" : "🔇", "Ton", tonFenster));
     feld.append(m);
     const weg = (e) => {
       if (m.isConnected && !m.contains(e.target) && !hud.menue.contains(e.target)) m.remove();
@@ -1720,7 +1745,7 @@
     }
     if (st.auktion && !auk) wennFingerWeg(auktionPruefen);
     fliegerZeichnen();
-    if (jetzt - letzteHud > 250) { hudAktualisieren(); tippAusrichten(); hinweisePruefen(); letzteHud = jetzt; }
+    if (jetzt - letzteHud > 250) { hudAktualisieren(); tippAusrichten(); hinweisePruefen(); chancePruefen(); letzteHud = jetzt; }
     if (jetzt - letztesSpeichern > 5000) { speichern(); letztesSpeichern = jetzt; }
   }
 
@@ -1911,18 +1936,13 @@
     ui.letzterAbschluss = st.letzterTag && st.letzterTag.tag;
     ui.letzteMeldung = st.meldungen.length ? st.meldungen[st.meldungen.length - 1].id : 0;
   }
-  function tonKnopf() {
-    const an = !window.Ton || window.Ton.an;
-    hud.ton.classList.toggle("aus", !an);
-    hud.ton.replaceChildren(icon(an ? "🔊" : "🔇"));
-  }
-  // Kleines Fenster unter dem Lautsprecher: zwei Schalter, Töne und Hintergrundklang.
+  // Kleines Fenster aus dem Menü: zwei Schalter, Töne und Hintergrundklang (der Knopf oben ist weg, Florian 2026-11-30).
   function tonFenster() {
     const alt = feld.querySelector(".tonfenster");
     if (alt) { alt.remove(); return; }
     if (!window.Ton) return;
     const T = window.Ton;
-    const zeile = (zeichen, text, an, f) => el("button", { class: "ton-zeile" + (an ? " an" : ""), onclick: () => { f(); tonKnopf(); fenster.remove(); tonFenster(); } },
+    const zeile = (zeichen, text, an, f) => el("button", { class: "ton-zeile" + (an ? " an" : ""), onclick: () => { f(); fenster.remove(); tonFenster(); } },
       el("span", { class: "gross-icon" }, icon(zeichen)), el("span", { text }), el("span", { class: "schieber" }, el("i")));
     const fenster = el("div", { class: "tonfenster" },
       zeile(T.an ? "🔊" : "🔇", "Töne", T.an, () => T.anSetzen(!T.an)),
@@ -1930,7 +1950,7 @@
     feld.append(fenster);
     // Tippen daneben schließt das Fenster.
     const weg = (e) => {
-      if (fenster.isConnected && !fenster.contains(e.target) && !hud.ton.contains(e.target)) fenster.remove();
+      if (fenster.isConnected && !fenster.contains(e.target)) fenster.remove();
       if (!fenster.isConnected) document.removeEventListener("pointerdown", weg, true);
     };
     document.addEventListener("pointerdown", weg, true);
@@ -2194,7 +2214,7 @@
     if (z && z.id === "gross" && linien.length >= 2 && hinweis("ziel-gross", "Nächstes Ziel: ein großer Flughafen. Dort warten viel mehr Reisende, aber Miete und Gebühren sind hoch. Tipp: erst ein etwas größeres Flugzeug.", () => hud.ziel, { seite: "oben" })) return;
     if (z && z.id === "drehkreuz" && hinweis("ziel-drehkreuz", "Nächstes Ziel: dein erstes Drehkreuz. Das geht nur an großen Flughäfen" + (linienZahl() ? ", an denen du schon " + linienZahl() + " eigene Linien hast" : "") + ". Tippe dort auf den Flughafen.",
       () => hud.ziel, { seite: "oben", bilder: [["🔁", "mehr Umsteiger"], ["🛡️", "Platz sicher"], ["💶", "weniger Miete"]] })) return;
-    if ((tag >= 12 || (z && z.id === "uebernahme")) && hinweis("boerse", "Alle Airlines sind Aktiengesellschaften. Hier an der Börse kaufst du Anteile von Rivalen, und sie von dir.", () => hud.boerse,
+    if (L.boerseOffen(st, P) && hinweis("boerse", "Alle Airlines sind Aktiengesellschaften. Hier an der Börse kaufst du Anteile von Rivalen, und sie von dir.", () => hud.boerse,
       { bilder: [["💹", "Anteile kaufen"], ["🪙", "Dividende"], ["🏆", "ab " + R.mehrheit + " %: übernommen"]] })) return;
     if (linien.length >= 3 && !(p.assistenten && (p.assistenten.analyst || p.assistenten.controller)) && hinweis("assistenten", "Tipp: Unter „Meine Airline“ stellst du Assistenten ein. Ein Analyst schätzt neue Linien genauer, ein Controller sagt dir jede Woche, wo es hakt.", () => hud.geldK)) return;
     if (st.berichte && st.berichte.length && hinweis("woche", "Die erste Woche ist um. Im Menü findest du den Wochenbericht und die Statistik.", () => hud.menue)) return;

@@ -4,6 +4,11 @@ const assert = require("node:assert/strict");
 const L = require("../airline/airline-logik.js");
 const K = require("../airline/airline-karte.js");
 const P = L.SPIELER;
+// Die meisten Tests prüfen die Regeln mit den echten Zahlen. Wie ungenau der Spieler neue Strecken schätzt, hat eigene Tests.
+const SCHAETZ = { ...L.REGELN.schaetzFehler };
+L.REGELN.schaetzFehler = { 0: 0, 1: 0, 2: 0, 3: 0 };
+// Ebenso die Börse: Die Aktien-Tests brauchen kein Drehkreuz, die Regel "erst ab Drehkreuz" hat einen eigenen Test.
+L.REGELN.boerseAbDrehkreuz = false;
 
 const neu = (opt) => L.neuesSpiel(Object.assign({ seed: 7, gegner: "mittel", airline: 2 }, opt));
 function mitLinie(opt) {
@@ -873,4 +878,106 @@ test("First in Schritten von einem Prozentpunkt", () => {
   const s = L.sitzeVon(p, L.flugzeugVon(p, r.fid));
   assert.ok(Math.abs(L.flugzeugVon(p, r.fid).kabine.first - 0.03) < 1e-9);
   assert.ok(s.first > 2 && s.first < 4);
+});
+
+test("Schätzung: Neue Strecken kennt man nur ungefähr, ein Analyst schätzt genauer, die echte Zahl liegt in der Spanne", () => {
+  L.REGELN.schaetzFehler = SCHAETZ;
+  try {
+    const st = neu();
+    const p = st.airlines[P];
+    p.geld = 1e8;
+    const plaene = L.ALLE.filter((c) => c.id !== "frankfurt" && L.kannStrecke("falke", "frankfurt", c.id)).slice(0, 25)
+      .map((c) => ({ a: "frankfurt", b: c.id, typ: "falke", pa: "vorfeld", pb: "vorfeld", stufe: "normal" })).filter((pl) => !L.pruefen(st, P, pl));
+    const echt = plaene.map((pl) => L.wirkung(st, P, pl).delta);       // wirkung rechnet ohne Schätzfehler
+    const fehler = (sterne) => {
+      p.assistenten = { analyst: sterne }; L.geaendert(st);
+      let summe = 0;
+      plaene.forEach((pl, i) => {
+        const v = L.vorschau(st, P, pl, true);
+        assert.ok(v.geschaetzt);
+        assert.ok(v.spanne[0] <= echt[i] + 1 && echt[i] - 1 <= v.spanne[1], pl.b + ": " + v.spanne + " echt " + echt[i]);
+        assert.ok(v.spanne[0] <= v.gewinn && v.gewinn <= v.spanne[1]);
+        // Zweimal nachsehen ändert nichts.
+        assert.equal(L.vorschau(st, P, pl).gewinn, v.gewinn);
+        summe += Math.abs(v.gewinn - echt[i]);
+      });
+      return summe / plaene.length;
+    };
+    const ohne = fehler(0), eins = fehler(1), drei = fehler(3);
+    assert.ok(ohne > 500, "ohne Analyst liegt die Schätzung daneben: " + ohne);
+    assert.ok(eins < ohne && drei < eins * 0.5, ohne + " > " + eins + " > " + drei);
+    // Fliegt man die Strecke, gibt es nichts mehr zu schätzen.
+    p.assistenten = {};
+    const r = L.linieAnlegen(st, P, plaene[0]);
+    assert.ok(r.ok);
+    assert.equal(L.sichtFuer(st, P, plaene[0].a, plaene[0].b), null);
+    // Rivalen betrifft das nicht.
+    assert.equal(L.sichtFuer(st, st.reihenfolge.find((x) => x !== P), "frankfurt", "rom"), null);
+  } finally { L.REGELN.schaetzFehler = { 0: 0, 1: 0, 2: 0, 3: 0 }; }
+});
+
+test("Analyst schlägt die Sitzklassen vor, ohne Analyst bleibt es beim Standard", () => {
+  const st = neu();
+  const p = st.airlines[P];
+  p.geld = 1e9;
+  const ohne = L.rat(st, P, "london", "newyork", { typ: "a350" });
+  assert.equal(ohne.plan.kabine, undefined);
+  p.assistenten = { analyst: 2 }; L.geaendert(st);
+  const mit = L.rat(st, P, "london", "newyork", { typ: "a350" });
+  assert.ok(mit.plan.kabine, "Vorschlag für London–New York");
+  const g = L.kabineGrenzen("a350");
+  assert.ok(mit.plan.kabine.business <= g.business + 1e-9 && mit.plan.kabine.first <= g.first + 1e-9);
+  assert.ok(mit.v.gewinn > L.vorschau(st, P, { ...mit.plan, kabine: undefined }).gewinn);
+});
+
+test("Börse: Aktien gibt es erst mit dem ersten Drehkreuz, für Spieler und Rivalen", () => {
+  L.REGELN.boerseAbDrehkreuz = true;
+  try {
+    const st = neu();
+    const r = st.reihenfolge.find((x) => x !== P), z = st.reihenfolge.find((x) => x !== P && x !== r);
+    st.airlines[P].geld = 1e9; st.airlines[r].geld = 1e9;
+    // Ohne Drehkreuz: nichts zu kaufen, auch nicht die eigenen Anteile.
+    assert.equal(L.boerseOffen(st, P), false);
+    assert.equal(L.aktienKaufbar(st, P, z), 0);
+    assert.deepEqual([L.aktienKaufen(st, P, z, 5).ok, L.aktienKaufen(st, P, z, 5).grund], [false, "drehkreuz"]);
+    assert.equal(L.aktienKaufen(st, P, P, 5).ok, false);
+    assert.equal(L.aktienKaufen(st, r, z, 5).ok, false);
+    // Ein Rivale mit Drehkreuz darf kaufen, aber nicht beim Spieler, solange der sich nicht wehren kann.
+    L.flughafen(st, "paris").drehkreuz = r;
+    assert.ok(L.aktienKaufen(st, r, z, 5).ok);
+    assert.deepEqual([L.aktienKaufen(st, r, P, 5).ok, L.aktienKaufen(st, r, P, 5).grund], [false, "drehkreuz"]);
+    // Mit dem eigenen Drehkreuz öffnet die Börse in beide Richtungen.
+    L.flughafen(st, "frankfurt").drehkreuz = P;
+    assert.equal(L.boerseOffen(st, P), true);
+    assert.ok(L.aktienKaufen(st, P, z, 5).ok);
+    assert.ok(L.aktienVerkaufen(st, P, P, 20).ok);
+    assert.ok(L.aktienKaufen(st, r, P, 5).ok);
+    // Alter Spielstand: Hält schon ein Rivale Anteile am Spieler, darf der Spieler auch ohne Drehkreuz zurückkaufen.
+    const alt = neu();
+    alt.airlines[P].geld = 1e9;
+    alt.aktien[P].halter = { [P]: 70, boerse: 10, r1: 20 };
+    assert.equal(L.boerseOffen(alt, P), true);
+    assert.ok(L.aktienKaufen(alt, P, P, 5).ok);
+  } finally { L.REGELN.boerseAbDrehkreuz = false; }
+});
+
+test("Chancen: leiser Hinweis erst nach drei Tagen ohne Handlung, nicht doppelt und nur in den ersten Wochen", () => {
+  const { st } = mitLinie();
+  st.airlines[P].geld = 5000000;
+  assert.equal(L.chance(st), null, "direkt nach einer Handlung kommt kein Hinweis");
+  tage(st, 4);
+  const c = L.chance(st);
+  assert.ok(c && c.text && ["preis", "platz", "drehkreuz", "linie"].includes(c.art), "nach vier ruhigen Tagen mit voller Kasse gibt es einen Hinweis");
+  L.chanceGezeigt(st, c);
+  assert.equal(L.chance(st), null, "nicht gleich der nächste Hinweis");
+  tage(st, 4);
+  const d = L.chance(st);
+  assert.ok(!d || d.key !== c.key || d.sig !== c.sig, "derselbe Hinweis kommt bei gleicher Lage nicht noch einmal");
+  // Eine Handlung des Spielers setzt die Wartezeit zurück.
+  const f = st.airlines[P].flotte[0];
+  assert.ok(L.preisStufe(st, P, f.id, f.linie.stufe === "normal" ? "abschoepfen" : "normal"));
+  assert.equal(st.tatTag, L.tagVon(st));
+  assert.equal(L.chance(st), null);
+  tage(st, 30);
+  assert.equal(L.chance(st), null, "nach Tag 30 kommen keine Hinweise mehr");
 });
