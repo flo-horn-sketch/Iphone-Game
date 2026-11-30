@@ -1398,3 +1398,41 @@ test("Wartung senkt die verfügbaren Flüge und die Karte meldet den Ausfall", (
   assert.ok(L.position(st,P,st.airlines[P].flotte[0]).inWartung);
   assert.ok(L.rechnung(st).linien[fid].fluege < normal);
 });
+
+test("Mehrheitskauf tauscht die Minderheit wertgleich in Käuferanteile", () => {
+  const st = neu({drehkreuz:"frankfurt"}), z = "r1", k = st.airlines[P];
+  k.geld = 50000000;
+  st.aktien[z].halter = { [z]: 39, boerse: 60, r2: 1 };
+  st.airlines.r2.anteile[z] = 1;
+  k.abteilungen = {finanzen:2};
+  assert.equal(L.aktienKaufen(st,P,z,51).grund,"finanzen");
+  k.abteilungen.finanzen = 3;
+  const v = L.uebernahmeVorschau(st,P,z,51), geld = st.airlines[z].geld;
+  const vorher = k.geld, kauf = L.aktienKaufen(st,P,z,51);
+  assert.ok(kauf.ok);
+  assert.equal(st.airlines[z].weg.von,P);
+  assert.equal(k.geld,vorher-kauf.kosten+geld);
+  assert.equal(k.geld > 0,true);
+  assert.ok(Math.abs(L.anteil(st,P,P)-v.eigenerAnteil)<1e-8);
+  assert.ok(Math.abs(Object.values(st.aktien[P].halter).reduce((a,b)=>a+b,0)-100)<1e-8);
+  assert.ok(st.aktien[P].halter["gruender-r1"] > 0);
+  assert.equal(st.airlines.r2.anteile[P],v.halter.r2);
+  assert.equal(st.airlines.r2.anteile[z],undefined);
+});
+
+test("Preisvorschau verändert keinen Spielstand und fremde Linie behält ihre Eingaben", () => {
+  const st = neu({drehkreuz:"frankfurt"}), a = st.airlines[P];
+  a.geld = 15000000;
+  const [eins,zwei] = L.angebote(st,"europa");
+  const {fid} = L.linieAnlegen(st,P,eins.plan);
+  const andere = L.linieAnlegen(st,P,zwei.plan).fid;
+  const vorher = JSON.stringify(st);
+  L.vorschau(st,P,{...eins.plan,fid,ticketpreis:99},true);
+  assert.equal(JSON.stringify(st),vorher);
+  L.abteilungKaufen(st,P,"analyse");
+  const id = L.analyseStarten(st,P,{...eins.plan,fid});
+  st.zeit += 2;
+  assert.equal(L.empfehlungUebernehmen(st,P,id,andere,"preis"),false);
+  assert.ok(L.empfehlungUebernehmen(st,P,id,fid,"preis"));
+  assert.equal(a.flotte.find(f=>f.id===fid).linie.ticketpreis,L.analyseErgebnis(st,P,id).ticketpreis);
+});

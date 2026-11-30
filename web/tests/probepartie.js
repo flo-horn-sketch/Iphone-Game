@@ -20,6 +20,12 @@ function botZug(st, opt) {
   const tag = L.tagVon(st);
   if (p.hq && p.flotte.length >= L.flottenGrenze(st, P).max) L.hqAusbauen(st, P);
   if (p.hq && !L.frei(st, p.basis, "gate", P) && p.geld > 1500000) L.gateAnbauen(st, P);
+  if (p.hq && p.geld > 1500000) {
+    for (const id of ["analyse","finanzen","business","wartung","tanklager","eco","kueche","schulung","first"]) {
+      const stufe = p.abteilungen?.[id] ?? (id === "eco" ? 1 : 0), neu = L.ABTEILUNGEN[id].stufen[stufe];
+      if (neu && neu.abHq <= p.hq && neu.preis < 0.12*p.geld) { L.abteilungKaufen(st,P,id); break; }
+    }
+  }
   if (p.geld < 0) L.kreditAufnehmen(st, P, -p.geld + 300000);
   const gewinn = p.verlauf.length ? p.verlauf.slice(-3).reduce((x, y) => x + y.gewinn, 0) / Math.min(3, p.verlauf.length) : 0;
   // Verlustlinien: erst billiger oder teurer versuchen, dann einstellen.
