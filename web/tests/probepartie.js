@@ -84,15 +84,7 @@ function botZug(st, opt) {
       }
     } else opt.merk.ziel4 = null;
   }
-  // Kleine Flugzeuge, die weniger bringen, als die Verwaltung für sie kostet: verkaufen (und später größer kaufen).
-  if (p.flotte.length > L.REGELN.verwaltungAb + 2) {
-    const mehr = L.verwaltung(p.flotte.length) - L.verwaltung(p.flotte.length - 1);
-    const schwach = p.flotte.filter((f) => f.linie && rg.linien[f.id] && tag - (f.seit || 0) > 6 && rg.linien[f.id].gewinn < mehr * 0.8).sort((x, y) => rg.linien[x.id].gewinn - rg.linien[y.id].gewinn)[0];
-    if (schwach) L.flugzeugVerkaufen(st, P, schwach.id);
-  }
   // Freie Flugzeuge wieder einsetzen, sonst verkaufen.
-  const n = p.flotte.length;
-  const buero = L.verwaltung(n + 1) - L.verwaltung(n);
   const suche = (fid, typFest) => {
     const kandidaten = [];
     for (let i = 0; i < 16; i++) {
@@ -116,7 +108,7 @@ function botZug(st, opt) {
       const typen = typFest ? [typFest] : Object.keys(L.TYPEN).filter((t) => L.TYPEN[t].preis <= Math.max(p.geld, 0) * 2.5 + 1500000);
       for (const typ of typen) {
         if (!L.kannStrecke(typ, von, nach)) continue;
-        const w = L.schnell(st, P, von, nach, typ, pa, pb) - (fid ? 0 : buero);
+        const w = L.schnell(st, P, von, nach, typ, pa, pb);
         let gewicht=1;
         if(opt.strategie==="Billig" && p.flotte.some(f=>f.typ===typ)) gewicht=1.5;
         if(opt.strategie==="Regional" && (L.STADT[von].k===1 || L.STADT[nach].k===1)) gewicht=1.7;
@@ -131,8 +123,8 @@ function botZug(st, opt) {
     for (const k of kandidaten.slice(0, 3)) {
       const r = L.rat(st, P, k.von, k.nach, { typ: k.typ, fid });
       if (!r) continue;
-      // Was die Linie der ganzen Airline bringt (Verwaltung ist in r.netz schon abgezogen).
-      const netto = L.REGELN.netzBewertung ? r.netz : r.v.gewinn - (fid ? 0 : buero);
+      // Was die Linie der ganzen Airline bringt (mit Umsteigern und verlorenen Gästen auf eigenen Linien).
+      const netto = L.REGELN.netzBewertung ? r.netz : r.v.gewinn;
       const rendite = fid ? netto : netto / L.TYPEN[k.typ].preis;
       // Für Ziel 2 (großer Flughafen, 500 Tsd Belohnung) reicht eine Linie, die nichts kostet.
       const fuersZiel = (zid === "gross" && netto > 0 && (L.STADT[k.von].k >= 2 || L.STADT[k.nach].k >= 2))
@@ -148,7 +140,7 @@ function botZug(st, opt) {
       for (const k of kandidaten.filter((x) => L.TYPEN[x.typ].preis <= p.geld - 50000).slice(0, 2)) {
         const r = L.rat(st, P, k.von, k.nach, { typ: k.typ });
         if (!r) continue;
-        const netto = L.REGELN.netzBewertung ? r.netz : r.v.gewinn - buero;
+        const netto = L.REGELN.netzBewertung ? r.netz : r.v.gewinn;
         const rendite = netto / L.TYPEN[k.typ].preis;
         if (netto > 2000 && rendite > best.rendite * 0.7 && (!klein || rendite > klein.rendite)) klein = { ...r, rendite, typ: k.typ };
       }
