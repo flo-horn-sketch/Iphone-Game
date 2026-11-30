@@ -1694,3 +1694,121 @@ test("Zusatzflugzeug wartet auf Zustimmung, verfügbare Gates und ausreichend Ge
   assert.equal(L.linienAm(st,P,"barcelona"),2);
   assert.equal(L.assistenzAntwort(st,h,"zusatz"),false);
 });
+
+test("Freiwilliger Mehrheitsverkauf: gleicher Preis, Integrationskosten und Eigentum für Spieler und Rivalen", () => {
+  for (const [kaeufer,ziel] of [[P,"r1"],["r1",P]]) {
+    const st=neu({drehkreuz:"frankfurt"}), k=st.airlines[kaeufer], z=st.airlines[ziel];
+    k.geld=3e7;
+    k.abteilungen={finanzen:3};
+    z.geld=3e7;
+    assert.ok(L.linieAnlegen(st,ziel,L.angebote(st,z.r,ziel)[0].plan).ok);
+    z.abteilungen={finanzen:1};
+    assert.ok(L.aktienVerkaufen(st,ziel,ziel,10).ok);
+    assert.equal(L.aktienKaufbar(st,kaeufer,ziel),10);
+    assert.ok(L.verkaufsbereitschaftSetzen(st,ziel,true));
+    assert.equal(L.aktienKaufbar(st,kaeufer,ziel),51);
+    const vor=JSON.stringify(st);
+    assert.equal(L.aktienKaufen(st,kaeufer,ziel,20).grund,"mehrheitspaket");
+    assert.equal(JSON.stringify(st),vor);
+    const v=L.uebernahmeVorschau(st,kaeufer,ziel,51), quote=L.kaufKosten(st,kaeufer,ziel,51);
+    assert.equal(quote.gruender,41);
+    assert.ok(quote.integration>0);
+    assert.equal(quote.kosten,v.kosten);
+    k.geld=quote.kosten-1;
+    assert.equal(L.aktienKaufen(st,kaeufer,ziel,51).grund,"geld");
+    assert.ok(!z.weg);
+    const kasse=z.geld, kredit=z.kredit;
+    k.geld=quote.kosten+100;
+    const gekauft=L.aktienKaufen(st,kaeufer,ziel,51);
+    assert.ok(gekauft.ok);
+    assert.equal(z.weg.von,kaeufer);
+    assert.ok(Math.abs(k.geld-kasse-100)<1e-6);
+    assert.equal(k.kredit,kredit);
+    assert.ok(Math.abs(L.anteil(st,kaeufer,kaeufer)-v.eigenerAnteil)<1e-8);
+    assert.ok(Math.abs(Object.values(st.aktien[kaeufer].halter).reduce((a,b)=>a+b,0)-100)<1e-8);
+  }
+});
+test("Verkaufsbereitschaft lässt sich bis zum Kauf widerrufen und ersetzt keinen Finanzausbau",()=>{
+  const st=neu({drehkreuz:"frankfurt"});
+  L.verkaufsbereitschaftSetzen(st,"r1",true);
+  st.airlines[P].abteilungen={finanzen:2};
+  assert.equal(L.aktienKaufbar(st,P,"r1"),0);
+  st.airlines[P].abteilungen.finanzen=3;
+  assert.equal(L.aktienKaufbar(st,P,"r1"),51);
+  L.verkaufsbereitschaftSetzen(st,"r1",false);
+  assert.equal(L.aktienKaufbar(st,P,"r1"),0);
+});
+test("KI nutzt ein bezahlbares Gründerangebot und lässt eine überteuerte Mehrheit liegen",()=>{
+  for (const teuer of [false,true]) {
+    const st=neu({drehkreuz:"frankfurt",gegner:"schwer"}), aid="r1", ziel="r2";
+    const k=st.airlines[aid], z=st.airlines[ziel];
+    k.geld=3e7;
+    assert.ok(L.linieAnlegen(st,aid,L.angebote(st,k.r,aid)[0].plan).ok);
+    k.hq=4;
+    k.abteilungen={finanzen:3};
+    z.geld=2e6;
+    z.verlauf=Array.from({length:7},(_,tag)=>({tag,gewinn:180000}));
+    st.aktien[aid].kurs=L.firmenwert(st,aid)/100;
+    st.aktien[ziel].kurs=teuer ? 1e7 : L.firmenwert(st,ziel)/100;
+    L.verkaufsbereitschaftSetzen(st,ziel,true);
+    for (const id of st.reihenfolge) if (id!==aid && id!==P) st.airlines[id].ki.zug=1000;
+    for (let tag=1;tag<=12 && !z.weg;tag++) {k.ki.zug=0; L.kiTag(st,tag);}
+    if (teuer) {assert.ok(!z.weg); assert.equal(L.anteil(st,aid,ziel),0);}
+    else assert.equal(z.weg?.von,aid);
+  }
+});
+test("Eine Million Kapitalbedarf: Kredit, Aktien und Mischfinanzierung passen zu unterschiedlichen Bilanzen",()=>{
+  for (const [schuld,gewinn,art] of [[0,35000,"kredit"],[2400000,5000,"anteile"],[0,5000,"mischung"]]) {
+    const st=neu({drehkreuz:"frankfurt"}),a=st.airlines[P];
+    Object.assign(a,{geld:1e7+schuld,kredit:schuld,abteilungen:{finanzen:2},verlauf:[{gewinn}]});
+    st.aktien[P].kurs=100000;
+    const vorher=JSON.stringify(st), angebot=L.finanzierungsVergleich(st,P,1e6,56);
+    assert.equal(JSON.stringify(st),vorher);
+    assert.equal(angebot.empfehlung.art,art);
+    for(const v of angebot.varianten) {
+      const probe=L.klonen(st), p=probe.airlines[P], alt=p.geld, zins=L.kreditKostenTag(probe,P);
+      if(v.kredit) assert.ok(L.kreditAufnehmen(probe,P,v.kredit));
+      if(v.aktien) assert.ok(L.aktienVerkaufen(probe,P,P,v.aktien).ok);
+      assert.ok(p.geld-alt>=1e6-0.01 && p.geld-alt<1001000);
+      assert.equal(p.kredit,v.restschuld);
+      assert.ok(Math.abs((L.kreditKostenTag(probe,P)-zins)-v.zinsTag)<1e-8);
+      assert.ok(Math.abs(L.anteil(probe,P,P)-v.eigenDanach)<1e-8);
+      assert.ok(Math.abs(v.dividenden-v.anteilGewinn*L.REGELN.dividende)<1e-8);
+    }
+  }
+});
+test("Finanzierung wahrt die Mehrheit, zeigt ungedeckten Bedarf und berücksichtigt den Händler bei der Gebühr",()=>{
+  const st=neu({drehkreuz:"frankfurt"}),p=st.airlines[P],r=st.airlines.r1;
+  p.abteilungen={finanzen:2};r.abteilungen={finanzen:1};
+  p.geld=1e7;st.aktien[P].kurs=1e5;st.aktien[P].halter={[P]:52,boerse:48};
+  const v=L.finanzierungsVergleich(st,P,1e6,56);
+  assert.ok(v.varianten.some(x=>x.mehrheitVerloren));
+  assert.equal(v.empfehlung.mehrheitVerloren,false);
+  assert.equal(L.finanzierungsVergleich(st,P,1e10).empfehlung,null);
+  assert.equal(L.finanzierungsVergleich(st,P,NaN),null);
+  const preis=L.kaufKosten(st,"r1",P,1).kosten;
+  assert.ok(L.kaufKosten(st,P,P,1).kosten<preis);
+  r.abteilungen.finanzen=2;
+  assert.equal(L.kaufKosten(st,"r1",P,1).kosten,L.kaufKosten(st,P,P,1).kosten);
+});
+test("Die Eingliederung blockiert den nächsten Kontrollkauf für Spieler und KI bis zum angekündigten Tag",()=>{
+  for (const aid of [P,"r3"]) {
+    const st=neu({drehkreuz:"frankfurt"}),k=st.airlines[aid];
+    k.geld=1e8;k.abteilungen={finanzen:3};
+    for (const id of ["r1","r2"]) {
+      st.airlines[id].abteilungen={finanzen:1};
+      assert.ok(L.aktienVerkaufen(st,id,id,60).ok);
+    }
+    const v=L.uebernahmeVorschau(st,aid,"r1",51);
+    assert.ok(L.aktienKaufen(st,aid,"r1",51).ok);
+    assert.equal(k.integrationBis,L.tagVon(st)+v.integrationTage);
+    assert.ok(L.aktienKaufen(st,aid,"r2",10).ok);
+    st.zeit=k.integrationBis-2;
+    const vorher=JSON.stringify(st);
+    assert.equal(L.aktienKaufen(st,aid,"r2",41).grund,"integration");
+    assert.equal(JSON.stringify(st),vorher);
+    st.zeit+=1;
+    assert.ok(L.aktienKaufen(st,aid,"r2",41).ok);
+    assert.equal(st.airlines.r2.weg.von,aid);
+  }
+});
