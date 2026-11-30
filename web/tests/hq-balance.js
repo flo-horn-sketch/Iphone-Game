@@ -20,7 +20,7 @@ const run=partie(grad,seed,tage,"europa",(st,t)=>{
   hqTage[p.hq] ??= t;
   const alle=Object.values(st.airlines), rivalen=alle.filter(a=>a.id!==p.id && !a.weg);
   if(rivalen.some(a=>L.anteil(st,a.id,p.id)>0)) erfolge.anlageInSpieler=true;
-  if(alle.some(a=>a.weg?.grund==="übernommen" && a.weg.von!==p.id)) erfolge.uebernahmeDurchRivalen=true;
+  if(alle.some(a=>a.weg?.grund==="uebernommen" && a.weg.von!==p.id)) erfolge.uebernahmeDurchRivalen=true;
   if (![50,150,tage].includes(t)) return;
   const fl=Object.values(L.rechnung(st).linien), sitzkm=fl.reduce((s,e)=>s+2*e.kap*e.km,0);
   const strecken=[[0,1500],[1500,4000],[4000,Infinity]].map(([ab,bis])=>{
@@ -30,4 +30,4 @@ const run=partie(grad,seed,tage,"europa",(st,t)=>{
   messungen.push({t,platz:L.platz(st),flotte:p.flotte.length,spitze:Math.max(0,...rivalen.map(a=>a.flotte.length)),
     aktiv:rivalen.length,liquiditaet:p.geld,strecken,auslastung:sitzkm ? fl.reduce((s,e)=>s+e.gaeste*e.km,0)/sitzkm : 0});
 });
-console.log(JSON.stringify({fassung:4,grad,seed,rivalen,tage,hqTage,erfolge,messungen,ende:run.ende}));
+console.log(JSON.stringify({fassung:6,grad,seed,rivalen,tage,hqTage,erfolge,messungen,ende:run.ende}));

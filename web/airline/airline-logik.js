@@ -1022,7 +1022,7 @@
     if (aid !== SPIELER) return null;
     const air = st.airlines[aid], pr = paar(a, b);
     if (air.flotte.some((f) => f.linie && paar(f.linie.a, f.linie.b) === pr)) return null;
-    const breite = REGELN.schaetzFehler[(air.assistenten && air.assistenten.analyst) || 0];
+    const breite = REGELN.schaetzFehler[air.hq ? niveau(air,"analyse") : air.assistenten?.analyst || 0];
     return { pr, f: 1 + (hash("schaetz" + (st.schaetz || 0) + pr) * 2 - 1) * breite, breite };
   }
   function mitSicht(s, f, tun) {
@@ -3055,7 +3055,11 @@
   }
   const KI_TYPEN = ["libelle", "dash8", "crj900", "falke", "a220", "b737", "a320", "kranich", "albatros", "a350", "b777", "a380"];
   // So genau schaut ein Rivale hin: Wer wenig kann, sieht die Zahlen nur ungefähr.
-  const kiIrrtum = (st, typ, staerke) => (zufall(st) - 0.5) * 2 * staerke * 40000 * TYPEN[typ].groesse;
+  const kiIrrtum = (st, aid, typ, staerke) => {
+    const a=st.airlines[aid];
+    const unsicherheit=a.hq ? 1-0.18*niveau(a,"analyse") : 1;
+    return (zufall(st)-0.5)*2*staerke*unsicherheit*40000*TYPEN[typ].groesse;
+  };
   // Für eine Strecke und ein Flugzeug: Gate oder Vorfeld an jedem Ende, welche Preisstufe? Alle Möglichkeiten werden
   // durchgerechnet, die beste gewinnt. Wer wenig kann, probiert nur den eigenen Stil aus.
   function kiBesteEinstellung(st, aid, grund, genau) {
@@ -3124,7 +3128,7 @@
       if (!pa || !pb) continue;
       for (const typ of typen) {
         if (!kannStrecke(typ, von, nach) || (!fest && TYPEN[typ].preis > budget)) continue;
-        const w = schnell(st, aid, von, nach, typ, pa, pb) + kiIrrtum(st, typ, fehler);
+        const w = schnell(st, aid, von, nach, typ, pa, pb) + kiIrrtum(st, aid, typ, fehler);
         // Erster Blick: Was bringt es im Verhältnis zum Preis?
         kandidaten.push({ a: von, b: nach, typ, w, rang: fest ? w : w / TYPEN[typ].preis });
       }
@@ -3142,7 +3146,7 @@
       if (gesehen.size > tiefe) break;
       const r = kiBesteEinstellung(st, aid, { a: k.a, b: k.b, typ: k.typ, fid: opt.fid }, zufall(st) < g.klug);
       if (!r || pruefen(st, aid, r.plan) === "voll") continue;
-      const delta = r.delta + kiIrrtum(st, k.typ, fehler * 0.5);
+      const delta = r.delta + kiIrrtum(st, aid, k.typ, fehler * 0.5);
       const preis = opt.fid ? 0 : TYPEN[k.typ].preis;
       const rendite = opt.fid ? delta : delta / preis;
       if (!best || rendite > best.rendite) best = { plan: r.plan, delta, preis, rendite };
@@ -3189,7 +3193,7 @@
         if (!typ || TYPEN[typ].preis > budget || !kannStrecke(typ, k.a, k.b)) continue;
         const r = kiBesteEinstellung(st, aid, { a: k.a, b: k.b, typ }, true);
         if (!r || pruefen(st, aid, r.plan) === "voll") continue;
-        const delta = r.delta + kiIrrtum(st, typ, g.fehler * 0.5);
+        const delta = r.delta + kiIrrtum(st, aid, typ, g.fehler * 0.5);
         if (delta < REGELN.einstiegGewinn || TYPEN[typ].preis / delta > REGELN.einstiegTage) continue;
         if (!best || delta / TYPEN[typ].preis > best.delta / best.preis) best = { plan: r.plan, delta, preis: TYPEN[typ].preis, dick: k.dick };
         if (best) break;
@@ -3240,7 +3244,7 @@
         if (!typ || TYPEN[typ].preis > budget || !kannStrecke(typ, k.a, k.b)) continue;
         const r = kiBesteEinstellung(st, aid, { a: k.a, b: k.b, typ }, true);
         if (!r || pruefen(st, aid, r.plan) === "voll") continue;
-        if (r.delta + kiIrrtum(st, typ, g.fehler * 0.5) < R.revierGewinn) continue;
+        if (r.delta + kiIrrtum(st, aid, typ, g.fehler * 0.5) < R.revierGewinn) continue;
         kiEinstiegPlanen(st, aid, r.plan, tag, k.ort);
         ki.revier = tag;
         return true;
@@ -3393,7 +3397,7 @@
       // 1. Einstellung prüfen. Geändert wird nur, wenn es spürbar mehr bringt (Menschen sind träge).
       if (!streit) {
         const r = kiBesteEinstellung(st, aid, { a: f.linie.a, b: f.linie.b, typ: f.typ, fid: f.id }, zufall(st) < g.klug * 0.6);
-        const gesehen = r ? r.delta + kiIrrtum(st, f.typ, g.fehler * 0.4) : 0;
+        const gesehen = r ? r.delta + kiIrrtum(st, aid, f.typ, g.fehler * 0.4) : 0;
         if (r && gesehen > 1500 + Math.abs(e.gewinn) * 0.05) {
           if (a.hq) { linieAnlegen(st,aid,r.plan); continue; }
           f.linie = linienDaten(r.plan, f.linie);
@@ -3417,7 +3421,7 @@
         for (const t of groesser) {
           const preis = tauschPreis(f, t);
           if (a.geld - preis < kiReserve(a)) continue;
-          const mehr = wirkung(st, aid, tauschPlan(a, f, t)).delta + kiIrrtum(st, t, g.fehler * 0.4);
+          const mehr = wirkung(st, aid, tauschPlan(a, f, t)).delta + kiIrrtum(st, aid, t, g.fehler * 0.4);
           if (mehr > 3000 && preis / mehr < 70 && (!best || preis / mehr < best.tage)) best = { t, tage: preis / mehr };
         }
         if (best) flugzeugTauschen(st, aid, f.id, best.t);
@@ -3452,7 +3456,7 @@
       for (const typ of [f.typ, KI_TYPEN[i + 1]]) {
         if (!typ || !kannStrecke(typ, f.linie.a, f.linie.b)) continue;
         const r = kiBesteEinstellung(st, aid, { a: f.linie.a, b: f.linie.b, typ }, zufall(st) < g.klug);
-        if (r && r.delta > 0 && !pruefen(st, aid, { ...r.plan, fid: "x" })) sehen({ art: "zweit", kosten: TYPEN[typ].preis, nutzen: r.delta + kiIrrtum(st, typ, g.fehler * 0.5), plan: r.plan });
+        if (r && r.delta > 0 && !pruefen(st, aid, { ...r.plan, fid: "x" })) sehen({ art: "zweit", kosten: TYPEN[typ].preis, nutzen: r.delta + kiIrrtum(st, aid, typ, g.fehler * 0.5), plan: r.plan });
       }
     }
     // Drehkreuz: dort, wo viele eigene Linien zusammenlaufen.
@@ -3636,7 +3640,7 @@
     const pruefchance = (a.hq ? 0.25 + 0.55*g.klug : 0) + 0.85 * g.wachstum + 0.55 * g.klug * investitionsdruck;
     for (let t = 0; t < taten; t++) {
       if (zufall(st) > pruefchance) continue;
-      const liste = kiMoeglichkeiten(st, aid, tag).filter((o) => o.gefuehl > huerde || o.art === "tilgen").sort((x, y) => y.gefuehl - x.gefuehl);
+      const liste = kiMoeglichkeiten(st, aid, tag).filter((o) => o.gefuehl > (o.anlage ? REGELN.kreditZins*1.25 : huerde) || o.art === "tilgen").sort((x, y) => y.gefuehl - x.gefuehl);
       if (!liste.length) { if (ki.plan && ki.plan.art !== "uebernahme") ki.plan = null; break; }
       const frei2 = a.geld - kiReserve(a);
       const rahmen = Math.max(0, kreditRahmen(st, aid) - a.kredit) * C.mut * 0.6;
@@ -3824,7 +3828,7 @@
       if (!pa) continue;
       for (const typ of KI_TYPEN) {
         if (!kannStrecke(typ, von, s) || TYPEN[typ].preis > budget) continue;
-        const w = schnell(st, aid, von, s, typ, pa, "gate") + kiIrrtum(st, typ, g.fehler);
+        const w = schnell(st, aid, von, s, typ, pa, "gate") + kiIrrtum(st, aid, typ, g.fehler);
         // Was sich nicht in absehbarer Zeit bezahlt macht, lässt er bleiben.
         if (w * (55 + 70 * C.mut) < TYPEN[typ].preis) continue;
         if (!best || w > best.gewinn) best = { gewinn: w, plan: { a: von, b: s, typ, pa, pb: "gate", stufe: C.stufe || "normal" } };
