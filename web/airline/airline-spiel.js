@@ -21,7 +21,6 @@
   let FELD_B = 844, FELD_H = 390;    // wächst mit dem Bildschirm; die Bedienung bleibt im sicheren Bereich 844 × 390
   const SEK_PRO_TAG = 20;              // ein Tag dauert bei normalem Tempo 20 Sekunden
   const SVG = "http://www.w3.org/2000/svg";
-  const TEMPI = [0, 1, 2, 4];
   // Finger, die gerade auf dem Bildschirm liegen (siehe "Tippen zuverlässig" unten).
   const finger = new Map();
   let fingerAufgaben = [], fingerWegSeit = 0, klickZahl = 0, nachgeholt = null, offeneTipps = [];
@@ -639,7 +638,7 @@
     const sai = L.saison(tag);
     textSetzen(hud.saison, sai.icon + " " + sai.name);
     hud.balken.style.width = ((st.zeit % 1) * 100).toFixed(1) + "%";
-    textSetzen(hud.tempo, ["❚❚", "▶", "▶▶", "▶▶▶"][TEMPI.indexOf(ui.tempo)]);
+    textSetzen(hud.tempo, ui.tempo === 0 ? "❚❚" : "▶");
     hud.tempo.classList.toggle("pause", ui.tempo === 0);
     const pl = st.platz || L.platz(st);
     if (hud.platzSig !== pl) {
@@ -695,10 +694,9 @@
   }
 
   function tempoWeiter() {
-    const i = TEMPI.indexOf(ui.tempo);
-    tempo(TEMPI[(i + 1) % TEMPI.length]);
+    tempo(ui.tempo === 0 ? 1 : 0);
   }
-  function tempo(t) { ui.tempo = t; hudAktualisieren(); }
+  function tempo(t) { ui.tempo = t ? 1 : 0; hudAktualisieren(); }
 
   // ---------- Seitentafel (rechts) ----------
   let tafelEl = null;
@@ -916,7 +914,7 @@
     const karte2 = (ic, titel, gross, text) => el("div", { class: "dk-karte" }, el("span", { class: "gross-icon", text: ic }), el("b", { text: titel }), el("div", { class: "dk-gross", text: gross }), el("small", { class: "blass", text }));
     fenster("drehkreuz", c.name + " wird dein Drehkreuz", "Pro Flughafen gibt es nur ein Drehkreuz. Wer zuerst kauft, hat es.", [
       el("div", { class: "dk-reihe" },
-        karte2("🔁", "Umsteiger", "+" + Math.round(R.drehkreuzGaeste * 100) + " %", "mehr Gäste ab " + c.name + ". Jede weitere Linie dort bringt den anderen noch mehr, vor allem langen Strecken"),
+        karte2("🔁", "Umsteiger", "+" + Math.round(R.drehkreuzGaeste * 100) + " %", "mehr Gäste ab " + c.name + ". Wer zwischen zwei deiner Ziele reist, steigt hier um, wenn auf beiden Flügen Platz ist"),
         karte2("🛡️", "Platz sicher", R.drehkreuzPlaetze.gate + " + " + R.drehkreuzPlaetze.vorfeld, "Gates und Vorfeld nur für dich, auch wenn " + c.name + " voll ist"),
         karte2("💶", "Weniger Kosten", "−" + Math.round(R.drehkreuzRabatt * 100) + " %", "Miete und Landegebühren in " + c.name)),
       el("div", { class: "blass mini", text: "Einmal zahlen, keine laufenden Kosten. Dein erstes Drehkreuz kostet überall " + geld(R.drehkreuzErstes) + ", jedes weitere mehr." }),
@@ -1179,7 +1177,7 @@
         el("div", {}, el("small", { class: "blass", text: "Gewinn am Tag" }), el("b", { class: "gross zahl", style: { color: farbeGewinn(e.gewinn || 0) }, text: geld(e.gewinn || 0, true) })),
         kurve((f.verlauf || []).slice(-14), 90, 30, null, { null: true })),
       el("div", { class: "auslastung" }, el("i", { style: { width: Math.round(Math.min(1, e.auslastung || 0) * 100) + "%", background: (e.auslastung || 0) > 0.9 ? "#4ADE80" : (e.auslastung || 0) > 0.6 ? "#FACC15" : "#F87171" } })),
-      el("small", { class: "blass", text: Math.round((e.auslastung || 0) * 100) + " % besetzt · " + Math.round(e.gaeste || 0) + " Gäste" + (e.umsteiger >= 10 ? " (davon " + Math.round(e.umsteiger) + " Umsteiger)" : "") + " · " + (Math.round((e.fluege || 0) * 10) / 10).toLocaleString("de-DE") + " Flüge am Tag" }),
+      el("small", { class: "blass", text: Math.round((e.auslastung || 0) * 100) + " % besetzt · " + Math.round(e.gaeste || 0) + " Gäste" + (e.umsteiger >= 10 ? " (davon " + Math.round(e.umsteiger) + " Umsteiger" + (L.umHerkunft(e.umVon, 2) ? ", vor allem " + L.umHerkunft(e.umVon, 2) : "") + ")" : "") + " · " + (Math.round((e.fluege || 0) * 10) / 10).toLocaleString("de-DE") + " Flüge am Tag" }),
       el("div", { class: "spaltentitel", text: "Preis" }),
       el("div", { class: "segment" }, ["angreifen", "normal", "abschoepfen"].map((k) =>
         el("button", { class: l.stufe === k ? "an" : "", onclick: () => { L.preisStufe(st, P, fid, k); nachAktion(); zeigeLinie(fid); } },
@@ -2112,7 +2110,7 @@
         bilder: [["🪙", "grün: lohnt"], ["⚠️", "rot: Verlust"]] },
       { ziel: () => tafelEl, seite: "links", wenn: () => ui.tafel === "linie", text: "Rechts deine Linie: wie voll das Flugzeug ist, der Preis und die Plätze. Alles lässt sich hier jederzeit ändern." },
       { ziel: () => hud.geldK, vorher: () => { if (ui.tafel) tafelZu(); }, text: "Dein Geld. Bei jeder Landung kommt der Ticketpreis sofort dazu, du siehst den Betrag kurz am Flughafen. Antippen öffnet „Meine Airline“." },
-      { ziel: () => hud.tempo, text: "Die Uhr. Ein Tag dauert 20 Sekunden. Hier hältst du an oder spulst vor. Solange ein Fenster offen ist, steht sie." },
+      { ziel: () => hud.tempo, text: "Die Uhr. Ein Tag dauert 20 Sekunden. Hier hältst du sie an und lässt sie weiterlaufen. Solange ein Fenster offen ist, steht sie." },
       { ziel: () => hud.ziel, seite: "oben", text: () => { const z = L.zielStand(st); return "Dein nächstes Ziel" + (z ? ": " + z.text : "") + ". Schaffst du es, gibt es Geld. Antippen zeigt dir den Weg."; } },
       { ziel: () => hud.flotte, text: "Deine Flotte: alle Flugzeuge und Linien auf einen Blick." },
       { ziel: a ? stadtPunkt(a) : null, wenn: () => !!a, warten: "flughafen", text: "Tippe jetzt auf " + (a ? name(a) : "einen Flughafen") + ". Du siehst den Flughafen von oben." },

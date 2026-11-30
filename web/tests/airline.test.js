@@ -650,15 +650,53 @@ test("Umsteiger: Am eigenen Drehkreuz füllen Zubringer die Langstrecke, ohne Dr
   // Jeder Zubringer bringt mehr Umsteiger und mehr Gewinn.
   assert.ok(wenig.umsteiger > 0 && viel.umsteiger > wenig.umsteiger, wenig.umsteiger + " -> " + viel.umsteiger);
   assert.ok(viel.gewinn > wenig.gewinn && wenig.gewinn > leer.gewinn);
-  // Aber nicht maßlos: höchstens die Hälfte der Nachfrage kommt als Umsteiger dazu.
-  assert.ok(viel.umAnteil <= L.REGELN.umsteigerMax * 1.5 + 1e-9);
   assert.ok(viel.umsteiger <= viel.gaeste);
-  // Auf kurzen Strecken zählen Umsteiger viel weniger als auf langen.
+  // Die Vorschau sagt, woher sie kommen.
+  assert.ok(Object.keys(viel.umVon).length >= 3);
   const st = bau(true, ziele);
-  const kurz = L.umsteigerVon(st, st.airlines[P], { a: "frankfurt", b: "london" }).anteil;
-  assert.ok(kurz > 0 && kurz < viel.umAnteil / 2, kurz + " gegen " + viel.umAnteil);
   // Der Grund steht im Linien-Fenster.
   assert.ok(L.gruende(st, P, plan).some((g) => g.art === "umsteiger" && g.gut));
+});
+
+test("Umsteiger: brauchen Platz auf beiden Flügen, zählen nicht doppelt, ein Direktflug nimmt sie weg", () => {
+  const bau = (typ, direkt) => {
+    const st = neu();
+    st.airlines[P].geld = 1e9;
+    L.flughafen(st, "frankfurt").drehkreuz = P;
+    L.flughafen(st, "frankfurt").ausbau = 6;
+    assert.ok(L.linieAnlegen(st, P, { a: "frankfurt", b: "dublin", typ, pa: "vorfeld", pb: "vorfeld", stufe: "normal" }).ok);
+    assert.ok(L.linieAnlegen(st, P, { a: "frankfurt", b: "bangalore", typ: "a350", pa: "gate", pb: "gate", stufe: "normal" }).ok);
+    if (direkt) { st.airlines[P].geld = 1e9; assert.ok(L.linieAnlegen(st, P, { a: "dublin", b: "bangalore", typ: "a350", pa: "gate", pb: "gate", stufe: "normal" }).ok); }
+    const rg = L.rechnung(st), es = Object.values(rg.linien).filter((e) => e.aid === P);
+    return { kurz: es.find((e) => e.b === "dublin" || e.a === "dublin" && e.km < 3000), lang: es.find((e) => (e.a === "frankfurt" || e.b === "frankfurt") && e.km > 5000) };
+  };
+  const gross = bau("a320");
+  // Wer in Dublin einsteigt und nach Bangalore will, sitzt in beiden Flugzeugen: gleich viele Umsteiger auf beiden.
+  assert.ok(gross.kurz.umsteiger > 20, "Umsteiger " + gross.kurz.umsteiger);
+  assert.ok(Math.abs(gross.kurz.umsteiger - gross.lang.umsteiger) < 1);
+  assert.ok(gross.kurz.umVon.bangalore > 0 && gross.lang.umVon.dublin > 0);
+  assert.ok(gross.kurz.gaeste <= 2 * gross.kurz.kap + 1e-6 && gross.lang.gaeste <= 2 * gross.lang.kap + 1e-6);
+  // Ist der Zubringer klein und voll, kommen auch auf der Langstrecke weniger Umsteiger an.
+  const klein = bau("libelle");
+  assert.ok(klein.lang.umsteiger < gross.lang.umsteiger * 0.7, klein.lang.umsteiger + " gegen " + gross.lang.umsteiger);
+  // Mit einem Direktflug Dublin–Bangalore steigen viel weniger um.
+  const direkt = bau("a320", true);
+  assert.ok(direkt.lang.umsteiger < gross.lang.umsteiger * 0.5, direkt.lang.umsteiger + " gegen " + gross.lang.umsteiger);
+});
+
+test("Umsteiger: Zwei Drehkreuze teilen sich dieselben Reisenden", () => {
+  const st = neu();
+  const R = Object.keys(st.airlines).find((x) => x !== P);
+  const bau = (aid, hub) => {
+    st.airlines[aid].geld = 1e9;
+    L.flughafen(st, hub).drehkreuz = aid; L.flughafen(st, hub).ausbau = 6;
+    for (const b of ["lissabon", "bangalore"]) { st.airlines[aid].geld = 1e9; assert.ok(L.linieAnlegen(st, aid, { a: hub, b, typ: "a350", pa: "gate", pb: "gate", stufe: "normal" }).ok, hub + " " + b); }
+  };
+  bau(P, "frankfurt");
+  const allein = Object.values(L.rechnung(st).linien).find((e) => e.aid === P && e.km > 5000).umVon.lissabon;
+  bau(R, "muenchen");
+  const geteilt = Object.values(L.rechnung(st).linien).find((e) => e.aid === P && e.km > 5000).umVon.lissabon;
+  assert.ok(allein > 5 && geteilt < allein * 0.75, allein + " -> " + geteilt);
 });
 
 test("Flugzeug tauschen: Das alte wird angerechnet, Linie und Plätze bleiben", () => {
@@ -771,7 +809,7 @@ test("Preisstufe wirkt je Gruppe: Teurer vertreibt Sparfüchse, Genießer bleibe
   assert.ok(t.pax.spar < n.pax.spar * 0.3 && t.pax.geniesser > n.pax.geniesser * 0.85);
   assert.ok(t.gewinn < n.gewinn, "halb leer: Teurer bringt weniger");
   // Kleines Flugzeug, viel mehr Reisende als Sitze: Dort bringt Teurer mehr.
-  assert.ok(mit("abschoepfen", "libelle", "hamburg", "muenchen").gewinn > mit("normal", "libelle", "hamburg", "muenchen").gewinn);
+  assert.ok(mit("abschoepfen", "libelle", "london", "rom").gewinn > mit("normal", "libelle", "london", "rom").gewinn);
 });
 
 test("Rivalen folgen dem Geld: Einstieg wird drei Tage vorher angekündigt, Plätze sind vorgemerkt, und er kann abgesagt werden", () => {
@@ -779,19 +817,19 @@ test("Rivalen folgen dem Geld: Einstieg wird drei Tage vorher angekündigt, Plä
   st.airlines[P].geld = 1e8;
   for (const aid of st.reihenfolge) if (aid !== P) st.airlines[aid].flotte = [];
   L.geaendert(st);
-  const r = L.linieAnlegen(st, P, { a: "hamburg", b: "muenchen", typ: "libelle", pa: "vorfeld", pb: "vorfeld", stufe: "abschoepfen" });
+  const r = L.linieAnlegen(st, P, { a: "london", b: "rom", typ: "libelle", pa: "vorfeld", pb: "vorfeld", stufe: "abschoepfen" });
   assert.ok(r.ok);
   const aid = st.reihenfolge.find((x) => x !== P), a = st.airlines[aid];
   a.geld = 2e7;
   const chancen = L.kiChancen(st, aid, a.geld);
   assert.ok(chancen.length > 0, "volle, teure Strecke ist eine Chance");
   const c = chancen[0];
-  assert.equal(L.paar(c.plan.a, c.plan.b), L.paar("hamburg", "muenchen"));
+  assert.equal(L.paar(c.plan.a, c.plan.b), L.paar("london", "rom"));
   assert.ok(c.delta >= L.REGELN.einstiegGewinn && c.preis / c.delta <= L.REGELN.einstiegTage);
   const tag = L.tagVon(st), freiVorher = L.frei(st, c.plan.a, c.plan.pa, P);
   L.kiEinstiegPlanen(st, aid, c.plan, tag);
-  assert.equal(L.einstiegeAuf(st, "muenchen", "hamburg").length, 1);
-  assert.equal(L.einstiegeAuf(st, "muenchen", "hamburg")[0].ab, tag + L.REGELN.einstiegVorlauf);
+  assert.equal(L.einstiegeAuf(st, "rom", "london").length, 1);
+  assert.equal(L.einstiegeAuf(st, "rom", "london")[0].ab, tag + L.REGELN.einstiegVorlauf);
   assert.equal(L.frei(st, c.plan.a, c.plan.pa, P), freiVorher - 1, "Platz ist vorgemerkt");
   assert.ok(st.meldungen.some((m) => m.art === "einstieg" && m.aid === aid));
   assert.equal(a.flotte.length, 0, "noch kein Flugzeug gekauft");
@@ -806,10 +844,10 @@ test("Rivalen folgen dem Geld: Einstieg wird drei Tage vorher angekündigt, Plä
   // Variante 2: Der Spieler stellt viele Plätze dazu und senkt den Preis. Dann lohnt es sich nicht mehr.
   const k2 = L.klonen(st);
   L.preisStufe(k2, P, r.fid, "angreifen");
-  for (const art of ["vorfeld", "gate", "gate"]) assert.ok(L.linieAnlegen(k2, P, { a: "hamburg", b: "muenchen", typ: "kranich", pa: art, pb: art, stufe: "angreifen" }).ok);
+  for (const art of ["vorfeld", "gate", "gate"]) assert.ok(L.linieAnlegen(k2, P, { a: "london", b: "rom", typ: "kranich", pa: art, pb: art, stufe: "angreifen" }).ok);
   assert.equal(L.kiEinstiegAusfuehren(k2, aid, tag + L.REGELN.einstiegVorlauf), false);
   assert.equal(k2.airlines[aid].flotte.length, 0);
-  assert.equal(L.einstiegeAuf(k2, "hamburg", "muenchen").length, 0);
+  assert.equal(L.einstiegeAuf(k2, "london", "rom").length, 0);
   assert.ok(k2.meldungen.some((m) => m.art === "einstieg" && /doch nicht/.test(m.text)));
 });
 
