@@ -117,7 +117,12 @@ function botZug(st, opt) {
       for (const typ of typen) {
         if (!L.kannStrecke(typ, von, nach)) continue;
         const w = L.schnell(st, P, von, nach, typ, pa, pb) - (fid ? 0 : buero);
-        kandidaten.push({ von, nach, typ, w, rang: fid ? w : w / L.TYPEN[typ].preis });
+        let gewicht=1;
+        if(opt.strategie==="Billig" && p.flotte.some(f=>f.typ===typ)) gewicht=1.5;
+        if(opt.strategie==="Regional" && (L.STADT[von].k===1 || L.STADT[nach].k===1)) gewicht=1.7;
+        if(opt.strategie==="Urlaub" && (L.STADT[von].t || L.STADT[nach].t)) gewicht=1.7;
+        if(opt.strategie==="Premium" && L.STADT[nach].w>0.5 && L.kabineGrenzen(typ).business) gewicht=1.7;
+        kandidaten.push({ von, nach, typ, w, rang: gewicht*(fid ? w : w / L.TYPEN[typ].preis) });
       }
     }
     kandidaten.sort((x, y) => y.rang - x.rang);
@@ -181,9 +186,20 @@ function botChance(st) {
 }
 
 // jederTag(st, d): wird vor dem Zug des Bots an jedem Tag aufgerufen (für Messungen).
-function partie(stufe, seed, tage, kontinent, jederTag) {
+function partie(stufe, seed, tage, kontinent, jederTag, strategie, beiReaktion) {
   wuerfel = (seed * 2654435761) >>> 0;
   const st = L.neuesSpiel({ seed, gegner: stufe, airline: seed % 17 });
+  if (beiReaktion) st.beiStreckenreaktion = beiReaktion;
+  if (strategie) {
+    const a=st.airlines[P];
+    const vorlage=["Billig","Regional"].includes(strategie)?"billig":strategie==="Premium"?"premium":"standard";
+    a.grundsaetze={...L.VORLAGEN[vorlage]};
+    for (const key of Object.keys(L.KABINENDIENST)) {
+      const n=vorlage==="billig"?0:vorlage==="premium"?2:1;
+      L.dienstSetzen(st,P,key,"sitz",strategie==="Mischer" && key==="kurzEco"?0:n);
+      L.dienstSetzen(st,P,key,"essen",strategie==="Mischer"?2:n);
+    }
+  }
   const an = L.angebote(st, kontinent);
   L.linieAnlegen(st, P, an[0].plan);
   const zielTag = [];
@@ -202,7 +218,7 @@ function partie(stufe, seed, tage, kontinent, jederTag) {
     while (letztesZiel < st.ziel) zielTag[letztesZiel++] = d;
     if (jederTag) jederTag(st, d);
     if (d <= L.REGELN.chancenBis) botChance(st);
-    if (d % 2 === 0) botZug(st, { merk });
+    if (d % 2 === 0) botZug(st, { merk, strategie });
     if (d === 10 || d === 20 || d === 30 || d === 60 || d === 120 || d === 200 || d === tage) {
       const p = st.airlines[P];
       const rang = L.rangliste(st);
