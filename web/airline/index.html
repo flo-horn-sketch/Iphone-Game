@@ -670,8 +670,79 @@ body.anleitung-an > :not(.anleitung) { display: none !important; }
 .st-zeile b, .st-zeile .zahl { text-align: right; }
 .ma-reihe { display: flex; gap: 8px; }
 .ma-reihe .manager-karte { width: 220px; flex: none; }
-.ma-ruf { display: flex; align-items: baseline; gap: 12px; font-weight: 700; }
-.ma-ruf small { font-weight: 400; }
+/* Oberfläche nach PR 77 (Florian, 2026-11-30): Sterne, Strategie, Service, Wer fliegt mit?, Verleihung */
+.sterne { display: inline-flex; gap: 1px; font-size: 12px; color: var(--gold); }
+.sterne.gross { font-size: 19px; }
+.sterne .ico.aus { opacity: .22; filter: grayscale(1); }
+.ma-karten { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ma-karte { display: flex; flex-direction: column; gap: 5px; padding: 9px 11px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid var(--linie); min-width: 0; }
+.ma-sterne { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.ma-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.ma-chips span { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 2px 8px; border-radius: 9px; background: rgba(255,255,255,.07); }
+.ma-chips span.gold { background: rgba(242,193,78,.14); }
+.ma-strategie { font-size: 18px; font-weight: 800; line-height: 1; }
+.ma-vorteil { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; opacity: .65; }
+.ma-vorteil.an { opacity: 1; }
+.ma-v-kopf { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; }
+.ma-vorteil.an .ma-v-kopf span { color: var(--gruen); font-weight: 600; }
+.ma-v-balken { height: 5px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; }
+.ma-v-balken i { display: block; height: 100%; background: #4E6477; border-radius: 3px; }
+.ma-vorteil.an .ma-v-balken i { background: var(--gruen); }
+.ma-vorteil small { font-size: 9.5px; }
+.sv-spalten { display: grid; grid-template-columns: 150px 1fr; gap: 12px; align-items: start; }
+.sv-klassen { display: flex; flex-direction: column; gap: 4px; }
+.sv-klassen .k { margin-top: 3px; font-size: 9.5px; }
+.sv-klasse { display: flex; flex-direction: column; align-items: flex-start; text-align: left; padding: 5px 9px; border-radius: 9px; background: rgba(255,255,255,.05); }
+.sv-klasse b { font-size: 12px; }
+.sv-klasse small { font-size: 9.5px; }
+.sv-klasse.an { background: rgba(242,193,78,.12); box-shadow: inset 0 0 0 1.5px var(--gold); }
+.sv-rechts { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sv-wahl { display: flex; flex-direction: column; gap: 4px; }
+.sv-zeile { display: grid; grid-template-columns: 44px 1fr; gap: 8px; align-items: center; }
+.sv-zeile > b { font-size: 12.5px; }
+.sv-reicht { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding-left: 52px; }
+.sv-reicht small { font-size: 9.5px; margin-right: 2px; }
+.sv-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; padding: 2px 7px; border-radius: 8px; background: color-mix(in srgb, var(--c) 18%, transparent); }
+.sv-chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+.sv-chip.nein { background: none; box-shadow: inset 0 0 0 1px var(--linie); color: #6F8495; text-decoration: line-through; }
+.sv-chip.nein i { background: none; box-shadow: inset 0 0 0 1.5px var(--c); }
+.sv-alle { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sv-allg { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.sv-allg .gs-name { font-size: 11px; }
+.sv-allg small { font-size: 9.5px; line-height: 1.2; }
+.gt { display: flex; flex-direction: column; gap: 4px; margin: 3px 0 1px; }
+.gt-kopf { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.gt-kopf small { font-size: 9.5px; }
+.gt-raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; }
+.gt.kompakt .gt-raster { grid-template-columns: 1fr; gap: 3px; }
+.gt-zeile { display: flex; align-items: center; gap: 6px; padding: 4px 7px; border-radius: 8px; background: rgba(255,255,255,.04); min-width: 0; }
+.gt.kompakt .gt-zeile { padding: 1px 0; background: none; }
+.gt-punkt { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.gt-name { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.15; }
+.gt-name b { font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gt-name small { font-size: 9.5px; }
+.gt-marke { flex: none; font-size: 9.5px; font-weight: 800; padding: 1px 7px; border-radius: 8px; }
+.gt-marke.ja { background: rgba(74,222,128,.16); color: var(--gruen); }
+.gt-marke.mittel { background: rgba(250,204,21,.14); color: var(--gelb); }
+.gt-marke.nein { background: rgba(248,113,113,.16); color: var(--rot); }
+.segment button.rat:not(.an) { box-shadow: inset 0 0 0 1.5px var(--gold); }
+.segment button.rat:not(.an) small { color: var(--gold); opacity: 1; }
+.vergleich-karte { display: flex; flex-direction: column; gap: 2px; padding: 5px 8px; border-radius: 9px; background: rgba(255,255,255,.04); }
+.vergleich-karte small { font-size: 9.5px; }
+.vk-zeile { display: flex; justify-content: space-between; gap: 6px; font-size: 10.5px; }
+.rg-wahl { display: grid; grid-template-columns: 3fr 2fr; gap: 6px; }
+.rg-kopf.rg-sterne, .rg-zeile.rg-sterne { grid-template-columns: 40px 1fr 100px 70px; }
+.rg-pokal { display: flex; align-items: center; gap: 7px; font-size: 11.5px; padding: 4px 7px; border-radius: 8px; background: rgba(255,255,255,.03); }
+.rg-pokal .blass { flex: 1; }
+.rg-pokal.ich { background: rgba(242,193,78,.12); box-shadow: inset 0 0 0 1px rgba(242,193,78,.5); }
+.vl-text { text-align: center; font-size: 12px; }
+.vl-karten { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.vl-karte { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px 6px; border-radius: 12px; background: rgba(255,255,255,.04); text-align: center; min-width: 0; }
+.vl-karte.ich { background: rgba(242,193,78,.14); box-shadow: inset 0 0 0 2px var(--gold); }
+.vl-pokal { font-size: 40px; line-height: 1; }
+.vl-sieger { display: flex; align-items: center; gap: 5px; font-size: 12px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vl-ich { align-self: center; display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid var(--linie); font-size: 12px; }
+.vl-weiter { align-self: center; width: auto; min-width: 200px; padding-left: 40px; padding-right: 40px; }
 .gs-zeile { display: grid; grid-template-columns: 130px 1fr; gap: 2px 8px; align-items: center; }
 .gs-name { font-weight: 700; font-size: 12px; }
 .gs-fakt { grid-column: 2; font-size: 10.5px; }
