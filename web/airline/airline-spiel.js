@@ -1237,6 +1237,18 @@
         el("b", { text: sitze + (sitze === 1 ? " Sitz" : " Sitze") }),
         el("button", { text: "+", disabled: wert >= max - 1e-9 ? "" : null, onclick: () => tun(auf(wert + schritt)) })));
   }
+  // Warum geht hier nicht mehr? (Florian, 2026-11-30: A320 Frankfurt–New York ohne First und mit nur 10 Business-Sitzen.)
+  // Grundregel: bei jeder Einstellung sofort sehen, was sie bewirkt, also steht der Grund direkt an der Stelle.
+  function kabineHinweise(typ, linie, k, g) {
+    const t = L.TYPEN[typ], lang = linie && L.entfernung(linie.a, linie.b) >= 3000, z = [];
+    z.push("Der Sitztyp (Meine Airline → Service) bestimmt, wie viele Plätze in die Kabine passen.");
+    if (k.business >= g.business - 1e-9) z.push("Mehr Business passt nicht: In einer " + t.kurz + " höchstens " + Math.round(g.business * 100) + " % der Kabine.");
+    if (!g.first) {
+      const gross = Object.keys(L.TYPEN).filter((x) => L.kabineGrenzen(x).first > 0);
+      z.push("Keine First in der " + t.kurz + ": First gibt es nur in Großraumflugzeugen (" + gross.map((x) => L.TYPEN[x].kurz).join(", ") + ").");
+    } else if (!lang) z.push("First gibt es erst auf Strecken ab 3.000 km.");
+    return z.map((text) => el("small", { class: "blass", style: { display: "block" }, text }));
+  }
   // Sitzklassen, unter "Details" (Florian: Standard nur Strecke, Flugzeug, Preis).
   function detailsKabine(plan, neu, rat) {
     const g = L.kabineGrenzen(plan.typ);
@@ -1247,7 +1259,7 @@
       el("button", { class: "details-kopf", onclick: () => { ui.detailsOffen = !offen; neu(); } }, (offen ? "▼" : "▶") + " Details: Sitzklassen",
         rat && Math.abs(rat.business - k.business) < 1e-9 && Math.abs(rat.first - k.first) < 1e-9 ? el("span", { class: "empf", style: { position: "static", marginLeft: "8px" }, text: "✨ Analyst" }) : null),
       offen ? el("div", { class: "details-rumpf" },
-        el("small", { class: "blass", text: "Der Sitztyp bestimmt, wie viele Plätze in die Kabine passen. First ist ab 3.000 km verfügbar." }),
+        ...kabineHinweise(plan.typ, plan, k, g),
         klassenZaehler("Business", "business", k.business, g.business, plan.typ, plan, (x) => { plan.kabine = { ...k, business: x }; neu(); }),
         g.first && L.entfernung(plan.a,plan.b)>=3000 ? klassenZaehler("First", "first", k.first, g.first, plan.typ, plan, (x) => { plan.kabine = { ...k, first: x }; neu(); }) : null) : null);
   }
@@ -1323,7 +1335,7 @@
       el("button", { class: "details-kopf", onclick: () => { ui.kabineOffen = !offen; zeigeLinie(fid); } },
         (offen ? "▼" : "▶") + " Sitzklassen: " + Math.round(s.eco) + " Economy" + (s.business ? " · " + Math.round(s.business) + " Business" : "") + (s.first ? " · " + Math.round(s.first) + " First" : "")),
       offen ? el("div", { class: "details-rumpf" },
-        el("small", { class: "blass", text: "Der Sitztyp bestimmt, wie viele Plätze in die Kabine passen. First ist ab 3.000 km verfügbar." }),
+        ...kabineHinweise(f.typ, f.linie, k, g),
         klassenZaehler("Business", "business", k.business, g.business, f.typ, f.linie, (x) => setze(x, k.first)),
         g.first && L.entfernung(f.linie.a,f.linie.b)>=3000 ? klassenZaehler("First", "first", k.first, g.first, f.typ, f.linie, (x) => setze(k.business, x)) : null) : null);
   }
