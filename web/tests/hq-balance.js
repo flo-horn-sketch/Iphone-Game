@@ -29,7 +29,7 @@ const run=partie(grad,seed,tage,"europa",(st,t)=>{
       const fehlt=L.REGELN.mehrheit-L.anteil(st,p.id,ziel.id);
       if (fehlt<=0 || L.aktienKaufbar(st,p.id,ziel.id)<fehlt) continue;
       const v=L.uebernahmeVorschau(st,p.id,ziel.id,fehlt);
-      if (!v || v.eigenerAnteil<40 || v.kosten>p.geld-Math.max(500000,p.geld*0.2)) continue;
+      if (!v || v.gesperrtBis || v.eigenerAnteil<40 || v.kosten>p.geld-Math.max(500000,p.geld*0.2)) continue;
       const woche=ziel.verlauf.slice(-7);
       const ertrag=woche.reduce((sum,x)=>sum+x.gewinn,0)/Math.max(1,woche.length);
       const rendite=ertrag*(1-v.verduennung/100)/Math.max(1,v.kosten);
@@ -54,7 +54,23 @@ const run=partie(grad,seed,tage,"europa",(st,t)=>{
     const gruppe=fl.filter(e=>e.km>=ab && e.km<bis);
     return {linien:gruppe.length,pax:gruppe.reduce((s,e)=>s+e.gaeste,0),umsatz:gruppe.reduce((s,e)=>s+e.einnahmen,0),gewinn:gruppe.reduce((s,e)=>s+e.gewinn,0)};
   });
-  messungen.push({t,platz:L.platz(st),flotte:p.flotte.length,spitze:Math.max(0,...rivalen.map(a=>a.flotte.length)),
+  const aktiv=alle.filter(a=>!a.weg);
+  const finanzierung={kredit:aktiv.filter(a=>a.kredit>1).length,
+    fremdaktionaere:aktiv.filter(a=>L.anteil(st,a.id,a.id)<99.99).length,
+    beides:aktiv.filter(a=>a.kredit>1 && L.anteil(st,a.id,a.id)<99.99).length};
+  // Vergleich aus echten Bilanzen: Nettofinanzierung für einen oder drei A350.
+  // Nur eine Vorschau; die Entscheidung verändert die Testpartie nicht.
+  const kapitalvergleich=t>=150 ? aktiv.map(a=>{
+    const projekte=[1,3].map(anzahl=>{
+      const v=L.finanzierungsVergleich(st,a.id,anzahl*L.TYPEN.a350.preis);
+      const w=v.empfehlung;
+      return {bedarf:v.betrag,wahl:w?.art ?? null,kredit:w?.kredit,aktien:w?.aktien,
+        kosten:w?.kosten,zinsTag:w?.zinsTag,varianten:v.varianten.filter(x=>x.art!=="mischung")};
+    });
+    return {aid:a.id,gewinnTag:a.verlauf.slice(-7).reduce((sum,x)=>sum+x.gewinn,0)/Math.max(1,Math.min(7,a.verlauf.length)),
+      firmenwert:L.firmenwert(st,a.id),kasse:a.geld,schulden:a.kredit,eigen:L.anteil(st,a.id,a.id),projekte};
+  }) : [];
+  messungen.push({t,finanzierung,kapitalvergleich,platz:L.platz(st),flotte:p.flotte.length,spitze:Math.max(0,...rivalen.map(a=>a.flotte.length)),
     aktiv:rivalen.length,liquiditaet:p.geld,strecken,auslastung:sitzkm ? paxkm/sitzkm : 0});
 });
 console.log(JSON.stringify({fassung:6,kaufstrategie,grad,seed,rivalen,tage,hqTage,erfolge,uebernahmen,messungen,letzteWoche:wochenSitzKm && messungen.some(m=>m.t===tage) ? wochenPaxKm/wochenSitzKm : null,ende:run.ende}));

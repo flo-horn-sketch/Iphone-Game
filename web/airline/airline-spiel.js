@@ -659,7 +659,8 @@
     const sai = L.saison(tag);
     textSetzen(hud.saison, sai.icon + " " + sai.name);
     hud.balken.style.width = ((st.zeit % 1) * 100).toFixed(1) + "%";
-    textSetzen(hud.tempo, ui.tempo === 0 ? "❚❚" : "▶");
+    textSetzen(hud.tempo, ui.tempo === 0 ? "❚❚" : ui.tempo + "×");
+    hud.tempo.setAttribute("aria-label", ["Pause. Mit normalem Tempo fortsetzen", "Normales Tempo. Auf doppeltes Tempo wechseln", "Doppeltes Tempo. Spiel pausieren"][ui.tempo]);
     hud.tempo.classList.toggle("pause", ui.tempo === 0);
     hud.boerse.classList.toggle("zu", !L.boerseOffen(st, P));
     const pl = st.platz || L.platz(st);
@@ -717,9 +718,9 @@
   }
 
   function tempoWeiter() {
-    tempo(ui.tempo === 0 ? 1 : 0);
+    tempo((ui.tempo + 1) % 3);
   }
-  function tempo(t) { ui.tempo = t ? 1 : 0; hudAktualisieren(); }
+  function tempo(t) { ui.tempo = t === 2 ? 2 : t ? 1 : 0; hudAktualisieren(); }
 
   // Geht ein Fenster unten weiter, blendet der Rand aus: So sieht man, dass sich Wischen lohnt.
   function mehrZeigen(rumpf) {
@@ -2509,7 +2510,7 @@
         bilder: [["🪙", "grün: lohnt"], ["⚠️", "rot: Verlust"]] },
       { ziel: () => tafelEl, seite: "links", wenn: () => ui.tafel === "linie", text: "Rechts deine Linie: wie voll das Flugzeug ist, der Preis und die Plätze. Alles lässt sich hier jederzeit ändern." },
       { ziel: () => hud.geldK, vorher: () => { if (ui.tafel) tafelZu(); }, text: "Dein Geld. Bei jeder Landung kommt der Ticketpreis sofort dazu, du siehst den Betrag kurz am Flughafen. Antippen öffnet „Meine Airline“." },
-      { ziel: () => hud.tempo, text: "Die Uhr. Ein Tag dauert 20 Sekunden. Hier hältst du sie an und lässt sie weiterlaufen. Solange ein Fenster offen ist, steht sie." },
+      { ziel: () => hud.tempo, text: "Tippe auf die Uhr, um zwischen Pause, 1× und 2× zu wechseln. Ein Spieltag dauert bei 1× 20 Sekunden und bei 2× 10 Sekunden. In offenen Fenstern pausiert das Spiel." },
       { ziel: () => hud.ziel, seite: "oben", text: () => { const z = L.zielStand(st); return "Dein nächstes Ziel" + (z ? ": " + z.text : "") + ". Schaffst du es, gibt es Geld. Antippen zeigt dir den Weg."; } },
       { ziel: () => hud.flotte, text: "Deine Flotte: alle Flugzeuge und Linien auf einen Blick." },
       { ziel: a ? stadtPunkt(a) : null, wenn: () => !!a, warten: "flughafen", text: "Tippe jetzt auf " + (a ? name(a) : "einen Flughafen") + ". Du siehst den Flughafen von oben." },
