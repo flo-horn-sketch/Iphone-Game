@@ -23,6 +23,7 @@
     zoegern: 0.6, preisGefuehl: 1, fuellen: 12,                           // je kleiner, desto mehr Gäste steigen bei wenig Angebot trotzdem ein
     plaetze: { 1: { gate: 2, vorfeld: 4 }, 2: { gate: 4, vorfeld: 6 }, 3: { gate: 6, vorfeld: 8 } },
     ausbau: { gate: 1, vorfeld: 2 }, ausbauMax: 2, ausbauTage: 7,
+    auktionFrist: 2,                 // Tage, die eine Versteigerung offen steht, wenn du dort noch keine Linie hast (Florian, 2026-11-30)
     miete: { gate: { 1: 5500, 2: 9000, 3: 18000 }, vorfeld: { 1: 500, 2: 1500, 3: 3500 } },   // pro Tag
     vorfeldZeit: { propeller: 0, regional: 10 / 60, mittel: 20 / 60, lang: 30 / 60, riese: 45 / 60 },   // je Halt am Vorfeld, in Stunden
     gateEco: 0.035, gateVorne: 0.12,  // am Gate zahlt jeder Gast etwas mehr, in Business und First deutlich mehr (je Ende)
@@ -2163,7 +2164,7 @@
     opt = opt || {};
     const st = {
       version: 5, zeit: 0, rng: (opt.seed ?? Math.floor(Math.random() * 2 ** 31)) | 0, schaetz: opt.seed != null ? (opt.seed * 7919 + 13) | 0 : Math.floor(Math.random() * 1e9), kerosin: 1,
-      airlines: {}, reihenfolge: [SPIELER], flughaefen: {}, aktien: {}, auktion: null, meldungen: [], berichte: [],
+      airlines: {}, reihenfolge: [SPIELER], flughaefen: {}, aktien: {}, auktion: null, ausschreibungen: [], meldungen: [], berichte: [],
       ziel: 0, zielFassung: 2, pleite: { stufe: 0, tage: 0 }, ende: null, stand: 0, platz: null,
       gegner: GEGNER[opt.gegner] ? opt.gegner : "mittel",
     };
@@ -2914,25 +2915,94 @@
   }
 
   // ---------- Ausbau und Versteigerung ----------
+  // Wer am Flughafen schon fliegt, wird sofort gefragt (die Uhr steht). Überall sonst steht die Versteigerung ein paar
+  // Tage offen: Man sieht sie auf der Karte und kann über den Flughafen mitbieten, muss aber nicht (Florian, 2026-11-30).
   function ausbauTag(st, tag) {
+    const offen = st.ausschreibungen || (st.ausschreibungen = []);
+    // Abgelaufene Versteigerungen: Die Rivalen bieten unter sich.
+    for (const x of offen.slice()) {
+      if (x.bis > tag || st.auktion) continue;
+      offen.splice(offen.indexOf(x), 1);
+      auktionStarten(st, x.stadt, false, x.tag);
+      auktionAuto(st);
+    }
     for (const s of Object.keys(st.flughaefen)) {
       const f = st.flughaefen[s];
       f.reserviert = f.reserviert.filter((r) => r.bis >= tag);
       f.vollTage = istVoll(st, s) ? f.vollTage + 1 : 0;
-      if (f.vollTage < REGELN.ausbauTage || f.ausbau >= REGELN.ausbauMax || st.auktion) continue;
+      if (f.vollTage < REGELN.ausbauTage || f.ausbau >= REGELN.ausbauMax || st.auktion || offen.some((x) => x.stadt === s)) continue;
       f.ausbau++;
       f.vollTage = 0;
-      const k = STADT[s].k;
       // Das neue Gate wird versteigert, die neuen Stellplätze sind sofort frei zu mieten.
-      const teilnehmer = [...new Set(belegung(st, s).gate.concat(belegung(st, s).vorfeld).map((x) => x.aid))].filter((aid) => !st.airlines[aid].weg);
-      const max = {};
-      for (const aid of teilnehmer) if (aid !== SPIELER && kiGateMehr(st, aid, s).delta > 0) max[aid] = Math.round(Math.min(60 * kiGateMehr(st, aid, s).delta, REGELN.auktionWert[k] * (0.5 + zufall(st)) * (0.7 + 0.6 * GEGNER[st.gegner].klug) * (0.6 + 0.6 * charakter(st.airlines[aid]).mut)) / REGELN.auktionSchritt[k]) * REGELN.auktionSchritt[k];
-      // Ein reservierter Platz zählt bis zur Versteigerung als belegt.
-      f.reserviert.push({ aid: "__auktion", art: "gate", bis: tag + 2 });
-      st.auktion = { stadt: s, art: "gate", stand: REGELN.auktionStart[k], fuehrer: null, schritt: REGELN.auktionSchritt[k], max, teilnehmer, spieler: teilnehmer.includes(SPIELER), phase: "bereit", tag };
-      melden(st, { art: "ausbau", stadt: s, text: `${STADT[s].name} war lange voll und baut aus: 1 Gate und 2 Stellplätze mehr.` });
-      if (!st.auktion.spieler) auktionAuto(st);
+      if (dabeiAm(st, SPIELER, s)) {
+        // Ein reservierter Platz zählt bis zur Versteigerung als belegt.
+        f.reserviert.push({ aid: "__auktion", art: "gate", bis: tag + 2 });
+        melden(st, { art: "ausbau", stadt: s, text: `${STADT[s].name} war lange voll und baut aus: 1 Gate und 2 Stellplätze mehr.` });
+        auktionStarten(st, s, true, tag);
+      } else {
+        const bis = tag + REGELN.auktionFrist;
+        f.reserviert.push({ aid: "__auktion", art: "gate", bis: bis + 1 });
+        offen.push({ stadt: s, tag, bis });
+        melden(st, { art: "ausbau", stadt: s, offen: true, text: `${STADT[s].name} baut aus. Das neue Gate wird in ${REGELN.auktionFrist} Tagen versteigert. Du kannst mitbieten.` });
+      }
     }
+  }
+  const dabeiAm = (st, aid, s) => { const b = belegung(st, s); return b.gate.concat(b.vorfeld).some((x) => x.aid === aid); };
+  // Wer bietet mit? Alle, die dort schon stehen und denen ein Gate etwas bringt, dazu Rivalen, die dort hinwollen.
+  function auktionStarten(st, s, mitSpieler, tag) {
+    const k = STADT[s].k, g = GEGNER[st.gegner];
+    const hier = [...new Set(belegung(st, s).gate.concat(belegung(st, s).vorfeld).map((x) => x.aid))].filter((aid) => !st.airlines[aid].weg);
+    const max = {}, plaene = {};
+    const deckel = (aid, wert) => Math.round(Math.min(wert, REGELN.auktionWert[k] * (0.5 + zufall(st)) * (0.7 + 0.6 * g.klug) * (0.6 + 0.6 * charakter(st.airlines[aid]).mut)) / REGELN.auktionSchritt[k]) * REGELN.auktionSchritt[k];
+    for (const aid of hier) if (aid !== SPIELER) { const d = kiGateMehr(st, aid, s).delta; if (d > 0) max[aid] = deckel(aid, 60 * d); }
+    for (const aid of st.reihenfolge) {
+      if (aid === SPIELER || hier.includes(aid) || st.airlines[aid].weg) continue;
+      const x = kiGateFremd(st, aid, s);
+      if (!x) continue;
+      // Das Flugzeug für die neue Linie muss er auch noch bezahlen können.
+      const m = Math.min(deckel(aid, 20 * x.gewinn), st.airlines[aid].geld - kiReserve(st.airlines[aid]) - flugzeugPreis(x.plan.typ));
+      if (m < REGELN.auktionStart[k]) continue;
+      max[aid] = Math.floor(m / REGELN.auktionSchritt[k]) * REGELN.auktionSchritt[k];
+      plaene[aid] = x.plan;
+    }
+    const teilnehmer = [...new Set([...(mitSpieler ? [SPIELER] : []), ...hier.filter((aid) => aid === SPIELER ? mitSpieler : true), ...Object.keys(max)])];
+    st.auktion = { stadt: s, art: "gate", stand: REGELN.auktionStart[k], fuehrer: null, schritt: REGELN.auktionSchritt[k], max, plaene, teilnehmer, spieler: mitSpieler, phase: "bereit", tag: tag ?? tagVon(st) };
+    return st.auktion;
+  }
+  // Der Spieler bietet bei einer offenen Versteigerung mit: Sie beginnt jetzt, die Uhr steht.
+  function mitbieten(st, s) {
+    const offen = st.ausschreibungen || [];
+    const x = offen.find((y) => y.stadt === s);
+    if (!x || st.auktion) return false;
+    offen.splice(offen.indexOf(x), 1);
+    auktionStarten(st, s, true, x.tag);
+    geaendert(st);
+    return true;
+  }
+  const ausschreibung = (st, s) => (st.ausschreibungen || []).find((x) => x.stadt === s) || null;
+  // Ein Rivale, der dort noch nicht fliegt: Schaut er überhaupt hin, und hätte er eine gute Linie für das Gate?
+  // Wie ein Mensch: am ehesten in der eigenen Gegend, edle Airlines auch an großen Flughäfen anderswo.
+  function kiGateFremd(st, aid, s) {
+    const a = st.airlines[aid], g = GEGNER[st.gegner], C = charakter(a), c = STADT[s];
+    if (a.geld < kiReserve(a) + 1000000 || kiVon(a).laune === "schlecht") return null;
+    const blick = c.r === a.r ? 0.25 + 0.35 * g.klug : C.gross && c.k >= 2 ? 0.1 + 0.15 * g.klug : 0.03;
+    if (zufall(st) >= blick) return null;
+    const starts = [...new Set([a.basis, ...drehkreuzeVon(st, aid)])].filter((x) => x !== s);
+    const budget = a.geld - kiReserve(a);
+    let best = null;
+    for (const von of starts.slice(0, 3)) {
+      if (entfernung(von, s) < 250 || a.flotte.some((f) => f.linie && paar(f.linie.a, f.linie.b) === paar(von, s))) continue;
+      const pa = frei(st, von, "vorfeld", aid) ? "vorfeld" : frei(st, von, "gate", aid) ? "gate" : null;
+      if (!pa) continue;
+      for (const typ of KI_TYPEN) {
+        if (!kannStrecke(typ, von, s) || TYPEN[typ].preis > budget) continue;
+        const w = schnell(st, aid, von, s, typ, pa, "gate") + kiIrrtum(st, typ, g.fehler);
+        // Was sich nicht in absehbarer Zeit bezahlt macht, lässt er bleiben.
+        if (w * (55 + 70 * C.mut) < TYPEN[typ].preis) continue;
+        if (!best || w > best.gewinn) best = { gewinn: w, plan: { a: von, b: s, typ, pa, pb: "gate", stufe: C.stufe || "normal" } };
+      }
+    }
+    return best;
   }
   // Ein Rivale überbietet, wenn es sich für ihn noch lohnt. true = es gab ein neues Gebot.
   function auktionKi(st) {
@@ -2969,7 +3039,7 @@
     a.geld -= A.stand;
     f.reserviert.push({ aid: A.fuehrer, art: "gate", bis: tagVon(st) + 1 });
     melden(st, { art: "versteigerung", aid: A.fuehrer, stadt: A.stadt, text: `${a.name} ersteigert das neue Gate in ${STADT[A.stadt].name} für ${Math.round(A.stand / 1000)} Tsd.` });
-    if (A.fuehrer !== SPIELER) kiGateNutzen(st, A.fuehrer, A.stadt);
+    if (A.fuehrer !== SPIELER) kiGateNutzen(st, A.fuehrer, A.stadt, A.plaene && A.plaene[A.fuehrer]);
     geaendert(st);
     return { sieger: A.fuehrer, preis: A.stand, stadt: A.stadt };
   }
@@ -2988,13 +3058,16 @@
     return best;
   }
   // Ein Rivale, der ein Gate gewonnen hat, stellt gleich die Linie darauf, der es am meisten bringt.
-  function kiGateNutzen(st, aid, stadt) {
+  // Kam er von außen, eröffnet er die Linie, für die er geboten hat.
+  function kiGateNutzen(st, aid, stadt, plan) {
     const f = kiGateMehr(st, aid, stadt).f;
     const fh = flughafen(st, stadt);
     if (f) {
       if (f.linie.a === stadt) f.linie.pa = "gate"; else f.linie.pb = "gate";
       fh.reserviert = fh.reserviert.filter((r) => r.aid !== aid);
       geaendert(st);
+    } else if (plan && st.airlines[aid].geld > flugzeugPreis(plan.typ)) {
+      linieAnlegen(st, aid, plan);      // klappt es nicht, verfällt das Gate morgen wie beim Spieler
     }
   }
 
@@ -3340,7 +3413,7 @@
     firmenwert, kurs, anteil, kaufPreis, verkaufErloes, kaufKosten, aktienQuellen, aktienKaufbar, aktienKaufen, aktienVerkaufen, boerseOffen, kursTrend, aktie,
     chance, chanceGezeigt, kreditRahmen, kreditAufnehmen, tilgen,
     angebote, schnell, wirkung, kiNeueLinie, kiTag, kiPlanText, geaendert, stadtMischung, stadtArt, kiChancen, kiEinstiegPlanen, kiEinstiegAusfuehren, sonderDividende, einstiegeAuf, paar, GAESTE, GAST, summe, charakter, CHARAKTER, verwaltung,
-    auktionBieten, auktionKi, auktionEnde, auktionAuto,
+    auktionBieten, auktionKi, auktionEnde, auktionAuto, auktionStarten, mitbieten, ausschreibung,
     zielStand, zielPruefen, zielGeld, rangliste, platz, kontinentVonSpieler, kontinentVonAirline, wochenbericht,
     tagesAbschluss, vorruecken, position,
   };

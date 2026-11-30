@@ -186,6 +186,24 @@ function botChance(st) {
 }
 
 // jederTag(st, d): wird vor dem Zug des Bots an jedem Tag aufgerufen (für Messungen).
+// Die beste Linie von einem eigenen Flughafen zum Gate in stadt, wenn sie sich in gut 100 Tagen bezahlt macht.
+function botGateLinie(st, stadt) {
+  const p = st.airlines[P];
+  const eigene = [...new Set(p.flotte.filter((f) => f.linie).flatMap((f) => [f.linie.a, f.linie.b]))];
+  let best = null;
+  for (const von of eigene) {
+    if (von === stadt || L.entfernung(von, stadt) < 250 || L.STADT[von].r !== L.STADT[stadt].r) continue;
+    const pa = L.frei(st, von, "vorfeld", P) ? "vorfeld" : L.frei(st, von, "gate", P) ? "gate" : null;
+    if (!pa) continue;
+    for (const typ of Object.keys(L.TYPEN)) {
+      if (!L.kannStrecke(typ, von, stadt) || L.TYPEN[typ].preis > p.geld * 0.6) continue;
+      const w = L.schnell(st, P, von, stadt, typ, pa, "gate");
+      if (w * 110 > L.TYPEN[typ].preis && (!best || w > best.w)) best = { w, plan: { a: von, b: stadt, typ, pa, pb: "gate", stufe: "normal" } };
+    }
+  }
+  return best && best.plan;
+}
+
 function partie(stufe, seed, tage, kontinent, jederTag, strategie, beiReaktion) {
   wuerfel = (seed * 2654435761) >>> 0;
   const st = L.neuesSpiel({ seed, gegner: stufe, airline: seed % 17 });
@@ -208,12 +226,23 @@ function partie(stufe, seed, tage, kontinent, jederTag, strategie, beiReaktion) 
   let letztesZiel = 0;
   for (let d = 1; d <= tage && !st.ende; d++) {
     L.vorruecken(st, 1);
+    // Offene Versteigerungen anderswo (seit 2026-11-30): Wie ein Mensch schaut der Bot ab und zu hin, wenn genug Geld
+    // da ist und er von einem seiner Flughäfen eine gute Linie dorthin hätte.
+    if (L.REGELN.botFremdBieten !== false && !st.auktion) for (const x of (st.ausschreibungen || []).slice()) {
+      if (st.airlines[P].geld < 6e6 || zufall() > 0.4 || !botGateLinie(st, x.stadt)) continue;
+      if (L.mitbieten(st, x.stadt)) break;
+    }
     while (st.auktion) {
       // Der Bot bietet mit, solange es weniger als ein Zehntel seiner Kasse kostet.
       const A = st.auktion;
       if (A.spieler) { let n = 0; while (n++ < 50) { const k = L.auktionKi(st); if (A.stand + A.schritt < st.airlines[P].geld * 0.15) { if (!L.auktionBieten(st) && !k) break; } else if (!k) break; } }
       else { let n = 0; while (L.auktionKi(st) && n++ < 200); }
-      L.auktionEnde(st);
+      const r = L.auktionEnde(st);
+      // Gewonnen, aber dort noch keine Linie: gleich eine aufs Gate stellen.
+      if (r && r.sieger === P && !st.airlines[P].flotte.some((f) => f.linie && (f.linie.a === r.stadt || f.linie.b === r.stadt))) {
+        const plan = botGateLinie(st, r.stadt);
+        if (plan) L.linieAnlegen(st, P, plan);
+      }
     }
     while (letztesZiel < st.ziel) zielTag[letztesZiel++] = d;
     if (jederTag) jederTag(st, d);
