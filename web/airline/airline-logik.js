@@ -13,6 +13,7 @@
 
   // Alle Stellschrauben an einem Ort. Feintuning folgt mit Florian in Probepartien.
   const REGELN = {
+    finanzenAbFlotte: 20,            // Finanzabteilung (und damit die Börse) erst ab so vielen Flugzeugen (Florian, 2026-12-01)
     stunden: 17, stundenLang: 20,    // so viele Stunden am Tag ist ein Flugzeug unterwegs (Langstrecke ab 3.000 km)
     rollen: 0.5,                     // Rollen, Steigen, Landen: so viele Stunden kommen zu jedem Flug dazu
     maxUmlaeufe: 6,                  // höchstens so oft hin und zurück am Tag
@@ -2259,6 +2260,16 @@
     })) }];
   }));
   function niveau(a, id) { return a.abteilungen?.[id] ?? (id === "eco" ? 1 : 0); }
+  // Was dem nächsten Ausbau noch fehlt: "hq" (Hauptquartier zu klein), "flotte" (zu wenige Flugzeuge) oder null.
+  // Die Finanzabteilung gibt es erst ab REGELN.finanzenAbFlotte Flugzeugen (Florian, 2026-12-01: "Aktienhandel erst ab
+  // 20 Flugzeugen"). Wer sie schon hat, behält sie, auch wenn die Flotte später schrumpft.
+  function abteilungSperre(a, id) {
+    const neu = ABTEILUNGEN[id]?.stufen[niveau(a, id)];
+    if (!neu) return null;
+    if (!a.hq || a.hq < neu.abHq) return "hq";
+    if (id === "finanzen" && !niveau(a, id) && a.flotte.length < REGELN.finanzenAbFlotte) return "flotte";
+    return null;
+  }
   function klassen(st, aid) {
     return Object.fromEntries(["eco", "business", "first"].map(id => {
       const stufe = niveau(st.airlines[aid], id);
@@ -2268,7 +2279,8 @@
   function abteilungKaufen(st, aid, id) {
     const a = st.airlines[aid], alt = niveau(a, id), neu = ABTEILUNGEN[id]?.stufen[alt];
     if (!neu || a.weg) return { ok: false, grund: "max" };
-    if (!a.hq || a.hq < neu.abHq) return { ok: false, grund: "hq" };
+    const sperre = abteilungSperre(a, id);
+    if (sperre) return { ok: false, grund: sperre };
     if (a.geld < neu.preis) return { ok: false, grund: "geld" };
     a.geld -= neu.preis;
     (a.abteilungen ||= { eco: 1 })[id] = alt + 1;
@@ -3914,9 +3926,10 @@
       }
       // Einen Teil des Wachstums mit Eigenkapital finanzieren. Eine bereits
       // geplante Expansion oder hohe Schulden rechtfertigen stärkere Verwässerung.
-      if (a.flotte.length && !niveau(a,"finanzen") && a.kredit>kreditRahmen(st,aid)*0.4 &&
+      if (a.flotte.length && !niveau(a,"finanzen") && !abteilungSperre(a,"finanzen") && a.kredit>kreditRahmen(st,aid)*0.4 &&
           a.geld>ABTEILUNGEN.finanzen.stufen[0].preis && anteil(st,aid,aid)>55) abteilungKaufen(st,aid,"finanzen");
-      if (a.hq<3 && a.flotte.length && a.geld>kiReserve(a)+HQ_STUFEN[a.hq].preis) {
+      // Für eine Übernahme braucht es die Finanzabteilung, und die gibt es erst ab 20 Flugzeugen: Vorher baut niemand dafür vor.
+      if (a.hq<3 && a.flotte.length && (niveau(a,"finanzen") || a.flotte.length>=REGELN.finanzenAbFlotte) && a.geld>kiReserve(a)+HQ_STUFEN[a.hq].preis) {
         // Ein Käufer darf die Zentrale wie der Spieler vor Erreichen der Flottengrenze ausbauen.
         const hqKosten=HQ_STUFEN.slice(a.hq,3).reduce((sum,x)=>sum+x.preis,0);
         const finanzKosten=ABTEILUNGEN.finanzen.stufen.slice(niveau(a,"finanzen")).reduce((sum,x)=>sum+x.preis,0);
@@ -3937,7 +3950,7 @@
           : ["wartung","tanklager","analyse","finanzen","eco","business","schulung","kueche","first"];
         const id = reihenfolge.find(id => {
           const neu = ABTEILUNGEN[id].stufen[niveau(a,id)];
-          return neu && neu.abHq <= a.hq && neu.preis < a.geld * 0.12;
+          return neu && !abteilungSperre(a,id) && neu.preis < a.geld * 0.12;
         });
         if (id) abteilungKaufen(st, aid, id);
       }
@@ -4706,7 +4719,7 @@
 
   return {
     assistenzHinweis, assistenzHinweisGezeigt, assistenzAntwort, STANDORT, standortVereinbaren, empfehlungUebernehmen, ABTEILUNGEN, abteilungKaufen, klassen, ticketpreisWerte, ticketpreisEmpfehlung, linienPreisSetzen, sitzaufteilungSetzen, analyseStarten, analyseErgebnis, wartung,
-    HQ_STUFEN, flottenGrenze, hqAusbauen, ausbauVorschau, flugsteig, gateAnbauen, drehkreuzWahl,
+    HQ_STUFEN, abteilungSperre, flottenGrenze, hqAusbauen, ausbauVorschau, flugsteig, gateAnbauen, drehkreuzWahl,
     strategie, betriebsProfil, sternTrend, KABINENDIENST, dienstSetzen, dienstFaktor, urteil, gastGruende, SPIELER, REGELN, AIRLINES, RIVALEN, GEGNER, START_STUFE, KONTINENTE, ALLE, STADT, TYPEN, GRUPPEN, STUFEN, KLASSEN, KLASSEN_MAX, GRUNDSAETZE, VORLAGEN, SERVICE, SAISONEN, ASSISTENTEN, ZIELE, ARTEN,
     GESCHLECHTER, AUSSEHEN, aussehenFuer, managerPruefen, managerSetzen, anrede,
     neuesSpiel, laden, istAlterStand, klonen, entfernung, tagVon, saison, ticket, economyPreis, grundNachfrage, richtungsAnteil, reisende, staedte, profil,
