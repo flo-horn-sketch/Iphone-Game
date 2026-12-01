@@ -1755,7 +1755,7 @@
     // Die Börse öffnet mit dem ersten Drehkreuz. Wer pleite ist, darf trotzdem eigene Anteile verkaufen.
     if (!L.boerseOffen(st, P)) {
       fenster("boerse", "Börse", "Noch geschlossen", [
-        el("div", { class: "hinweis", text: "Für die Börse brauchst du die Finanzabteilung in deinem Hauptquartier. Mit ihr kaufst du Anteile anderer Airlines und verkaufst eigene. Übernahmen gehen ab Finanzen Stufe 3." }),
+        el("div", { class: "hinweis", text: "Für die Börse brauchst du die Finanzabteilung in deinem Hauptquartier. Die gibt es ab " + L.REGELN.finanzenAbFlotte + " Flugzeugen" + (p.flotte.length < L.REGELN.finanzenAbFlotte ? ", du hast " + p.flotte.length + "." : ".") + " Mit ihr kaufst du Anteile anderer Airlines und verkaufst eigene. Übernahmen gehen ab Finanzen Stufe 3." }),
         el("button", { class: "hauptknopf", text: "Finanzabteilung ansehen", onclick: () => kaufFenster("finanzen", () => zeigeBoerse()) }),
       ], { klasse: "fenster-klein" });
       return;
@@ -1904,12 +1904,12 @@
       // Eine Zeile je Abteilung (Entwurf "Hauptquartier Zentrale ohne Dopplung", 2026-12-01): Bild, Name mit Stufen,
       // was sie heute bringt, rechts Preis oder Sperre. Flugsteig, Kabine und Küche haben eigene Reiter und stehen hier nicht.
       const zeile = (id) => {
-        const A = L.ABTEILUNGEN[id], n = stufeVon(id), next = A.stufen[n], zu = next && p.hq < next.abHq;
+        const A = L.ABTEILUNGEN[id], n = stufeVon(id), next = A.stufen[n], sperre = L.abteilungSperre(p, id), zu = next && !!sperre;
         return el("button", { class: "hb-abt" + (n ? "" : " leer") + (next && !zu ? " offen" : "") + (next && !zu && p.geld >= next.preis ? " geht" : ""), onclick: () => kaufFenster(id, zurueck) },
           el("span", { class: "hb-ico" }, bildEl("ico-" + id, A.name[0])),
           el("span", { class: "hb-abt-name" }, el("b", { text: A.name }), stufenPunkte(n, A.stufen.length)),
           el("span", { class: "hb-k-text" + (n ? " plus" : ""), text: abtJetzt(id) }),
-          el("span", { class: "hb-abt-preis", text: !next ? "Voll ausgebaut" : zu ? "ab " + hqStufe(next.abHq).name : (n ? "Stufe " + (n + 1) : "Bauen") + " · " + geld(next.preis) }));
+          el("span", { class: "hb-abt-preis", text: !next ? "Voll ausgebaut" : sperre === "flotte" ? "ab " + L.REGELN.finanzenAbFlotte + " Flugzeugen" : zu ? "ab " + hqStufe(next.abHq).name : (n ? "Stufe " + (n + 1) : "Bauen") + " · " + geld(next.preis) }));
       };
       inhalt = el("div", { class: "hb-spalten" },
         el("div", { class: "hb-links" },
@@ -1997,7 +1997,7 @@
     const naechste = L.HQ_STUFEN[p.hq];
     if (istHq && !naechste) { meldung("Dein Hauptquartier ist voll ausgebaut."); return; }
     const titel = istHq ? "Zu „" + naechste.name + "“ ausbauen" : istGate ? "Gate anbauen" : A.name + (n ? ": Stufe " + (n + 1) : " bauen");
-    const zuFrueh = A && p.hq < next.abHq;
+    const sperre = A ? L.abteilungSperre(p, id) : null, zuFrueh = sperre === "hq", zuKlein = sperre === "flotte";
     const zeilen = [];
     for (const w of v.wirkung || []) {
       // Bei Abteilungen nennt der Rechenkern die neue Stufe als Text: Die Zahlen daneben sind die Stufen.
@@ -2015,7 +2015,8 @@
     const genau = (x) => (Math.abs(x) >= 1e4 && Math.abs(x) < 1e6 ? (x < 0 ? "−" : "+") + (Math.abs(x) / 1e3).toLocaleString("de-DE", { maximumFractionDigits: 1 }) + " Tsd" : geld(x, true));
     if (v.gewinnNachher != null) zeilen.push(["Gewinn am Tag", genau(v.gewinnVorher), genau(v.gewinnNachher)]);
     const mehr = v.gewinnNachher != null ? v.gewinnNachher - v.gewinnVorher : null;
-    const nutzen = zuFrueh ? "Dafür brauchst du erst „" + hqStufe(next.abHq).name + "“ als Hauptquartier."
+    const nutzen = zuKlein ? "Die Finanzabteilung gibt es ab " + L.REGELN.finanzenAbFlotte + " Flugzeugen. Du hast " + p.flotte.length + "."
+      : zuFrueh ? "Dafür brauchst du erst „" + hqStufe(next.abHq).name + "“ als Hauptquartier."
       : mehr == null ? "" : mehr > 0 ? "Bringt mit deinen heutigen Linien etwa " + geld(mehr) + " mehr am Tag" + (v.tageBisBezahlt ? ", bezahlt in etwa " + Math.ceil(v.tageBisBezahlt) + " Tagen." : ".")
       : istHq ? "Kostet heute " + geld(-mehr) + " mehr am Tag. Es lohnt sich, sobald du mehr Flugzeuge brauchst."
       : istGate ? "Kostet " + geld(-mehr) + " mehr am Tag. Dafür kann ein weiteres Flugzeug ab deiner Homebase fliegen."
@@ -2028,12 +2029,12 @@
       nutzen ? el("div", { class: "hinweis" + (mehr > 0 ? " gruen" : ""), text: nutzen }) : null,
       el("div", { class: "knopfreihe" },
         el("div", { class: "dk-geld" }, el("small", { class: "blass", text: "Dein Geld" }), el("b", { class: "zahl", text: geld(p.geld) })),
-        el("button", { class: "hauptknopf", disabled: zuFrueh || fehlt, onclick: () => {
+        el("button", { class: "hauptknopf", disabled: zuFrueh || zuKlein || fehlt, onclick: () => {
           const r = istHq ? L.hqAusbauen(st, P) : istGate ? L.gateAnbauen(st, P) : L.abteilungKaufen(st, P, id);
-          if (!r.ok) { meldung(r.grund === "geld" ? "Zu wenig Geld." : r.grund === "hq" ? "Dafür ist dein Hauptquartier noch zu klein." : "Das geht gerade nicht."); return; }
+          if (!r.ok) { meldung(r.grund === "geld" ? "Zu wenig Geld." : r.grund === "flotte" ? "Dafür brauchst du " + L.REGELN.finanzenAbFlotte + " Flugzeuge." : r.grund === "hq" ? "Dafür ist dein Hauptquartier noch zu klein." : "Das geht gerade nicht."); return; }
           ton("kauf"); nachAktion(); zurueck();
           meldung(istHq ? "🏢 Dein Hauptquartier ist jetzt „" + naechste.name + "“: bis " + flotteMaxText(naechste.flotteMax) + " Flugzeuge." : istGate ? "🛫 Neues Gate am Flugsteig: jetzt " + ich().gates + "." : A.name + " ist jetzt auf Stufe " + (n + 1) + ": " + next.text);
-        } }, zuFrueh ? "Erst Hauptquartier ausbauen" : fehlt ? "Zu wenig Geld · " + geld(v.preis) : "Kaufen · " + geld(v.preis))),
+        } }, zuKlein ? "Ab " + L.REGELN.finanzenAbFlotte + " Flugzeugen" : zuFrueh ? "Erst Hauptquartier ausbauen" : fehlt ? "Zu wenig Geld · " + geld(v.preis) : "Kaufen · " + geld(v.preis))),
       zuFrueh ? el("button", { class: "nebenknopf", text: "🏢 Hauptquartier ausbauen ansehen", onclick: () => kaufFenster("hq", danach) }) : null,
     ], { klasse: "fenster-klein fenster-kauf", zurueck });
   }
@@ -2261,7 +2262,7 @@
     const karten = ["kredit", "anteile", "mischung"].map((art) => {
       const x = fv.varianten.find((y) => y.art === art);
       if (!x) return el("div", { class: "fin-karte leer" }, el("b", { text: FIN_NAME[art] }),
-        el("small", { class: "blass", text: art === "kredit" ? "Dafür reicht dein Kreditrahmen nicht." : !L.boerseOffen(st, P) ? "Anteile verkaufst du erst mit der Finanzabteilung (Hauptquartier)." : "Geht für diesen Betrag gerade nicht." }));
+        el("small", { class: "blass", text: art === "kredit" ? "Dafür reicht dein Kreditrahmen nicht." : !L.boerseOffen(st, P) ? "Anteile verkaufst du erst mit der Finanzabteilung (Hauptquartier, ab " + L.REGELN.finanzenAbFlotte + " Flugzeugen)." : "Geht für diesen Betrag gerade nicht." }));
       return el("div", { class: "fin-karte" + (rat === art ? " fin-rat" : "") },
         el("b", {}, FIN_NAME[art], rat === art ? el("span", { class: "empf", style: { position: "static", marginLeft: "6px" }, text: "günstigste" }) : null),
         zeile("Zinsen mehr am Tag", x.zinsTag > 0 ? geld(x.zinsTag) : "keine"),
@@ -2995,7 +2996,8 @@
     if (g.max - g.jetzt <= 1 && Number.isFinite(g.max) && hinweis("hq-voll", "Dein Hauptquartier reicht für " + g.max + " Flugzeuge, du hast " + g.jetzt + ". Für mehr baust du es aus.", () => hud.hq)) return;
     if (linien.some((f) => { const w = L.wartung(st, P, f.id); return w && w.inWartungBis; }) && hinweis("wartung", "Ein Flugzeug steht gerade in der Wartung und fliegt nicht. Das passiert regelmäßig. Eine eigene Wartungshalle im Hauptquartier macht es seltener und kürzer.", () => hud.hq)) return;
     if (linien.length >= 2 && tag >= 5 && !stufeVon("analyse") && hinweis("analyse", "Tipp: Die Analyse-Abteilung im Hauptquartier untersucht eine Strecke und empfiehlt Sitzmix und Preis. Sie schätzt auch neue Linien genauer.", () => hud.hq)) return;
-    if (linien.length >= 3 && !stufeVon("finanzen") && hinweis("boerse", "Alle Airlines sind Aktiengesellschaften. Mit der Finanzabteilung im Hauptquartier öffnet die Börse: Du kaufst Anteile von Rivalen, und sie von dir.", () => hud.boerse,
+    // Die Börse erst erklären, wenn man sie auch öffnen kann: ab 20 Flugzeugen (Florian, 2026-12-01).
+    if (!stufeVon("finanzen") && !L.abteilungSperre(p, "finanzen") && hinweis("boerse-frei", "Ab " + R.finanzenAbFlotte + " Flugzeugen gibt es die Finanzabteilung, jetzt kannst du sie im Hauptquartier bauen. Sie öffnet die Börse: Du kaufst Anteile von Rivalen, und sie von dir.", () => hud.hq,
       { bilder: [["💹", "Anteile kaufen"], ["🪙", "Dividende"], ["🏆", "ab " + R.mehrheit + " %: übernommen"]] })) return;
     if (linien.length >= 3 && stufeVon("eco") < 2 && !stufeVon("kueche") && hinweis("kabine", "Bessere Sitze und eine Küche machen deine Gäste zufriedener, und du kannst höhere Preise verlangen. Beides findest du im Hauptquartier.", () => hud.hq,
       { bilder: [["💺", "Sitze"], ["🍽", "Küche"]] })) return;

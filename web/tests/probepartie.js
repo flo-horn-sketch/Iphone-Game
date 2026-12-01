@@ -24,7 +24,7 @@ function botZug(st, opt) {
   if (!betrieb && p.hq && p.geld > 1500000) {
     for (const id of ["analyse","finanzen","business","eco","kueche","schulung","first"]) {
       const stufe = p.abteilungen?.[id] ?? (id === "eco" ? 1 : 0), neu = L.ABTEILUNGEN[id].stufen[stufe];
-      if (neu && neu.abHq <= p.hq && neu.preis < 0.12*p.geld) { L.abteilungKaufen(st,P,id); break; }
+      if (neu && !L.abteilungSperre(p, id) && neu.preis < 0.12*p.geld) { L.abteilungKaufen(st,P,id); break; }
     }
   }
   if (p.geld < 0) L.kreditAufnehmen(st, P, -p.geld + 300000);

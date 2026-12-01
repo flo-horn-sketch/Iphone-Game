@@ -13,6 +13,7 @@
 
   // Alle Stellschrauben an einem Ort. Feintuning folgt mit Florian in Probepartien.
   const REGELN = {
+    finanzenAbFlotte: 20,            // Finanzabteilung (und damit die Börse) erst ab so vielen Flugzeugen (Florian, 2026-12-01)
     stunden: 17, stundenLang: 20,    // so viele Stunden am Tag ist ein Flugzeug unterwegs (Langstrecke ab 3.000 km)
     rollen: 0.5,                     // Rollen, Steigen, Landen: so viele Stunden kommen zu jedem Flug dazu
     maxUmlaeufe: 6,                  // höchstens so oft hin und zurück am Tag
@@ -2086,6 +2087,7 @@
     const namen = [...new Set(v.rivalen.map((x) => x.aid))];
     const fremdKap = v.rivalen.reduce((x, e) => x + e.kap, 0);
     if (!namen.length) dazu("konkurrenz", true, "Keine Rivalen", "Niemand sonst fliegt diese Strecke: Alle Reisenden kommen zu dir.", 0.3);
+    else if (v.auslastung >= 0.90) dazu("konkurrenz", true, "Kaum Preisdruck", "Auch mit Konkurrenz sind bei deinem Tarif fast alle Plätze belegt.", 0.25);
     else dazu("konkurrenz", false, namen.length === 1 ? "1 Rivale" : namen.length + " Rivalen", (namen.length === 1 ? "Ein Rivale fliegt" : namen.length + " Rivalen fliegen") + " diese Strecke schon: Ihr teilt euch die Reisenden.", Math.min(1, 0.3 + fremdKap / (fremdKap + v.kap)));
     // 2b. Umsteiger über das eigene Drehkreuz.
     if (v.umHub && v.gaeste > 0 && v.umsteiger / v.gaeste >= 0.1) dazu("umsteiger", true, "Umsteiger", "Über dein Drehkreuz " + STADT[v.umHub].name + " steigen etwa " + Math.round(v.umsteiger / 10) * 10
@@ -2308,6 +2310,16 @@
     })) }];
   }));
   function niveau(a, id) { return a.abteilungen?.[id] ?? (id === "eco" ? 1 : 0); }
+  // Was dem nächsten Ausbau noch fehlt: "hq" (Hauptquartier zu klein), "flotte" (zu wenige Flugzeuge) oder null.
+  // Die Finanzabteilung gibt es erst ab REGELN.finanzenAbFlotte Flugzeugen (Florian, 2026-12-01: "Aktienhandel erst ab
+  // 20 Flugzeugen"). Wer sie schon hat, behält sie, auch wenn die Flotte später schrumpft.
+  function abteilungSperre(a, id) {
+    const neu = ABTEILUNGEN[id]?.stufen[niveau(a, id)];
+    if (!neu) return null;
+    if (!a.hq || a.hq < neu.abHq) return "hq";
+    if (id === "finanzen" && !niveau(a, id) && a.flotte.length < REGELN.finanzenAbFlotte) return "flotte";
+    return null;
+  }
   function klassen(st, aid) {
     return Object.fromEntries(["eco", "business", "first"].map(id => {
       const stufe = niveau(st.airlines[aid], id);
@@ -2317,7 +2329,8 @@
   function abteilungKaufen(st, aid, id) {
     const a = st.airlines[aid], alt = niveau(a, id), neu = ABTEILUNGEN[id]?.stufen[alt];
     if (!neu || a.weg) return { ok: false, grund: "max" };
-    if (!a.hq || a.hq < neu.abHq) return { ok: false, grund: "hq" };
+    const sperre = abteilungSperre(a, id);
+    if (sperre) return { ok: false, grund: sperre };
     if (a.geld < neu.preis) return { ok: false, grund: "geld" };
     a.geld -= neu.preis;
     (a.abteilungen ||= { eco: 1 })[id] = alt + 1;
@@ -2669,7 +2682,8 @@
         const preis=f.linie.ticketpreis ?? Math.round(ticket(entfernung(von,nach)));
         const probe=f.buchungen?.find(x=>x.tag===tag-1 && x.plaetze>0 && x.tag>=m.tag);
         const rueckgang=probe && Number.isFinite(m.vorher[f.id]) ? m.vorher[f.id]-probe.gaeste/probe.plaetze : 0;
-        const druck=Math.max(1-fremdpreis/preis,rueckgang);
+        const last = rechnung(st).linien[f.id]?.auslastung ?? 1;
+        const druck = Math.min(1 - last, Math.max(1 - fremdpreis / preis, rueckgang));
         if (druck<0.10) continue;
         const stufe=niveau(a,"analyse"), band=assistenzBand(stufe);
         const optionen=[{id:"halten",text:"Preis halten und weiter beobachten"}];
@@ -3593,11 +3607,10 @@
       for (const c of andere) { const T = umMenge(st, sv, ziel, c, hub, tagVon(st), rg, !war); if (T) um += summe(T); }
     }
     const D = GAESTE.reduce((x, g) => x + n[g] * sv.gast[g], 0) + um / 0.68;
-    const fremde = (rg.angebote[paar(a, b)] || []).filter((e) => e.aid !== aid);
-    const fremdKap = fremde.reduce((x, e) => x + e.kap, 0);
+    const bestehendeKap = (rg.angebote[paar(a, b)] || []).reduce((x, e) => x + e.kap, 0);
     const sitze = sitzeVon(air, { typ, linie: { a, b }, kabine: kabineStandard(typ, air) });
     const kap = sitze.gesamt * tk.rt;
-    const pax = Math.max(0, Math.min(kap, D * 0.68 / (1 + fremde.length), Math.max(D * 0.12, D * 0.68 - fremdKap * 0.8)))
+    const pax = kap * Math.min(1, D * 0.68 / Math.max(1, kap + bestehendeKap))
       * Math.min(1, (rg.faktor[a] ?? 1) + 0.1, (rg.faktor[b] ?? 1) + 0.1);
     // Für die erste Streckenauswahl zählen die tatsächlich vorgesehenen Sitze und
     // nur so viele Premiumtickets, wie Reisende und Kabine hergeben.
@@ -4132,9 +4145,10 @@
       }
       // Einen Teil des Wachstums mit Eigenkapital finanzieren. Eine bereits
       // geplante Expansion oder hohe Schulden rechtfertigen stärkere Verwässerung.
-      if (a.flotte.length && !niveau(a,"finanzen") && a.kredit>kreditRahmen(st,aid)*0.4 &&
+      if (a.flotte.length && !niveau(a,"finanzen") && !abteilungSperre(a,"finanzen") && a.kredit>kreditRahmen(st,aid)*0.4 &&
           a.geld>ABTEILUNGEN.finanzen.stufen[0].preis && anteil(st,aid,aid)>55) abteilungKaufen(st,aid,"finanzen");
-      if (a.hq<3 && a.flotte.length && a.geld>kiReserve(a)+HQ_STUFEN[a.hq].preis) {
+      // Für eine Übernahme braucht es die Finanzabteilung, und die gibt es erst ab 20 Flugzeugen: Vorher baut niemand dafür vor.
+      if (a.hq<3 && a.flotte.length && (niveau(a,"finanzen") || a.flotte.length>=REGELN.finanzenAbFlotte) && a.geld>kiReserve(a)+HQ_STUFEN[a.hq].preis) {
         // Ein Käufer darf die Zentrale wie der Spieler vor Erreichen der Flottengrenze ausbauen.
         const hqKosten=HQ_STUFEN.slice(a.hq,3).reduce((sum,x)=>sum+x.preis,0);
         const finanzKosten=ABTEILUNGEN.finanzen.stufen.slice(niveau(a,"finanzen")).reduce((sum,x)=>sum+x.preis,0);
@@ -4158,7 +4172,7 @@
         const id = reihenfolge.find(id => {
           if (betriebsRabatt[id]) return false;
           const neu = ABTEILUNGEN[id].stufen[niveau(a,id)];
-          return neu && neu.abHq <= a.hq && neu.preis < a.geld * 0.12;
+          return neu && !abteilungSperre(a,id) && neu.preis < a.geld * 0.12;
         });
         if (id) abteilungKaufen(st, aid, id);
       }
@@ -4198,7 +4212,8 @@
       const f = a.flotte.find((x) => x.linie && paar(x.linie.a, x.linie.b) === streit.paar);
       const ausloeser = streit.ausloeser || SPIELER;
       const andere = st.airlines[ausloeser];
-      if (f && andere && !andere.weg && fliegtDort(st, ausloeser, f.linie.a, f.linie.b)) {
+      if (f && andere && !andere.weg && fliegtDort(st, ausloeser, f.linie.a, f.linie.b)
+        && (rechnung(st).linien[f.id]?.auslastung ?? 1) <= 0.90) {
         const sichtbar = fliegtDort(st, SPIELER, f.linie.a, f.linie.b);
         const grund = ausloeser === SPIELER ? "du dort auch fliegst" : andere.name + " dort eingestiegen ist";
         const name = `${STADT[f.linie.a].name}–${STADT[f.linie.b].name}`;
@@ -4213,11 +4228,17 @@
             st.beiStreckenreaktion?.("gate", ausloeser);
             if (sichtbar) melden(st, { art: "preiskampf", aid, text: `${a.name} zieht auf ${name} ans Gate, weil ${grund}.` });
           }
-        } else if (!a.preissteuerung?.aktiv && f.linie.stufe !== "angreifen" && wirkung(st, aid, { a: f.linie.a, b: f.linie.b, typ: f.typ, fid: f.id, pa: f.linie.pa, pb: f.linie.pb, stufe: "angreifen" }).delta > -schmerz) {
-          if (a.hq) f.linie.ticketpreis = Math.round(ticket(entfernung(f.linie.a, f.linie.b))*0.86);
-          f.linie.stufe = "angreifen"; f.kiStreit = tag; geaendert(st);
-          st.beiStreckenreaktion?.("preis", ausloeser);
-          if (sichtbar) melden(st, { art: "preiskampf", aid, text: `${a.name} senkt die Preise auf ${name}, weil ${grund}.` });
+        } else if (!a.preissteuerung?.aktiv) {
+          const plan = { ...f.linie, typ: f.typ, fid: f.id, stufe: "angreifen" };
+          if (a.hq) plan.ticketpreis = Math.round(ticket(entfernung(f.linie.a, f.linie.b)) * STUFEN.angreifen.preis);
+          const bisher = f.linie.ticketpreis ?? ticket(entfernung(f.linie.a, f.linie.b)) * STUFEN[f.linie.stufe || "normal"].preis;
+          const senktPreis = a.hq ? plan.ticketpreis < bisher : f.linie.stufe !== "angreifen";
+          if (senktPreis && wirkung(st, aid, plan).delta > -schmerz) {
+            if (a.hq) f.linie.ticketpreis = plan.ticketpreis;
+            f.linie.stufe = "angreifen"; f.kiStreit = tag; geaendert(st);
+            st.beiStreckenreaktion?.("preis", ausloeser);
+            if (sichtbar) melden(st, { art: "preiskampf", aid, text: `${a.name} senkt die Preise auf ${name}, weil ${grund}.` });
+          }
         }
       }
     }
@@ -4970,7 +4991,7 @@
   return {
     PREISSTEUERUNG_AB, preissteuerungFrei, preissteuerungSetzen, preisregelSetzen, autopreiseTag,
     assistenzHinweis, assistenzHinweisGezeigt, assistenzAntwort, STANDORT, standortVereinbaren, empfehlungUebernehmen, ABTEILUNGEN, abteilungKaufen, klassen, ticketpreisWerte, ticketpreisEmpfehlung, linienPreisSetzen, sitzaufteilungSetzen, analyseStarten, analyseErgebnis, wartung,
-    HQ_STUFEN, flottenGrenze, hqAusbauen, betriebsAusbau, ausbauVorschau, flugsteig, gateAnbauen, drehkreuzWahl,
+    HQ_STUFEN, abteilungSperre, flottenGrenze, hqAusbauen, betriebsAusbau, ausbauVorschau, flugsteig, gateAnbauen, drehkreuzWahl,
     strategie, betriebsProfil, sternTrend, KABINENDIENST, dienstSetzen, dienstFaktor, urteil, gastGruende, SPIELER, REGELN, AIRLINES, RIVALEN, GEGNER, START_STUFE, KONTINENTE, ALLE, STADT, TYPEN, GRUPPEN, STUFEN, KLASSEN, KLASSEN_MAX, GRUNDSAETZE, VORLAGEN, SERVICE, SAISONEN, ASSISTENTEN, ZIELE, ARTEN,
     GESCHLECHTER, AUSSEHEN, aussehenFuer, managerPruefen, managerSetzen, anrede,
     neuesSpiel, laden, istAlterStand, klonen, entfernung, tagVon, saison, ticket, economyPreis, grundNachfrage, richtungsAnteil, reisende, staedte, profil,

@@ -1738,6 +1738,28 @@ test("Homebase: alte Spielstände mit doppelter Homebase werden entflochten", ()
   assert.equal(L.STADT[neu.airlines.r5.basis].r, "europa");
 });
 
+test("Distanz bestimmt den Basistarif, freie Sitze bestimmen den Konkurrenzdruck", () => {
+  const tarif = ziel => L.ticket(L.entfernung("frankfurt", ziel));
+  assert.ok(tarif("rom") > tarif("london"));
+  for (const typ of ["libelle", "a320"]) {
+    const st = neu({ drehkreuz: "frankfurt", gegner: "leicht" });
+    const plan = { a: "frankfurt", b: "rom", typ, pa: "gate", pb: "gate" };
+    for (const [aid, ticketpreis] of [[P, 100], ["r1", 80]]) {
+      st.airlines[aid].geld = 1e8;
+      assert.ok(L.linieAnlegen(st, aid, { ...plan, ticketpreis }).ok);
+    }
+    st.zeit = 1;
+    const markt = L.rechnung(st).angebote["frankfurt|rom"];
+    if (typ === "libelle") {
+      assert.ok(markt.every(e => e.auslastung > 0.999));
+      assert.notEqual(L.assistenzHinweis(st)?.art, "wettbewerb");
+    } else {
+      assert.ok(markt.find(e => e.aid === P).auslastung < 0.9);
+      assert.equal(L.assistenzHinweis(st)?.art, "wettbewerb");
+    }
+  }
+});
+
 test("Feriennachfrage, Flughafengröße und Saisonhinweis passen zur Strecke", () => {
   const st = neu({ drehkreuz: "frankfurt" });
   const n = (a, b, tag) => L.grundNachfrage(st, a, b, tag);
@@ -1859,6 +1881,44 @@ test("Alle Flughäfen haben einen Herkunftsmarkt und symmetrische Nachfrage in j
           assert.ok(Math.abs(hin[gast] - her[gast]) < 1e-8);
         }
       }
+    }
+  }
+});
+
+test("Finanzabteilung und Börse erst ab 20 Flugzeugen, wer sie schon hat, behält sie", () => {
+  const st = neu({ drehkreuz: "frankfurt" }), a = st.airlines[P];
+  a.geld = 100000000;
+  assert.equal(L.REGELN.finanzenAbFlotte, 20);
+  assert.equal(L.abteilungSperre(a, "finanzen"), "flotte");
+  assert.equal(L.abteilungKaufen(st, P, "finanzen").grund, "flotte");
+  assert.equal(L.boerseOffen(st, P), false);
+  assert.equal(L.aktienKaufen(st, P, st.reihenfolge.find((x) => x !== P), 1).ok, false);
+  // Andere Abteilungen sperrt die Regel nicht.
+  assert.equal(L.abteilungSperre(a, "analyse"), null);
+  a.flotte = Array.from({ length: 19 }, (_, i) => ({ id: "t" + i, typ: "atr72" }));
+  assert.equal(L.abteilungKaufen(st, P, "finanzen").grund, "flotte");
+  a.flotte.push({ id: "t19", typ: "atr72" });
+  assert.ok(L.abteilungKaufen(st, P, "finanzen").ok);
+  assert.equal(L.boerseOffen(st, P), true);
+  // Schrumpft die Flotte, bleibt die Abteilung, und die nächste Stufe hängt wie bisher nur am Hauptquartier.
+  a.flotte = [];
+  assert.equal(L.boerseOffen(st, P), true);
+  assert.equal(L.abteilungSperre(a, "finanzen"), "hq");
+  // Alter Spielstand mit Finanzen bei kleiner Flotte: nichts geht verloren.
+  const alt = neu({ drehkreuz: "frankfurt" });
+  alt.airlines[P].abteilungen = { eco: 1, finanzen: 1 };
+  assert.equal(L.boerseOffen(alt, P), true);
+});
+
+test("Rivalen bauen die Finanzabteilung erst ab 20 Flugzeugen", () => {
+  const st = neu({ drehkreuz: "frankfurt" }), gesehen = new Set();
+  for (let d = 0; d < 60; d++) {
+    tage(st, 1);
+    for (const aid of st.reihenfolge) {
+      const r = st.airlines[aid];
+      if (aid === P || r.weg || !r.abteilungen?.finanzen || gesehen.has(aid)) continue;
+      gesehen.add(aid);
+      assert.ok(r.flotte.length >= L.REGELN.finanzenAbFlotte, r.name + " hat Finanzen mit " + r.flotte.length + " Flugzeugen");
     }
   }
 });
