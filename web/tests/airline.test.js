@@ -1737,3 +1737,41 @@ test("Homebase: alte Spielstände mit doppelter Homebase werden entflochten", ()
   assert.equal(neu.airlines.r19.basis, st.airlines.r22.basis);   // wer zuerst in der Reihenfolge steht, bleibt
   assert.equal(L.STADT[neu.airlines.r5.basis].r, "europa");
 });
+
+test("Finanzabteilung und Börse erst ab 20 Flugzeugen, wer sie schon hat, behält sie", () => {
+  const st = neu({ drehkreuz: "frankfurt" }), a = st.airlines[P];
+  a.geld = 100000000;
+  assert.equal(L.REGELN.finanzenAbFlotte, 20);
+  assert.equal(L.abteilungSperre(a, "finanzen"), "flotte");
+  assert.equal(L.abteilungKaufen(st, P, "finanzen").grund, "flotte");
+  assert.equal(L.boerseOffen(st, P), false);
+  assert.equal(L.aktienKaufen(st, P, st.reihenfolge.find((x) => x !== P), 1).ok, false);
+  // Andere Abteilungen sperrt die Regel nicht.
+  assert.equal(L.abteilungSperre(a, "analyse"), null);
+  a.flotte = Array.from({ length: 19 }, (_, i) => ({ id: "t" + i, typ: "atr72" }));
+  assert.equal(L.abteilungKaufen(st, P, "finanzen").grund, "flotte");
+  a.flotte.push({ id: "t19", typ: "atr72" });
+  assert.ok(L.abteilungKaufen(st, P, "finanzen").ok);
+  assert.equal(L.boerseOffen(st, P), true);
+  // Schrumpft die Flotte, bleibt die Abteilung, und die nächste Stufe hängt wie bisher nur am Hauptquartier.
+  a.flotte = [];
+  assert.equal(L.boerseOffen(st, P), true);
+  assert.equal(L.abteilungSperre(a, "finanzen"), "hq");
+  // Alter Spielstand mit Finanzen bei kleiner Flotte: nichts geht verloren.
+  const alt = neu({ drehkreuz: "frankfurt" });
+  alt.airlines[P].abteilungen = { eco: 1, finanzen: 1 };
+  assert.equal(L.boerseOffen(alt, P), true);
+});
+
+test("Rivalen bauen die Finanzabteilung erst ab 20 Flugzeugen", () => {
+  const st = neu({ drehkreuz: "frankfurt" }), gesehen = new Set();
+  for (let d = 0; d < 60; d++) {
+    tage(st, 1);
+    for (const aid of st.reihenfolge) {
+      const r = st.airlines[aid];
+      if (aid === P || r.weg || !r.abteilungen?.finanzen || gesehen.has(aid)) continue;
+      gesehen.add(aid);
+      assert.ok(r.flotte.length >= L.REGELN.finanzenAbFlotte, r.name + " hat Finanzen mit " + r.flotte.length + " Flugzeugen");
+    }
+  }
+});
