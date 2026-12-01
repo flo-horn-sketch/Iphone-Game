@@ -829,12 +829,16 @@ button.gt-zeile.offen { border-color: rgba(255,255,255,.22); background: rgba(25
 .hauptknopf.hb-ausbau { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 8px; margin-top: auto; }
 .hb-ausbau b { font-size: 13px; font-weight: 800; }
 .hb-ausbau small { font-size: 10px; font-weight: 500; line-height: 1.15; }
-.hb-raster { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 7px; min-height: 0; }
-.hb-karte { display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 12px; background: rgba(160,200,230,.07); border: 1px solid rgba(160,200,230,.16); text-align: left; min-width: 0; }
-.hb-karte.geht { border-color: rgba(242,193,78,.5); }
-.hb-karte.leer .hb-ico { opacity: .6; }
-.hb-k-kopf { display: flex; align-items: center; gap: 7px; }
-.hb-k-kopf b { font-size: 13px; font-weight: 700; }
+.hb-liste { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.hb-liste-kopf { font-size: 10.5px; font-weight: 700; color: var(--blass); letter-spacing: .06em; text-transform: uppercase; }
+.hb-abt { flex: 1; min-height: 44px; display: grid; grid-template-columns: 36px 92px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 0 8px 0 6px; border-radius: 12px; background: rgba(160,200,230,.07); border: 1px solid rgba(160,200,230,.16); text-align: left; min-width: 0; }
+.hb-abt.geht { border-color: rgba(242,193,78,.5); }
+.hb-abt.leer .hb-ico { opacity: .6; }
+.hb-abt .hb-ico { width: 36px; height: 36px; }
+.hb-abt-name { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.hb-abt-name b { font-size: 13px; font-weight: 700; }
+.hb-abt-preis { justify-self: end; font-size: 11px; font-weight: 700; padding: 6px 10px; border-radius: 9px; background: rgba(255,255,255,.05); color: var(--blass); white-space: nowrap; }
+.hb-abt.offen .hb-abt-preis { background: rgba(242,193,78,.16); color: var(--gold); }
 .hb-ico { width: 30px; height: 30px; border-radius: 8px; overflow: hidden; flex: none; display: grid; place-items: center; background: rgba(242,193,78,.1); font-size: 12px; font-weight: 800; color: var(--gold); position: relative; }
 .hb-ico img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .hb-pips { display: flex; gap: 3px; }
@@ -842,8 +846,6 @@ button.gt-zeile.offen { border-color: rgba(255,255,255,.22); background: rgba(25
 .hb-pips i.an { background: var(--gold); }
 .hb-k-text { font-size: 10.5px; line-height: 1.2; color: var(--blass); flex: 1; }
 .hb-k-text.plus { color: var(--gruen); }
-.hb-k-fuss { font-size: 10.5px; font-weight: 700; color: var(--blass); }
-.hb-k-fuss.gold { color: var(--gold); }
 /* Flugsteig */
 .fs-spalten { display: grid; grid-template-columns: 1fr 230px; gap: 12px; flex: 1; min-height: 0; }
 .fs-plan { position: relative; border-radius: 14px; overflow: hidden; background: #1d3a40; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; min-height: 230px; }
