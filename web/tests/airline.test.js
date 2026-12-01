@@ -1236,10 +1236,12 @@ test("Sitze und Preis bleiben getrennt editierbar, Analyst braucht zwei Tage", (
   assert.ok(L.abteilungKaufen(st,P,"analyse").ok);
   const id = L.analyseStarten(st,P,{...plan,fid});
   assert.ok(id);
+  assert.equal(a.analysen[id].empfehlungspreis,L.ticketpreisEmpfehlung(st,P,{...plan,fid}));
+  assert.notEqual(a.analysen[id].empfehlungspreis,123);
   assert.equal(L.analyseErgebnis(st,P,id),null);
   st.zeit += 2;
   const rat = L.analyseErgebnis(st,P,id);
-  assert.ok(rat.ticketpreis>0);
+  assert.deepEqual(Object.keys(rat),["sitze"]);
   assert.equal(rat.sitze.first,0);
   assert.equal(a.flotte[0].linie.ticketpreis,123);
   assert.ok(L.sitzaufteilungSetzen(st,P,fid,rat.sitze));
@@ -1297,9 +1299,14 @@ test("Preisvorschau verändert keinen Spielstand und fremde Linie behält ihre E
   L.abteilungKaufen(st,P,"analyse");
   const id = L.analyseStarten(st,P,{...eins.plan,fid});
   st.zeit += 2;
-  assert.equal(L.empfehlungUebernehmen(st,P,id,andere,"preis"),false);
-  assert.ok(L.empfehlungUebernehmen(st,P,id,fid,"preis"));
-  assert.equal(a.flotte.find(f=>f.id===fid).linie.ticketpreis,L.analyseErgebnis(st,P,id).ticketpreis);
+  delete a.analysen[id].empfehlungspreis;
+  a.analysen[id].ergebnis={ticketpreis:999,sitze:{eco:0,business:0,first:0}};
+  const preis=a.flotte.find(f=>f.id===fid).linie.ticketpreis;
+  assert.equal(L.empfehlungUebernehmen(st,P,id,andere,"sitze"),false);
+  assert.equal(L.empfehlungUebernehmen(st,P,id,fid,"preis"),false);
+  assert.ok(L.empfehlungUebernehmen(st,P,id,fid,"sitze"));
+  assert.deepEqual(Object.keys(L.analyseErgebnis(st,P,id)),["sitze"]);
+  assert.equal(a.flotte.find(f=>f.id===fid).linie.ticketpreis,preis);
 });
 
 function frankfurtRom(preis, stufe, eco = 160, umgekehrt = false) {
@@ -1375,9 +1382,31 @@ test("Premiumplätze ohne Economy nehmen keine sparsamen Umsteiger auf", () => {
   for (let i=0;i<3;i++) assert.ok(L.summe(fern.direktBuchungen[i])+L.summe(fern.umBuchungen[i]) <= fern.tarife[i].kap+1e-8);
 });
 
+function standortNetz(st, aid) {
+  const a = st.airlines[aid];
+  a.geld = 1e8;
+  a.gates = 12;
+  a.flotte = [];
+  for (const ziel of ["rom","london","paris","berlin","wien","madrid","athen"].filter(id=>id!==a.basis).slice(0,6)) {
+    const kauf=L.linieAnlegen(st,aid,{a:a.basis,b:ziel,typ:"a320",pa:"gate",pb:"vorfeld"});
+    assert.ok(kauf.ok,JSON.stringify(kauf));
+  }
+  L.geaendert(st);
+}
+test("Fünf Verbindungen und ein Rückflug schalten den Standort noch nicht frei", () => {
+  const st=neu({drehkreuz:"frankfurt"}), a=st.airlines[P];
+  standortNetz(st,P);
+  const letzte=a.flotte.pop(), erste=a.flotte[0].linie;
+  a.flotte.push({...letzte,linie:{...erste,a:erste.b,b:erste.a}});
+  assert.equal(L.standortVereinbaren(st,P,"rom"),false);
+  a.flotte.pop(); a.flotte.push(letzte);
+  assert.ok(L.standortVereinbaren(st,P,"rom"));
+});
+
 test("Standortvertrag honoriert Abflüge und lässt die Linie bei Unterschreitung bestehen", () => {
   const st = neu({drehkreuz:"frankfurt"}), a = st.airlines[P];
   a.geld = 1e8;
+  standortNetz(st,P);
   assert.equal(L.standortVereinbaren(st,P,a.basis),false);
   assert.ok(L.standortVereinbaren(st,P,"rom"));
   assert.equal(L.standortVereinbaren(st,P,"rom"),false);
@@ -1400,6 +1429,7 @@ test("Gate-Vorrecht gilt für zurückgegebene Gates genau einen Spieltag", () =>
   const st = neu({drehkreuz:"frankfurt"}), a=st.airlines[P];
   a.geld=1e8;
   const stadt=L.ALLE.find(c => c.id!==a.basis && c.id!==st.airlines.r1.basis).id;
+  standortNetz(st,"r1");
   L.standortVereinbaren(st,"r1",stadt);
   st.airlines.r1.standorte[stadt].aktiv=true;
   const fid=L.linieAnlegen(st,P,{a:a.basis,b:stadt,pa:"gate",pb:"gate",typ:"libelle"}).fid;
@@ -1424,6 +1454,7 @@ test("Zwei passende Linien vermitteln Anschlüsse außerhalb der Heimatbasis", (
 
 test("Standortvertrag besteht auch nach Tag 28 und übernimmt alte Verträge unbefristet", () => {
   const st=neu({drehkreuz:"frankfurt"});
+  standortNetz(st,P);
   L.standortVereinbaren(st,P,"rom");
   const v=st.airlines[P].standorte.rom;
   assert.equal(v.bis,undefined);

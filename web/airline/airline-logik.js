@@ -739,10 +739,19 @@
     }
     return b[stadt] || { gate: [], vorfeld: [] };
   }
-  const STANDORT = { abfluege: 6, rabatt: 0.15, toleranz: 3 };
+  const STANDORT = { linien: 6, abfluege: 6, rabatt: 0.15, toleranz: 3 };
+  function standortFrei(a) {
+    if (a.flotte.length < STANDORT.linien) return false;
+    const strecken = new Set();
+    for (const {linie} of a.flotte) {
+      if (linie) strecken.add(paar(linie.a, linie.b));
+      if (strecken.size >= STANDORT.linien) return true;
+    }
+    return false;
+  }
   function standortVereinbaren(st, aid, stadt) {
     const a = st.airlines[aid];
-    if (st.version !== 6 || !a || a.weg || !STADT[stadt] || a.basis === stadt) return false;
+    if (st.version !== 6 || !a || a.weg || !STADT[stadt] || a.basis === stadt || !standortFrei(a)) return false;
     const vertraege = a.standorte ||= {};
     if (vertraege[stadt]) return false;
     const ab = tagVon(st) + (Number.isInteger(st.zeit) ? 0 : 1);
@@ -752,6 +761,7 @@
   }
   function standortTag(st, a, tag) {
     for (const v of Object.values(a.standorte || {})) {
+      if (!standortFrei(a)) { v.aktiv = false; v.abfluege = 0; v.fehltage = 0; continue; }
       if (tag >= v.ab) {
         v.fehltage = v.abfluege >= STANDORT.abfluege ? 0 : v.fehltage + 1;
         if (!v.fehltage) v.aktiv = true;
@@ -761,7 +771,8 @@
     }
   }
   function standortVorrecht(st, aid, stadt) {
-    return !!st.airlines[aid]?.standorte?.[stadt]?.aktiv;
+    const a = st.airlines[aid];
+    return !!a?.standorte?.[stadt]?.aktiv && standortFrei(a);
   }
   function gateFreigeben(st, aid, alt, neu) {
     if (st.version !== 6 || !alt) return;
@@ -2008,7 +2019,7 @@
       const job = fest?.analyseId && air.analysen?.[fest.analyseId];
       const passt = job && job.plan.a === a && job.plan.b === b && job.plan.typ === best.plan.typ && (job.plan.fid || null) === (best.plan.fid || null);
       const empfehlung = passt && analyseErgebnis(st, aid, fest.analyseId);
-      if (empfehlung) { best.empfehlung = empfehlung; Object.assign(best.plan, { sitze: empfehlung.sitze, ticketpreis: empfehlung.ticketpreis }); }
+      if (empfehlung) { best.empfehlung = empfehlung; best.plan.sitze = empfehlung.sitze; }
       if (fest?.ticketpreis !== undefined) best.plan.ticketpreis = fest.ticketpreis;
       if (fest?.sitze) best.plan.sitze = { ...fest.sitze };
       best.wert = wert(best.plan, best.plan.fid);
@@ -2484,29 +2495,31 @@
     const elastizitaet = { spar: 4.1, familie: 3.2, geschaeft: 1.65, geniesser: 1.45 }[gast];
     return Math.exp(Math.max(-300, Math.min(2, elastizitaet * (1 - l.ticketpreis / norm))));
   }
-  function linienEmpfehlung(st, aid, plan) {
+  function linienEmpfehlung(st, aid, plan, empfehlungspreis) {
     const a = st.airlines[aid], stufe = niveau(a, "analyse");
     if (!stufe || !TYPEN[plan.typ] || !STADT[plan.a] || !STADT[plan.b] || plan.a === plan.b) return null;
     const km = entfernung(plan.a, plan.b), n = TYPEN[plan.typ].sitze;
     const alt = plan.fid && flugzeugVon(a, plan.fid);
     const tage = (alt?.buchungen || []).filter(x => x.tag < tagVon(st) && x.plaetze > 0);
-    const last = tage.length ? tage.reduce((s,x) => s+x.gaeste,0) / tage.reduce((s,x) => s+x.plaetze,0) : 0.8;
     const breite = REGELN.schaetzFehler[stufe] / (1 + 0.2 * tage.length);
     const faktor = 1 + (2 * hash(st.schaetz + paar(plan.a, plan.b)) - 1) * breite;
     const sicht = { pr: paar(plan.a, plan.b) };
     rechnung(st);
-    const basis = ticket(km) * (1 + 0.06 * (niveau(a, "eco") - 1));
     const schritt = 0.12 / stufe;
-    let best = null;
+    const tarifplan = { ...plan, ticketpreis: empfehlungspreis };
+    let best = null, besterGewinn = -Infinity;
+    function bewerten(sitze) {
+      if (!sitzeErlaubt(a, plan.typ, km, sitze)) return;
+      const gewinn = mitSicht(sicht, faktor, () => wirkung(st, aid, { ...tarifplan, sitze }).delta);
+      if (gewinn > besterGewinn) {
+        best = { sitze };
+        besterGewinn = gewinn;
+      }
+    }
     for (let b = 0; b <= (niveau(a, "business") ? 0.6 : 0) + 1e-8; b += schritt) {
       for (let f = 0; f <= (niveau(a, "first") ? 0.25 : 0) + 1e-8; f += schritt) {
         const sitze = sitzPlan(plan.typ, km, Math.round(n*b/(km >= 3000 ? 4 : 2.5)), Math.round(n*f/6.5));
-        if (!sitzeErlaubt(a, plan.typ, km, sitze)) continue;
-        for (let k = 0.55; k <= 2.4; k += schritt) {
-          const ticketpreis = Math.max(1, Math.round(basis*k*(0.92+0.1*last)));
-          const gewinn = mitSicht(sicht, faktor, () => wirkung(st, aid, { ...plan, sitze, ticketpreis }).delta);
-          if (!best || gewinn > best.gewinn) best = { sitze, ticketpreis, gewinn };
-        }
+        bewerten(sitze);
       }
     }
     // Die höchste Stufe prüft rund um die beste Variante jeden einzelnen Premiumplatz.
@@ -2515,12 +2528,7 @@
       for (let b = Math.max(0,start.sitze.business-radius); b <= start.sitze.business+radius; b++) {
         for (let f = Math.max(0,start.sitze.first-2); f <= start.sitze.first+2; f++) {
           const sitze = sitzPlan(plan.typ,km,b,f);
-          if (!sitzeErlaubt(a,plan.typ,km,sitze)) continue;
-          for (const faktorPreis of [0.98, 1, 1.02]) {
-            const ticketpreis = Math.max(1,Math.round(start.ticketpreis*faktorPreis));
-            const gewinn = mitSicht(sicht, faktor, () => wirkung(st,aid,{...plan,sitze,ticketpreis}).delta);
-            if (gewinn > best.gewinn) best = { sitze, ticketpreis, gewinn };
-          }
+          bewerten(sitze);
         }
       }
     }
@@ -2531,7 +2539,7 @@
     if (!niveau(a, "analyse") || !TYPEN[plan.typ] || !STADT[plan.a] || !STADT[plan.b] || pruefen(st, aid, plan)) return null;
     const id = (a.analyseNummer || 0) + 1;
     a.analyseNummer = id;
-    (a.analysen ||= {})[id] = { plan: { ...plan }, fertig: tagVon(st) + (niveau(a, "analyse") === 3 ? 1 : 2) };
+    (a.analysen ||= {})[id] = { plan: { ...plan }, empfehlungspreis: ticketpreisEmpfehlung(st, aid, plan), fertig: tagVon(st) + (niveau(a, "analyse") === 3 ? 1 : 2) };
     return id;
   }
   function assistenzNotieren(st, text) {
@@ -2704,7 +2712,7 @@
           optionen.push({id:"preis",preis:ticketpreis,von:Math.round(gewinn-spanne),bis:Math.round(gewinn+spanne),
             text:`Auf ${ticketpreis} senken. Das kann preisbewusste Gäste halten, der Erlös je Ticket sinkt.`});
         }
-        if (niveau(a,"analyse")>0) optionen.push({id:"analyse",text:"Preis und Sitzmix untersuchen lassen"});
+        if (niveau(a,"analyse")>0) optionen.push({id:"analyse",text:"Kabine untersuchen lassen"});
         const hinweis={art:"wettbewerb",stufe,markt,tag:m.tag,fid:f.id,preis,fremdpreis,druck,optionen,gezeigt:!!m.gezeigt};
         if (!beste || hinweis.gezeigt>beste.gezeigt || (hinweis.gezeigt===beste.gezeigt && druck>beste.druck)) beste=hinweis;
       }
@@ -2753,7 +2761,7 @@
       text=`${ort}: Ticketpreis auf deine Entscheidung von ${h.preis} auf ${opt.preis} geändert.`;
     } else if (antwort==="analyse") {
       if (!analyseStarten(st,SPIELER,{...f.linie,typ:f.typ,fid:f.id})) return false;
-      text=`${ort}: Streckenanalyse beauftragt. Dein Ticketpreis bleibt bei ${h.preis}.`;
+      text=`${ort}: Kabinenanalyse beauftragt. Dein Ticketpreis bleibt bei ${h.preis}.`;
     }
     if (h.art==="saison") {
       st.saisonPreisErledigt=h.tag;
@@ -2767,21 +2775,25 @@
     const a = st.airlines[aid], plan = a.analysen?.[id]?.plan, f = flugzeugVon(a, fid);
     if (!plan || !f?.linie || f.typ !== plan.typ || (plan.fid && plan.fid !== fid)
       || paar(f.linie.a, f.linie.b) !== paar(plan.a, plan.b)) return false;
+    if (feld !== "sitze") return false;
     const rat = analyseErgebnis(st, aid, id);
     if (!rat) return false;
-    const vorher=feld==="sitze" ? sitzeVon(a,f) : f.linie.ticketpreis;
-    const ok=feld==="sitze" ? sitzaufteilungSetzen(st,aid,fid,rat.sitze) : feld==="preis" && linienPreisSetzen(st,aid,fid,rat.ticketpreis);
+    const vorher = sitzeVon(a,f);
+    const ok = sitzaufteilungSetzen(st,aid,fid,rat.sitze);
     if (ok && aid===SPIELER) {
       const mix=x=>`${x.eco} Economy, ${x.business} Business, ${x.first} First`;
-      const detail=feld==="sitze" ? `Sitzmix von ${mix(vorher)} auf ${mix(rat.sitze)}` : `Ticketpreis von ${vorher} auf ${rat.ticketpreis}`;
-      assistenzNotieren(st,`${streckenName(f.linie.a,f.linie.b)}: ${detail} auf deine Bestätigung übernommen.`);
+      assistenzNotieren(st,`${streckenName(f.linie.a,f.linie.b)}: Sitzmix von ${mix(vorher)} auf ${mix(rat.sitze)} übernommen.`);
     }
     return ok;
   }
   function analyseErgebnis(st, aid, id) {
     const job = st.airlines[aid].analysen?.[id];
     if (!job || tagVon(st) < job.fertig) return null;
-    return job.ergebnis ||= linienEmpfehlung(st, aid, job.plan);
+    if (job.empfehlungspreis == null) {
+      job.empfehlungspreis = ticketpreisEmpfehlung(st, aid, job.plan);
+      delete job.ergebnis;
+    }
+    return job.ergebnis ||= linienEmpfehlung(st, aid, job.plan, job.empfehlungspreis);
   }
   function betriebsZeit(a, f, zeit) {
     if (!a.hq) return zeit;
@@ -4365,7 +4377,7 @@
       if (a.geld < 0) kiGeldnot(st, aid);
       kiEinstiegAusfuehren(st, aid, tag);
       if (tag < ki.zug) continue;
-      if (a.hq) {
+      if (a.hq && standortFrei(a)) {
         const verkehr = {};
         for (const f of a.flotte) if (f.linie) {
           const rt = rechnung(st).linien[f.id]?.takt.rt || 0;
@@ -4990,7 +5002,7 @@
 
   return {
     PREISSTEUERUNG_AB, preissteuerungFrei, preissteuerungSetzen, preisregelSetzen, autopreiseTag,
-    assistenzHinweis, assistenzHinweisGezeigt, assistenzAntwort, STANDORT, standortVereinbaren, empfehlungUebernehmen, ABTEILUNGEN, abteilungKaufen, klassen, ticketpreisWerte, ticketpreisEmpfehlung, linienPreisSetzen, sitzaufteilungSetzen, analyseStarten, analyseErgebnis, wartung,
+    assistenzHinweis, assistenzHinweisGezeigt, assistenzAntwort, STANDORT, standortFrei, standortVereinbaren, empfehlungUebernehmen, ABTEILUNGEN, abteilungKaufen, klassen, ticketpreisWerte, ticketpreisEmpfehlung, linienPreisSetzen, sitzaufteilungSetzen, analyseStarten, analyseErgebnis, wartung,
     HQ_STUFEN, abteilungSperre, flottenGrenze, hqAusbauen, betriebsAusbau, ausbauVorschau, flugsteig, gateAnbauen, drehkreuzWahl,
     strategie, betriebsProfil, sternTrend, KABINENDIENST, dienstSetzen, dienstFaktor, urteil, gastGruende, SPIELER, REGELN, AIRLINES, RIVALEN, GEGNER, START_STUFE, KONTINENTE, ALLE, STADT, TYPEN, GRUPPEN, STUFEN, KLASSEN, KLASSEN_MAX, GRUNDSAETZE, VORLAGEN, SERVICE, SAISONEN, ASSISTENTEN, ZIELE, ARTEN,
     GESCHLECHTER, AUSSEHEN, aussehenFuer, managerPruefen, managerSetzen, anrede,
