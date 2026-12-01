@@ -1808,6 +1808,15 @@ test("Feriennachfrage, Flughafengröße und Saisonhinweis passen zur Strecke", (
   assert.equal(L.flughafenNachfrage(st, "frankfurt", 8).hochsaison, null);
 });
 
+test("Palmas Sommernachfrage konzentriert sich auf die Herkunftsmärkte", () => {
+  const st = neu({ drehkreuz: "frankfurt" });
+  const ziel = ort => L.flughafenNachfrage(st, ort, 8).topZiel;
+  assert.equal(ziel("frankfurt"), "palma");
+  for (const ort of ["istanbul", "moskau", "rom", "paris"]) assert.notEqual(ziel(ort), "palma");
+  const europa = L.ALLE.filter(c => c.r === "europa");
+  assert.ok(europa.filter(c => ziel(c.id) === "palma").length < europa.length / 2);
+});
+
 test("Saisonpreise und Umsteiger auf Frankfurt–Palma tragen eine feste A320-Flotte", () => {
   function markt(anzahl, mitZubringer, tarif) {
     const st = neu({ drehkreuz: "frankfurt" }), ids = [];

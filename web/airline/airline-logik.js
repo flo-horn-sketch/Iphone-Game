@@ -624,15 +624,18 @@
     const nah = Math.max(0, 1 - km / 4500);
     const basis = A.land === B.land ? 1.15 : 1;
     const regional = (A.r === B.r ? 0.14 : 0.05) * nah;
-    const ziel = (ort, quelle) => {
-      if (ort.id === "palma") {
-        const bekannt = { de: 1.8, es: 1.55, gb: 1.45 }[quelle.land];
-        if (bekannt) return bekannt;
-      }
+    const ziel = ort => {
       const ferien = ort.t ? Math.max(0, 1 - 2 * ort.w) * (0.25 + 0.35 * nah) : 0;
       return basis + regional + ferien;
     };
-    return Math.max(ziel(A, B), ziel(B, A));
+    const markt = Math.max(ziel(A), ziel(B));
+    if (A.id !== "palma" && B.id !== "palma") return markt;
+    // Das Einzugsgebiet des Inselverkehrs ist kleiner als das eines internationalen Drehkreuzes.
+    const quelle = A.id === "palma" ? B : A;
+    const kernmarkt = { de: 1.8, es: 1.55, gb: 1.45 }[quelle.land];
+    if (kernmarkt && !quelle.t) return kernmarkt;
+    const naehe = Math.max(0, 1 - km / 2400);
+    return (0.2 + 0.8 * naehe) * (quelle.t ? 0.8 : 1);
   }
   // Fluggäste pro Richtung und Tag, getrennt nach den vier Arten von Gästen.
   function grundNachfrage(st, a, b, tag) {
