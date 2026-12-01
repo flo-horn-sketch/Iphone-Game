@@ -1485,8 +1485,8 @@ test("HQ-Zielprämien sind einmalig und für jede Airline gleich hoch", () => {
     a.verlauf=[{gewinn:100},{gewinn:100},{gewinn:-10}];
     assert.equal(L.zielPruefen(st,aid),null);
     a.verlauf.push({gewinn:500},{gewinn:500},{gewinn:500});
-    assert.equal(L.zielPruefen(st,aid).belohnung,25000);
-    assert.equal(a.geld,geld+40000);
+    assert.equal(L.zielPruefen(st,aid).belohnung,100000);
+    assert.equal(a.geld,geld+115000);
   }
   const alt=L.klonen(st);alt.zielFassung=2;
   const geladen=L.laden(alt);
@@ -1736,4 +1736,210 @@ test("Homebase: alte Spielstände mit doppelter Homebase werden entflochten", ()
   assert.equal(neu.airlines[P].basis, "frankfurt");
   assert.equal(neu.airlines.r19.basis, st.airlines.r22.basis);   // wer zuerst in der Reihenfolge steht, bleibt
   assert.equal(L.STADT[neu.airlines.r5.basis].r, "europa");
+});
+
+test("Distanz bestimmt den Basistarif, freie Sitze bestimmen den Konkurrenzdruck", () => {
+  const tarif = ziel => L.ticket(L.entfernung("frankfurt", ziel));
+  assert.ok(tarif("rom") > tarif("london"));
+  for (const typ of ["libelle", "a320"]) {
+    const st = neu({ drehkreuz: "frankfurt", gegner: "leicht" });
+    const plan = { a: "frankfurt", b: "rom", typ, pa: "gate", pb: "gate" };
+    for (const [aid, ticketpreis] of [[P, 100], ["r1", 80]]) {
+      st.airlines[aid].geld = 1e8;
+      assert.ok(L.linieAnlegen(st, aid, { ...plan, ticketpreis }).ok);
+    }
+    st.zeit = 1;
+    const markt = L.rechnung(st).angebote["frankfurt|rom"];
+    if (typ === "libelle") {
+      assert.ok(markt.every(e => e.auslastung > 0.999));
+      assert.notEqual(L.assistenzHinweis(st)?.art, "wettbewerb");
+    } else {
+      assert.ok(markt.find(e => e.aid === P).auslastung < 0.9);
+      assert.equal(L.assistenzHinweis(st)?.art, "wettbewerb");
+    }
+  }
+});
+
+test("Feriennachfrage, Flughafengröße und Saisonhinweis passen zur Strecke", () => {
+  const st = neu({ drehkreuz: "frankfurt" });
+  const n = (a, b, tag) => L.grundNachfrage(st, a, b, tag);
+  const sommer = n("frankfurt", "palma", 8), winter = n("frankfurt", "palma", 22);
+  assert.deepEqual(sommer, n("palma", "frankfurt", 8));
+  assert.ok(sommer.familie + sommer.spar > L.summe(sommer) * 0.85);
+  assert.ok(sommer.familie > 2 * winter.familie);
+  assert.equal(sommer.geschaeft, winter.geschaeft);
+  assert.ok(L.summe(n("frankfurt", "london", 8)) > L.summe(n("innsbruck", "split", 8)));
+  const palma = L.flughafenNachfrage(st, "palma", 8);
+  assert.equal(palma.hochsaison, "Sommer");
+  assert.equal(palma.saisonlage, "Hochsaison");
+  assert.ok(palma.mix.familie > L.flughafenNachfrage(st, "palma", 22).mix.familie);
+  assert.equal(L.flughafenNachfrage(st, "innsbruck", 22).hochsaison, "Winter");
+  assert.equal(L.flughafenNachfrage(st, "frankfurt", 8).hochsaison, null);
+});
+
+test("Saisonpreise und Umsteiger auf Frankfurt–Palma tragen eine feste A320-Flotte", () => {
+  function markt(anzahl, mitZubringer, tarif) {
+    const st = neu({ drehkreuz: "frankfurt" }), ids = [];
+    for (const a of Object.values(st.airlines)) a.flotte = [];
+    Object.assign(st.airlines[P], { geld: 2e8, gates: 15, hq: 5 });
+    function linie(ziel, typ, ticketpreis) {
+      const r = L.linieAnlegen(st, P, { a: "frankfurt", b: ziel, pa: "gate", pb: "gate", typ, ticketpreis });
+      assert.ok(r.ok);
+      return r.fid;
+    }
+    for (let i = 0; i < anzahl; i++) ids.push(linie("palma", "a320", tarif));
+    if (mitZubringer) for (const [ziel, preis] of [["hamburg", 65], ["berlin", 75], ["stockholm", 110]])
+      linie(ziel, "a220", preis);
+    return { st, ids };
+  }
+  function woche({ st, ids }, start) {
+    let pax = 0, sitze = 0, umsteiger = 0, beste = 0;
+    for (let i = start; i < start + 7; i++) {
+      st.zeit = i;
+      L.geaendert(st);
+      const fluege = ids.map(id => L.rechnung(st).linien[id]);
+      beste = Math.max(beste, Math.min(...fluege.map(e => e.auslastung)));
+      for (const e of fluege) { sitze += 2 * e.kap; pax += e.gaeste; umsteiger += e.umsteiger; }
+    }
+    return { last: pax / sitze, beste, umsteiger };
+  }
+  const direkt = woche(markt(2, false, 251), 7), netz = woche(markt(2, true, 251), 7);
+  assert.equal(direkt.umsteiger, 0);
+  assert.ok(netz.umsteiger > 0 && netz.last > direkt.last && netz.beste > 0.999);
+  assert.ok(woche(markt(1, true, 251), 21).last > 0.9);
+  for (const [zeit, tarif, steigt] of [[7, 188, true], [21, 350, false]]) {
+    const { st, ids } = markt(2, true, tarif);
+    st.zeit = zeit;
+    L.geaendert(st);
+    const h = L.assistenzHinweis(st);
+    assert.equal(h.art, "saison");
+    const neu = h.optionen.find(o => o.id === "preis").preis;
+    assert.equal(neu > tarif, steigt);
+    assert.ok(L.assistenzHinweisGezeigt(st, h));
+    const geladen = L.laden(JSON.stringify(st));
+    assert.equal(L.flugzeugVon(geladen.airlines[P], ids[0]).linie.ticketpreis, tarif);
+    assert.ok(L.assistenzAntwort(geladen, h, "preis"));
+    assert.equal(L.flugzeugVon(geladen.airlines[P], ids[0]).linie.ticketpreis, neu);
+    assert.equal(L.assistenzHinweis(geladen), null);
+  }
+  const {st} = markt(1, false, 251);
+  assert.ok(L.summe(L.grundNachfrage(st, "frankfurt", "london", 8)) >
+    L.summe(L.grundNachfrage(st, "frankfurt", "moskau", 8)));
+});
+
+test("Preissteuerung ist optional, respektiert Marktentscheidungen und schützt vor wiederholtem Unterbieten", () => {
+  const st = neu({ drehkreuz: "frankfurt", gegner: "leicht" }), a = st.airlines[P];
+  Object.assign(a, { hq: 3, gates: 10, geld: 1e8 });
+  for (const x of Object.values(st.airlines)) x.flotte = [];
+  const plan = { a: "frankfurt", b: "palma", typ: "a320", ticketpreis: 150, pa: "gate", pb: "gate" };
+  const markt = L.paar(plan.a, plan.b);
+  const { fid } = L.linieAnlegen(st, P, plan), f = L.flugzeugVon(a, fid);
+  const r = st.airlines.r1;
+  Object.assign(r, { hq: 3, gates: 10, geld: 1e8 });
+  assert.ok(L.linieAnlegen(st, r.id, { ...plan, ticketpreis: 130 }).ok);
+  for (const air of [a, r]) {
+    while (air.flotte.length < 34) air.flotte.push({ ...air.flotte[0], id: air.id + air.flotte.length, linie: null });
+    assert.equal(L.preissteuerungSetzen(st, air.id, true), false);
+    air.flotte.push({ ...air.flotte[0], id: air.id + "35", linie: null });
+  }
+  assert.ok(L.preissteuerungSetzen(st, P, true));
+  st.zeit = 7; L.geaendert(st); L.autopreiseTag(st);
+  assert.equal(f.linie.ticketpreis, 150);
+  assert.deepEqual(a.preissteuerung.offen, [markt]);
+  assert.ok(r.preissteuerung.aktiv);
+  assert.ok(L.preisregelSetzen(st, P, markt, "halten"));
+  st.zeit++; L.geaendert(st); L.autopreiseTag(st);
+  assert.equal(f.linie.ticketpreis, 150);
+  assert.ok(L.preisregelSetzen(st, P, markt, "ertrag"));
+  st.zeit++; L.geaendert(st); L.autopreiseTag(st);
+  assert.ok(f.linie.ticketpreis > 150 && f.linie.ticketpreis <= 165);
+  assert.equal(st.assistenzVerlauf.at(-1).tag, L.tagVon(st));
+  assert.match(st.assistenzVerlauf.at(-1).text, /150 → 165 €/);
+  const nachher = f.linie.ticketpreis;
+  for (let i=0; i<6; i++) { st.zeit++; L.geaendert(st); L.autopreiseTag(st); }
+  assert.equal(f.linie.ticketpreis, nachher);
+  assert.ok(L.preissteuerungSetzen(st, P, false));
+  const geladen = L.laden(JSON.stringify(st));
+  assert.equal(geladen.airlines[P].preissteuerung.aktiv, false);
+  assert.equal(geladen.airlines[P].preissteuerung.regeln[markt], "ertrag");
+});
+
+test("Alle Flughäfen haben einen Herkunftsmarkt und symmetrische Nachfrage in jeder Saison", () => {
+  const st = neu({ drehkreuz: "frankfurt" });
+  for (const ort of L.ALLE) {
+    assert.match(ort.land, /^[a-z]{2}$/);
+    for (const tag of [1, 8, 15, 22]) {
+      const profil = L.flughafenNachfrage(st, ort.id, tag);
+      assert.ok(L.STADT[profil.topZiel] && profil.topZiel !== ort.id);
+      for (const gast of L.GAESTE) assert.ok(profil.mix[gast] > 0);
+      for (const ziel of L.ALLE) {
+        if (ort.id >= ziel.id) continue;
+        const hin = L.grundNachfrage(st, ort.id, ziel.id, tag);
+        const her = L.grundNachfrage(st, ziel.id, ort.id, tag);
+        for (const gast of L.GAESTE) {
+          assert.ok(Number.isFinite(hin[gast]) && hin[gast] >= 0);
+          assert.ok(Math.abs(hin[gast] - her[gast]) < 1e-8);
+        }
+      }
+    }
+  }
+});
+
+test("Finanzabteilung und Börse erst ab 20 Flugzeugen, wer sie schon hat, behält sie", () => {
+  const st = neu({ drehkreuz: "frankfurt" }), a = st.airlines[P];
+  a.geld = 100000000;
+  assert.equal(L.REGELN.finanzenAbFlotte, 20);
+  assert.equal(L.abteilungSperre(a, "finanzen"), "flotte");
+  assert.equal(L.abteilungKaufen(st, P, "finanzen").grund, "flotte");
+  assert.equal(L.boerseOffen(st, P), false);
+  assert.equal(L.aktienKaufen(st, P, st.reihenfolge.find((x) => x !== P), 1).ok, false);
+  // Andere Abteilungen sperrt die Regel nicht.
+  assert.equal(L.abteilungSperre(a, "analyse"), null);
+  a.flotte = Array.from({ length: 19 }, (_, i) => ({ id: "t" + i, typ: "atr72" }));
+  assert.equal(L.abteilungKaufen(st, P, "finanzen").grund, "flotte");
+  a.flotte.push({ id: "t19", typ: "atr72" });
+  assert.ok(L.abteilungKaufen(st, P, "finanzen").ok);
+  assert.equal(L.boerseOffen(st, P), true);
+  // Schrumpft die Flotte, bleibt die Abteilung, und die nächste Stufe hängt wie bisher nur am Hauptquartier.
+  a.flotte = [];
+  assert.equal(L.boerseOffen(st, P), true);
+  assert.equal(L.abteilungSperre(a, "finanzen"), "hq");
+  // Alter Spielstand mit Finanzen bei kleiner Flotte: nichts geht verloren.
+  const alt = neu({ drehkreuz: "frankfurt" });
+  alt.airlines[P].abteilungen = { eco: 1, finanzen: 1 };
+  assert.equal(L.boerseOffen(alt, P), true);
+});
+
+test("Rivalen bauen die Finanzabteilung erst ab 20 Flugzeugen", () => {
+  const st = neu({ drehkreuz: "frankfurt" }), gesehen = new Set();
+  for (let d = 0; d < 60; d++) {
+    tage(st, 1);
+    for (const aid of st.reihenfolge) {
+      const r = st.airlines[aid];
+      if (aid === P || r.weg || !r.abteilungen?.finanzen || gesehen.has(aid)) continue;
+      gesehen.add(aid);
+      assert.ok(r.flotte.length >= L.REGELN.finanzenAbFlotte, r.name + " hat Finanzen mit " + r.flotte.length + " Flugzeugen");
+    }
+  }
+});
+
+test("Marktaufträge bleiben in Wartephasen bezahlbar, abrufbar und nur einmal abrechenbar", () => {
+  const st = neu({ drehkreuz: "frankfurt" }), p = st.airlines[P];
+  p.geld = -10000;
+  st.tatTag = 120;
+  st.zeit = 120;
+  assert.equal(L.marktauftrag(st), null);
+  st.zeit++;
+  const o = L.marktauftrag(st);
+  assert.equal(o.termin, 122);
+  st.zeit += 9;
+  assert.deepEqual(L.marktauftrag(st), o);
+  assert.equal(L.marktstudieAbgeben(st, P, o.termin, o.von), null);
+  const ziel = o.optionen.reduce((a,b) => a.reisende >= b.reisende ? a : b);
+  assert.equal(L.marktstudieAbgeben(st, P, o.termin, ziel.ziel).praemie, 25000);
+  assert.equal(p.geld, 15000);
+  const geladen = L.laden(JSON.stringify(st));
+  assert.equal(L.marktstudieAbgeben(geladen, P, o.termin, ziel.ziel), null);
+  geladen.zeit += 2;
+  assert.ok(L.marktauftrag(geladen));
 });

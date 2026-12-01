@@ -13,6 +13,7 @@
 
   // Alle Stellschrauben an einem Ort. Feintuning folgt mit Florian in Probepartien.
   const REGELN = {
+    finanzenAbFlotte: 20,            // Finanzabteilung (und damit die Börse) erst ab so vielen Flugzeugen (Florian, 2026-12-01)
     stunden: 17, stundenLang: 20,    // so viele Stunden am Tag ist ein Flugzeug unterwegs (Langstrecke ab 3.000 km)
     rollen: 0.5,                     // Rollen, Steigen, Landen: so viele Stunden kommen zu jedem Flug dazu
     maxUmlaeufe: 6,                  // höchstens so oft hin und zurück am Tag
@@ -274,180 +275,180 @@
   // Städte: g = Größe (Nachfrage), w = Anteil Geschäftsreisende, k = Flughafenklasse
   // (3 Weltdrehkreuz, 2 Großflughafen, 1 Regionalflughafen), t = sonne/schnee.
   const STAEDTE = [
-    { id: "london", name: "London", lon: -0.45, lat: 51.47, g: 10, w: 0.5, k: 3 },
-    { id: "paris", name: "Paris", lon: 2.55, lat: 49.01, g: 9.5, w: 0.45, k: 3 },
-    { id: "frankfurt", name: "Frankfurt", lon: 8.57, lat: 50.03, g: 8, w: 0.55, k: 3 },
-    { id: "amsterdam", name: "Amsterdam", lon: 4.76, lat: 52.31, g: 8, w: 0.45, k: 3 },
-    { id: "madrid", name: "Madrid", lon: -3.57, lat: 40.49, g: 8, w: 0.4, k: 3 },
-    { id: "istanbul", name: "Istanbul", lon: 28.75, lat: 41.27, g: 9, w: 0.35, k: 3 },
-    { id: "muenchen", name: "München", lon: 11.79, lat: 48.35, g: 6.5, w: 0.5, k: 2 },
-    { id: "rom", name: "Rom", lon: 12.25, lat: 41.8, g: 7, w: 0.3, k: 2, t: "sonne" },
-    { id: "barcelona", name: "Barcelona", lon: 2.08, lat: 41.3, g: 7, w: 0.3, k: 2, t: "sonne" },
-    { id: "zuerich", name: "Zürich", lon: 8.55, lat: 47.46, g: 5, w: 0.6, k: 2, t: "schnee" },
-    { id: "wien", name: "Wien", lon: 16.57, lat: 48.11, g: 5.5, w: 0.45, k: 2 },
-    { id: "kopenhagen", name: "Kopenhagen", lon: 12.65, lat: 55.62, g: 5.5, w: 0.45, k: 2 },
-    { id: "dublin", name: "Dublin", lon: -6.27, lat: 53.43, g: 5, w: 0.4, k: 2 },
-    { id: "lissabon", name: "Lissabon", lon: -9.13, lat: 38.77, g: 5.5, w: 0.3, k: 2, t: "sonne" },
-    { id: "mailand", name: "Mailand", lon: 8.72, lat: 45.63, g: 6.5, w: 0.5, k: 2 },
-    { id: "bruessel", name: "Brüssel", lon: 4.48, lat: 50.9, g: 5, w: 0.6, k: 1 },
-    { id: "stockholm", name: "Stockholm", lon: 17.92, lat: 59.65, g: 5, w: 0.45, k: 2 },
-    { id: "athen", name: "Athen", lon: 23.94, lat: 37.94, g: 5.5, w: 0.25, k: 2, t: "sonne" },
-    { id: "berlin", name: "Berlin", lon: 13.5, lat: 52.37, g: 7, w: 0.4, k: 2 },
-    { id: "warschau", name: "Warschau", lon: 20.97, lat: 52.17, g: 5, w: 0.4, k: 2 },
-    { id: "oslo", name: "Oslo", lon: 11.1, lat: 60.19, g: 4.5, w: 0.45, k: 1, t: "schnee" },
-    { id: "hamburg", name: "Hamburg", lon: 9.99, lat: 53.63, g: 4.5, w: 0.45, k: 1 },
-    { id: "duesseldorf", name: "Düsseldorf", lon: 6.77, lat: 51.29, g: 4, w: 0.5, k: 1 },
-    { id: "stuttgart", name: "Stuttgart", lon: 9.22, lat: 48.69, g: 3.5, w: 0.5, k: 1 },
-    { id: "manchester", name: "Manchester", lon: -2.27, lat: 53.35, g: 4.5, w: 0.35, k: 1 },
-    { id: "edinburgh", name: "Edinburgh", lon: -3.37, lat: 55.95, g: 3, w: 0.35, k: 1 },
-    { id: "lyon", name: "Lyon", lon: 5.08, lat: 45.73, g: 3, w: 0.45, k: 1, t: "schnee" },
-    { id: "nizza", name: "Nizza", lon: 7.21, lat: 43.66, g: 3.5, w: 0.25, k: 1, t: "sonne" },
-    { id: "palma", name: "Palma", lon: 2.73, lat: 39.55, g: 4, w: 0.1, k: 1, t: "sonne" },
-    { id: "malaga", name: "Málaga", lon: -4.49, lat: 36.67, g: 4, w: 0.1, k: 1, t: "sonne" },
-    { id: "porto", name: "Porto", lon: -8.68, lat: 41.24, g: 3, w: 0.25, k: 1, t: "sonne" },
-    { id: "neapel", name: "Neapel", lon: 14.29, lat: 40.88, g: 3, w: 0.2, k: 1, t: "sonne" },
-    { id: "venedig", name: "Venedig", lon: 12.35, lat: 45.5, g: 3.5, w: 0.2, k: 1 },
-    { id: "prag", name: "Prag", lon: 14.26, lat: 50.1, g: 4, w: 0.35, k: 1 },
-    { id: "budapest", name: "Budapest", lon: 19.26, lat: 47.44, g: 3.5, w: 0.35, k: 1 },
-    { id: "krakau", name: "Krakau", lon: 19.78, lat: 50.08, g: 2.5, w: 0.3, k: 1 },
-    { id: "salzburg", name: "Salzburg", lon: 13.0, lat: 47.79, g: 2, w: 0.2, k: 1, t: "schnee" },
-    { id: "innsbruck", name: "Innsbruck", lon: 11.34, lat: 47.26, g: 2, w: 0.15, k: 1, t: "schnee" },
-    { id: "genf", name: "Genf", lon: 6.11, lat: 46.24, g: 3, w: 0.5, k: 1, t: "schnee" },
-    { id: "split", name: "Split", lon: 16.3, lat: 43.54, g: 2.5, w: 0.1, k: 1, t: "sonne" },
-    { id: "kreta", name: "Kreta", lon: 25.18, lat: 35.34, g: 3, w: 0.05, k: 1, t: "sonne" },
-    { id: "helsinki", name: "Helsinki", lon: 24.96, lat: 60.32, g: 3.5, w: 0.45, k: 1, t: "schnee" },
-    { id: "moskau", name: "Moskau", lon: 37.41, lat: 55.97, g: 9, w: 0.45, k: 3 },
-    { id: "stpetersburg", name: "St. Petersburg", lon: 30.26, lat: 59.8, g: 5, w: 0.4, k: 2 },
-    { id: "bilbao", name: "Bilbao", lon: -2.91, lat: 43.3, g: 2.5, w: 0.35, k: 1 },
-    { id: "bordeaux", name: "Bordeaux", lon: -0.72, lat: 44.83, g: 2.5, w: 0.35, k: 1 },
-    { id: "zagreb", name: "Zagreb", lon: 16.07, lat: 45.74, g: 2.5, w: 0.35, k: 1 },
-    { id: "sevilla", name: "Sevilla", lon: -5.89, lat: 37.42, g: 3, w: 0.2, k: 1, t: "sonne" },
-    { id: "bukarest", name: "Bukarest", lon: 26.08, lat: 44.57, g: 3.5, w: 0.35, k: 1 },
+    { id: "london", name: "London", land: "gb", lon: -0.45, lat: 51.47, g: 10, w: 0.5, k: 3 },
+    { id: "paris", name: "Paris", land: "fr", lon: 2.55, lat: 49.01, g: 9.5, w: 0.45, k: 3 },
+    { id: "frankfurt", name: "Frankfurt", land: "de", lon: 8.57, lat: 50.03, g: 8, w: 0.55, k: 3 },
+    { id: "amsterdam", name: "Amsterdam", land: "nl", lon: 4.76, lat: 52.31, g: 8, w: 0.45, k: 3 },
+    { id: "madrid", name: "Madrid", land: "es", lon: -3.57, lat: 40.49, g: 8, w: 0.4, k: 3 },
+    { id: "istanbul", name: "Istanbul", land: "tr", lon: 28.75, lat: 41.27, g: 9, w: 0.35, k: 3 },
+    { id: "muenchen", name: "München", land: "de", lon: 11.79, lat: 48.35, g: 6.5, w: 0.5, k: 2 },
+    { id: "rom", name: "Rom", land: "it", lon: 12.25, lat: 41.8, g: 7, w: 0.3, k: 2, t: "sonne" },
+    { id: "barcelona", name: "Barcelona", land: "es", lon: 2.08, lat: 41.3, g: 7, w: 0.3, k: 2, t: "sonne" },
+    { id: "zuerich", name: "Zürich", land: "ch", lon: 8.55, lat: 47.46, g: 5, w: 0.6, k: 2, t: "schnee" },
+    { id: "wien", name: "Wien", land: "at", lon: 16.57, lat: 48.11, g: 5.5, w: 0.45, k: 2 },
+    { id: "kopenhagen", name: "Kopenhagen", land: "dk", lon: 12.65, lat: 55.62, g: 5.5, w: 0.45, k: 2 },
+    { id: "dublin", name: "Dublin", land: "ie", lon: -6.27, lat: 53.43, g: 5, w: 0.4, k: 2 },
+    { id: "lissabon", name: "Lissabon", land: "pt", lon: -9.13, lat: 38.77, g: 5.5, w: 0.3, k: 2, t: "sonne" },
+    { id: "mailand", name: "Mailand", land: "it", lon: 8.72, lat: 45.63, g: 6.5, w: 0.5, k: 2 },
+    { id: "bruessel", name: "Brüssel", land: "be", lon: 4.48, lat: 50.9, g: 5, w: 0.6, k: 1 },
+    { id: "stockholm", name: "Stockholm", land: "se", lon: 17.92, lat: 59.65, g: 5, w: 0.45, k: 2 },
+    { id: "athen", name: "Athen", land: "gr", lon: 23.94, lat: 37.94, g: 5.5, w: 0.25, k: 2, t: "sonne" },
+    { id: "berlin", name: "Berlin", land: "de", lon: 13.5, lat: 52.37, g: 7, w: 0.4, k: 2 },
+    { id: "warschau", name: "Warschau", land: "pl", lon: 20.97, lat: 52.17, g: 5, w: 0.4, k: 2 },
+    { id: "oslo", name: "Oslo", land: "no", lon: 11.1, lat: 60.19, g: 4.5, w: 0.45, k: 1, t: "schnee" },
+    { id: "hamburg", name: "Hamburg", land: "de", lon: 9.99, lat: 53.63, g: 4.5, w: 0.45, k: 1 },
+    { id: "duesseldorf", name: "Düsseldorf", land: "de", lon: 6.77, lat: 51.29, g: 4, w: 0.5, k: 1 },
+    { id: "stuttgart", name: "Stuttgart", land: "de", lon: 9.22, lat: 48.69, g: 3.5, w: 0.5, k: 1 },
+    { id: "manchester", name: "Manchester", land: "gb", lon: -2.27, lat: 53.35, g: 4.5, w: 0.35, k: 1 },
+    { id: "edinburgh", name: "Edinburgh", land: "gb", lon: -3.37, lat: 55.95, g: 3, w: 0.35, k: 1 },
+    { id: "lyon", name: "Lyon", land: "fr", lon: 5.08, lat: 45.73, g: 3, w: 0.45, k: 1, t: "schnee" },
+    { id: "nizza", name: "Nizza", land: "fr", lon: 7.21, lat: 43.66, g: 3.5, w: 0.25, k: 1, t: "sonne" },
+    { id: "palma", name: "Palma", land: "es", lon: 2.73, lat: 39.55, g: 7, w: 0.1, k: 2, t: "sonne" },
+    { id: "malaga", name: "Málaga", land: "es", lon: -4.49, lat: 36.67, g: 4, w: 0.1, k: 1, t: "sonne" },
+    { id: "porto", name: "Porto", land: "pt", lon: -8.68, lat: 41.24, g: 3, w: 0.25, k: 1, t: "sonne" },
+    { id: "neapel", name: "Neapel", land: "it", lon: 14.29, lat: 40.88, g: 3, w: 0.2, k: 1, t: "sonne" },
+    { id: "venedig", name: "Venedig", land: "it", lon: 12.35, lat: 45.5, g: 3.5, w: 0.2, k: 1 },
+    { id: "prag", name: "Prag", land: "cz", lon: 14.26, lat: 50.1, g: 4, w: 0.35, k: 1 },
+    { id: "budapest", name: "Budapest", land: "hu", lon: 19.26, lat: 47.44, g: 3.5, w: 0.35, k: 1 },
+    { id: "krakau", name: "Krakau", land: "pl", lon: 19.78, lat: 50.08, g: 2.5, w: 0.3, k: 1 },
+    { id: "salzburg", name: "Salzburg", land: "at", lon: 13.0, lat: 47.79, g: 2, w: 0.2, k: 1, t: "schnee" },
+    { id: "innsbruck", name: "Innsbruck", land: "at", lon: 11.34, lat: 47.26, g: 2, w: 0.15, k: 1, t: "schnee" },
+    { id: "genf", name: "Genf", land: "ch", lon: 6.11, lat: 46.24, g: 3, w: 0.5, k: 1, t: "schnee" },
+    { id: "split", name: "Split", land: "hr", lon: 16.3, lat: 43.54, g: 2.5, w: 0.1, k: 1, t: "sonne" },
+    { id: "kreta", name: "Kreta", land: "gr", lon: 25.18, lat: 35.34, g: 3, w: 0.05, k: 1, t: "sonne" },
+    { id: "helsinki", name: "Helsinki", land: "fi", lon: 24.96, lat: 60.32, g: 3.5, w: 0.45, k: 1, t: "schnee" },
+    { id: "moskau", name: "Moskau", land: "ru", lon: 37.41, lat: 55.97, g: 9, w: 0.45, k: 3 },
+    { id: "stpetersburg", name: "St. Petersburg", land: "ru", lon: 30.26, lat: 59.8, g: 5, w: 0.4, k: 2 },
+    { id: "bilbao", name: "Bilbao", land: "es", lon: -2.91, lat: 43.3, g: 2.5, w: 0.35, k: 1 },
+    { id: "bordeaux", name: "Bordeaux", land: "fr", lon: -0.72, lat: 44.83, g: 2.5, w: 0.35, k: 1 },
+    { id: "zagreb", name: "Zagreb", land: "hr", lon: 16.07, lat: 45.74, g: 2.5, w: 0.35, k: 1 },
+    { id: "sevilla", name: "Sevilla", land: "es", lon: -5.89, lat: 37.42, g: 3, w: 0.2, k: 1, t: "sonne" },
+    { id: "bukarest", name: "Bukarest", land: "ro", lon: 26.08, lat: 44.57, g: 3.5, w: 0.35, k: 1 },
   ];
   // Der Rest der Welt. Für die langen Strecken braucht man große Flugzeuge.
   const WELT = [
-    { id: "newyork", name: "New York", lon: -73.78, lat: 40.64, g: 12, w: 0.5, k: 3 },
-    { id: "losangeles", name: "Los Angeles", lon: -118.41, lat: 33.94, g: 10, w: 0.4, k: 3, t: "sonne" },
-    { id: "chicago", name: "Chicago", lon: -87.9, lat: 41.98, g: 8, w: 0.5, k: 3 },
-    { id: "atlanta", name: "Atlanta", lon: -84.43, lat: 33.64, g: 7, w: 0.45, k: 2 },
-    { id: "mexiko", name: "Mexiko-Stadt", lon: -99.07, lat: 19.44, g: 8, w: 0.35, k: 2 },
-    { id: "toronto", name: "Toronto", lon: -79.63, lat: 43.68, g: 7, w: 0.45, k: 2 },
-    { id: "miami", name: "Miami", lon: -80.29, lat: 25.79, g: 6, w: 0.3, k: 2, t: "tropen" },
-    { id: "sanfrancisco", name: "San Francisco", lon: -122.38, lat: 37.62, g: 7, w: 0.55, k: 2 },
-    { id: "washington", name: "Washington", lon: -77.46, lat: 38.95, g: 6, w: 0.55, k: 2 },
-    { id: "dallas", name: "Dallas", lon: -97.04, lat: 32.9, g: 6, w: 0.45, k: 2 },
-    { id: "boston", name: "Boston", lon: -71.0, lat: 42.36, g: 5, w: 0.5, k: 2 },
-    { id: "vancouver", name: "Vancouver", lon: -123.18, lat: 49.19, g: 4, w: 0.4, k: 2, t: "schnee" },
-    { id: "seattle", name: "Seattle", lon: -122.31, lat: 47.45, g: 4.5, w: 0.5, k: 1 },
-    { id: "montreal", name: "Montreal", lon: -73.74, lat: 45.47, g: 4, w: 0.4, k: 1, t: "schnee" },
-    { id: "denver", name: "Denver", lon: -104.67, lat: 39.86, g: 4.5, w: 0.4, k: 1, t: "schnee" },
-    { id: "lasvegas", name: "Las Vegas", lon: -115.15, lat: 36.08, g: 4, w: 0.1, k: 1 },
-    { id: "cancun", name: "Cancún", lon: -86.87, lat: 21.04, g: 3.5, w: 0.05, k: 1, t: "tropen" },
-    { id: "houston", name: "Houston", lon: -95.34, lat: 29.98, g: 6, w: 0.5, k: 2 },
-    { id: "philadelphia", name: "Philadelphia", lon: -75.24, lat: 39.87, g: 5, w: 0.45, k: 1 },
-    { id: "phoenix", name: "Phoenix", lon: -112.01, lat: 33.43, g: 4, w: 0.35, k: 1, t: "sonne" },
-    { id: "detroit", name: "Detroit", lon: -83.35, lat: 42.21, g: 3.5, w: 0.5, k: 1 },
-    { id: "minneapolis", name: "Minneapolis", lon: -93.22, lat: 44.88, g: 3.5, w: 0.45, k: 1, t: "schnee" },
-    { id: "orlando", name: "Orlando", lon: -81.31, lat: 28.43, g: 4.5, w: 0.1, k: 1, t: "tropen" },
-    { id: "charlotte", name: "Charlotte", lon: -80.94, lat: 35.21, g: 3.5, w: 0.45, k: 1 },
-    { id: "sandiego", name: "San Diego", lon: -117.19, lat: 32.73, g: 3.5, w: 0.35, k: 1, t: "sonne" },
-    { id: "neworleans", name: "New Orleans", lon: -90.26, lat: 29.99, g: 3, w: 0.2, k: 1 },
-    { id: "calgary", name: "Calgary", lon: -114.02, lat: 51.13, g: 3, w: 0.4, k: 1, t: "schnee" },
-    { id: "ottawa", name: "Ottawa", lon: -75.67, lat: 45.32, g: 2.5, w: 0.5, k: 1 },
-    { id: "havanna", name: "Havanna", lon: -82.41, lat: 22.99, g: 3, w: 0.05, k: 1, t: "tropen" },
-    { id: "saopaulo", name: "São Paulo", lon: -46.47, lat: -23.43, g: 9, w: 0.35, k: 3 },
-    { id: "rio", name: "Rio de Janeiro", lon: -43.25, lat: -22.81, g: 6, w: 0.2, k: 2, t: "sued" },
-    { id: "buenosaires", name: "Buenos Aires", lon: -58.54, lat: -34.82, g: 7, w: 0.35, k: 2 },
-    { id: "bogota", name: "Bogotá", lon: -74.15, lat: 4.7, g: 5, w: 0.35, k: 2 },
-    { id: "lima", name: "Lima", lon: -77.11, lat: -12.02, g: 4.5, w: 0.3, k: 2 },
-    { id: "santiago", name: "Santiago", lon: -70.79, lat: -33.39, g: 4.5, w: 0.35, k: 1, t: "sued" },
-    { id: "brasilia", name: "Brasília", lon: -47.92, lat: -15.87, g: 3.5, w: 0.5, k: 1 },
-    { id: "salvador", name: "Salvador", lon: -38.33, lat: -12.91, g: 3, w: 0.1, k: 1, t: "tropen" },
-    { id: "montevideo", name: "Montevideo", lon: -56.03, lat: -34.84, g: 2.5, w: 0.35, k: 1, t: "sued" },
-    { id: "panama", name: "Panama-Stadt", lon: -79.38, lat: 9.07, g: 4, w: 0.45, k: 2, t: "tropen" },
-    { id: "curitiba", name: "Curitiba", lon: -49.18, lat: -25.53, g: 2.5, w: 0.4, k: 1 },
-    { id: "kairo", name: "Kairo", lon: 31.4, lat: 30.12, g: 7, w: 0.3, k: 2, t: "sonne" },
-    { id: "johannesburg", name: "Johannesburg", lon: 28.24, lat: -26.14, g: 6, w: 0.4, k: 2 },
-    { id: "lagos", name: "Lagos", lon: 3.32, lat: 6.58, g: 6, w: 0.35, k: 2 },
-    { id: "kapstadt", name: "Kapstadt", lon: 18.6, lat: -33.97, g: 4, w: 0.15, k: 1, t: "sued" },
-    { id: "nairobi", name: "Nairobi", lon: 36.93, lat: -1.32, g: 4.5, w: 0.3, k: 1 },
-    { id: "casablanca", name: "Casablanca", lon: -7.59, lat: 33.37, g: 4, w: 0.25, k: 1 },
-    { id: "marrakesch", name: "Marrakesch", lon: -8.04, lat: 31.6, g: 3, w: 0.05, k: 1, t: "tropen" },
-    { id: "addisabeba", name: "Addis Abeba", lon: 38.8, lat: 8.98, g: 4.5, w: 0.35, k: 2 },
-    { id: "tunis", name: "Tunis", lon: 10.23, lat: 36.85, g: 3, w: 0.2, k: 1, t: "sonne" },
-    { id: "algier", name: "Algier", lon: 3.22, lat: 36.69, g: 3, w: 0.3, k: 1 },
-    { id: "accra", name: "Accra", lon: -0.17, lat: 5.61, g: 3, w: 0.3, k: 1 },
-    { id: "dakar", name: "Dakar", lon: -17.07, lat: 14.67, g: 2.5, w: 0.3, k: 1 },
-    { id: "daressalaam", name: "Daressalam", lon: 39.2, lat: -6.88, g: 2.5, w: 0.3, k: 1 },
-    { id: "luanda", name: "Luanda", lon: 13.23, lat: -8.86, g: 2.5, w: 0.35, k: 1 },
-    { id: "dubai", name: "Dubai", lon: 55.36, lat: 25.25, g: 11, w: 0.45, k: 3 },
-    { id: "doha", name: "Doha", lon: 51.61, lat: 25.27, g: 6, w: 0.45, k: 2 },
-    { id: "telaviv", name: "Tel Aviv", lon: 34.89, lat: 32.01, g: 4.5, w: 0.45, k: 1 },
-    { id: "riad", name: "Riad", lon: 46.7, lat: 24.96, g: 5, w: 0.45, k: 2 },
-    { id: "abudhabi", name: "Abu Dhabi", lon: 54.65, lat: 24.43, g: 5, w: 0.45, k: 2 },
-    { id: "dschidda", name: "Dschidda", lon: 39.16, lat: 21.68, g: 4, w: 0.3, k: 1 },
-    { id: "amman", name: "Amman", lon: 35.99, lat: 31.72, g: 3, w: 0.35, k: 1 },
-    { id: "maskat", name: "Maskat", lon: 58.28, lat: 23.59, g: 2.5, w: 0.35, k: 1 },
-    { id: "delhi", name: "Delhi", lon: 77.1, lat: 28.56, g: 9, w: 0.35, k: 3 },
-    { id: "mumbai", name: "Mumbai", lon: 72.87, lat: 19.09, g: 9, w: 0.4, k: 2 },
-    { id: "malediven", name: "Malediven", lon: 73.53, lat: 4.19, g: 2, w: 0.02, k: 1, t: "tropen" },
-    { id: "bangkok", name: "Bangkok", lon: 100.75, lat: 13.69, g: 8, w: 0.25, k: 2, t: "tropen" },
-    { id: "singapur", name: "Singapur", lon: 103.99, lat: 1.36, g: 10, w: 0.5, k: 3 },
-    { id: "kualalumpur", name: "Kuala Lumpur", lon: 101.71, lat: 2.75, g: 5, w: 0.35, k: 2 },
-    { id: "jakarta", name: "Jakarta", lon: 106.66, lat: -6.13, g: 7, w: 0.3, k: 2 },
-    { id: "bali", name: "Bali", lon: 115.17, lat: -8.75, g: 4, w: 0.05, k: 1, t: "tropen" },
-    { id: "hongkong", name: "Hongkong", lon: 113.91, lat: 22.31, g: 9, w: 0.55, k: 3 },
-    { id: "peking", name: "Peking", lon: 116.58, lat: 40.08, g: 10, w: 0.45, k: 3 },
-    { id: "shanghai", name: "Shanghai", lon: 121.81, lat: 31.14, g: 10, w: 0.5, k: 3 },
-    { id: "tokio", name: "Tokio", lon: 139.78, lat: 35.55, g: 12, w: 0.55, k: 3 },
-    { id: "seoul", name: "Seoul", lon: 126.44, lat: 37.46, g: 8, w: 0.5, k: 3 },
-    { id: "osaka", name: "Osaka", lon: 135.24, lat: 34.43, g: 5, w: 0.45, k: 2 },
-    { id: "taipeh", name: "Taipeh", lon: 121.23, lat: 25.08, g: 5, w: 0.45, k: 2 },
-    { id: "manila", name: "Manila", lon: 121.02, lat: 14.51, g: 6, w: 0.3, k: 2 },
-    { id: "guangzhou", name: "Guangzhou", lon: 113.3, lat: 23.39, g: 7, w: 0.4, k: 2 },
-    { id: "chengdu", name: "Chengdu", lon: 103.95, lat: 30.58, g: 6, w: 0.35, k: 2 },
-    { id: "hochiminh", name: "Ho-Chi-Minh-Stadt", lon: 106.66, lat: 10.82, g: 5, w: 0.35, k: 2 },
-    { id: "hanoi", name: "Hanoi", lon: 105.81, lat: 21.22, g: 4, w: 0.35, k: 1 },
-    { id: "phuket", name: "Phuket", lon: 98.32, lat: 8.11, g: 3, w: 0.05, k: 1, t: "tropen" },
-    { id: "busan", name: "Busan", lon: 128.94, lat: 35.18, g: 3.5, w: 0.3, k: 1 },
-    { id: "sapporo", name: "Sapporo", lon: 141.69, lat: 42.78, g: 3, w: 0.3, k: 1, t: "schnee" },
-    { id: "kolkata", name: "Kolkata", lon: 88.45, lat: 22.65, g: 5, w: 0.3, k: 2 },
-    { id: "bangalore", name: "Bangalore", lon: 77.71, lat: 13.2, g: 5, w: 0.5, k: 2 },
-    { id: "karachi", name: "Karachi", lon: 67.16, lat: 24.9, g: 5, w: 0.35, k: 2 },
-    { id: "colombo", name: "Colombo", lon: 79.88, lat: 7.18, g: 3, w: 0.2, k: 1, t: "tropen" },
-    { id: "sydney", name: "Sydney", lon: 151.18, lat: -33.95, g: 8, w: 0.4, k: 3, t: "sued" },
-    { id: "melbourne", name: "Melbourne", lon: 144.84, lat: -37.67, g: 6, w: 0.4, k: 2 },
-    { id: "perth", name: "Perth", lon: 115.97, lat: -31.94, g: 4, w: 0.4, k: 1, t: "sued" },
-    { id: "auckland", name: "Auckland", lon: 174.79, lat: -37.01, g: 5, w: 0.35, k: 2, t: "sued" },
-    { id: "brisbane", name: "Brisbane", lon: 153.12, lat: -27.38, g: 5, w: 0.4, k: 2, t: "sued" },
-    { id: "adelaide", name: "Adelaide", lon: 138.53, lat: -34.95, g: 3.5, w: 0.35, k: 1, t: "sued" },
-    { id: "cairns", name: "Cairns", lon: 145.75, lat: -16.88, g: 2.5, w: 0.05, k: 1, t: "tropen" },
-    { id: "wellington", name: "Wellington", lon: 174.81, lat: -41.33, g: 3, w: 0.45, k: 1, t: "sued" },
-    { id: "christchurch", name: "Christchurch", lon: 172.53, lat: -43.49, g: 3, w: 0.3, k: 1, t: "sued" },
-    { id: "sotschi", name: "Sotschi", lon: 39.95, lat: 43.45, g: 2.5, w: 0.1, k: 1, t: "sonne", r: "europa" },
-    { id: "jekaterinburg", name: "Jekaterinburg", lon: 60.8, lat: 56.74, g: 3, w: 0.4, k: 1, r: "asien" },
-    { id: "nowosibirsk", name: "Nowosibirsk", lon: 82.65, lat: 55.01, g: 3, w: 0.4, k: 1, t: "schnee", r: "asien" },
-    { id: "wladiwostok", name: "Wladiwostok", lon: 132.15, lat: 43.4, g: 2, w: 0.3, k: 1, r: "asien" },
-    { id: "abuja", name: "Abuja", lon: 7.26, lat: 9.0, g: 2.5, w: 0.4, k: 1 },
-    { id: "mombasa", name: "Mombasa", lon: 39.6, lat: -4.03, g: 2, w: 0.1, k: 1, t: "tropen" },
-    { id: "sansibar", name: "Sansibar", lon: 39.22, lat: -6.22, g: 1.5, w: 0.05, k: 1, t: "tropen" },
-    { id: "durban", name: "Durban", lon: 31.12, lat: -29.61, g: 3, w: 0.3, k: 1, t: "sued" },
-    { id: "kinshasa", name: "Kinshasa", lon: 15.44, lat: -4.39, g: 3, w: 0.3, k: 1 },
-    { id: "quito", name: "Quito", lon: -78.36, lat: -0.13, g: 2.5, w: 0.35, k: 1 },
-    { id: "medellin", name: "Medellín", lon: -75.43, lat: 6.16, g: 3, w: 0.35, k: 1 },
-    { id: "caracas", name: "Caracas", lon: -66.99, lat: 10.6, g: 4, w: 0.35, k: 1 },
-    { id: "recife", name: "Recife", lon: -34.92, lat: -8.13, g: 3, w: 0.25, k: 1, t: "tropen" },
-    { id: "asuncion", name: "Asunción", lon: -57.52, lat: -25.24, g: 2, w: 0.35, k: 1 },
-    { id: "cusco", name: "Cusco", lon: -71.94, lat: -13.54, g: 1.5, w: 0.05, k: 1 },
-    { id: "cebu", name: "Cebu", lon: 123.98, lat: 10.31, g: 2.5, w: 0.15, k: 1, t: "tropen" },
-    { id: "danang", name: "Da Nang", lon: 108.2, lat: 16.04, g: 2, w: 0.1, k: 1, t: "tropen" },
-    { id: "hobart", name: "Hobart", lon: 147.51, lat: -42.84, g: 2, w: 0.3, k: 1, t: "sued" },
-    { id: "canberra", name: "Canberra", lon: 149.19, lat: -35.31, g: 2, w: 0.6, k: 1, t: "sued" },
-    { id: "goldcoast", name: "Gold Coast", lon: 153.51, lat: -28.16, g: 2.5, w: 0.05, k: 1, t: "sued" },
-    { id: "darwin", name: "Darwin", lon: 130.88, lat: -12.41, g: 1.5, w: 0.3, k: 1, t: "tropen" },
-    { id: "queenstown", name: "Queenstown", lon: 168.74, lat: -45.02, g: 2, w: 0.02, k: 1, t: "sued" },
-    { id: "noumea", name: "Nouméa", lon: 166.21, lat: -22.01, g: 1.5, w: 0.1, k: 1, t: "tropen" },
-    { id: "nadi", name: "Fidschi", lon: 177.44, lat: -17.76, g: 2.5, w: 0.02, k: 1, t: "tropen" },
+    { id: "newyork", name: "New York", land: "us", lon: -73.78, lat: 40.64, g: 12, w: 0.5, k: 3 },
+    { id: "losangeles", name: "Los Angeles", land: "us", lon: -118.41, lat: 33.94, g: 10, w: 0.4, k: 3, t: "sonne" },
+    { id: "chicago", name: "Chicago", land: "us", lon: -87.9, lat: 41.98, g: 8, w: 0.5, k: 3 },
+    { id: "atlanta", name: "Atlanta", land: "us", lon: -84.43, lat: 33.64, g: 7, w: 0.45, k: 2 },
+    { id: "mexiko", name: "Mexiko-Stadt", land: "mx", lon: -99.07, lat: 19.44, g: 8, w: 0.35, k: 2 },
+    { id: "toronto", name: "Toronto", land: "ca", lon: -79.63, lat: 43.68, g: 7, w: 0.45, k: 2 },
+    { id: "miami", name: "Miami", land: "us", lon: -80.29, lat: 25.79, g: 6, w: 0.3, k: 2, t: "tropen" },
+    { id: "sanfrancisco", name: "San Francisco", land: "us", lon: -122.38, lat: 37.62, g: 7, w: 0.55, k: 2 },
+    { id: "washington", name: "Washington", land: "us", lon: -77.46, lat: 38.95, g: 6, w: 0.55, k: 2 },
+    { id: "dallas", name: "Dallas", land: "us", lon: -97.04, lat: 32.9, g: 6, w: 0.45, k: 2 },
+    { id: "boston", name: "Boston", land: "us", lon: -71.0, lat: 42.36, g: 5, w: 0.5, k: 2 },
+    { id: "vancouver", name: "Vancouver", land: "ca", lon: -123.18, lat: 49.19, g: 4, w: 0.4, k: 2, t: "schnee" },
+    { id: "seattle", name: "Seattle", land: "us", lon: -122.31, lat: 47.45, g: 4.5, w: 0.5, k: 1 },
+    { id: "montreal", name: "Montreal", land: "ca", lon: -73.74, lat: 45.47, g: 4, w: 0.4, k: 1, t: "schnee" },
+    { id: "denver", name: "Denver", land: "us", lon: -104.67, lat: 39.86, g: 4.5, w: 0.4, k: 1, t: "schnee" },
+    { id: "lasvegas", name: "Las Vegas", land: "us", lon: -115.15, lat: 36.08, g: 4, w: 0.1, k: 1 },
+    { id: "cancun", name: "Cancún", land: "mx", lon: -86.87, lat: 21.04, g: 3.5, w: 0.05, k: 1, t: "tropen" },
+    { id: "houston", name: "Houston", land: "us", lon: -95.34, lat: 29.98, g: 6, w: 0.5, k: 2 },
+    { id: "philadelphia", name: "Philadelphia", land: "us", lon: -75.24, lat: 39.87, g: 5, w: 0.45, k: 1 },
+    { id: "phoenix", name: "Phoenix", land: "us", lon: -112.01, lat: 33.43, g: 4, w: 0.35, k: 1, t: "sonne" },
+    { id: "detroit", name: "Detroit", land: "us", lon: -83.35, lat: 42.21, g: 3.5, w: 0.5, k: 1 },
+    { id: "minneapolis", name: "Minneapolis", land: "us", lon: -93.22, lat: 44.88, g: 3.5, w: 0.45, k: 1, t: "schnee" },
+    { id: "orlando", name: "Orlando", land: "us", lon: -81.31, lat: 28.43, g: 4.5, w: 0.1, k: 1, t: "tropen" },
+    { id: "charlotte", name: "Charlotte", land: "us", lon: -80.94, lat: 35.21, g: 3.5, w: 0.45, k: 1 },
+    { id: "sandiego", name: "San Diego", land: "us", lon: -117.19, lat: 32.73, g: 3.5, w: 0.35, k: 1, t: "sonne" },
+    { id: "neworleans", name: "New Orleans", land: "us", lon: -90.26, lat: 29.99, g: 3, w: 0.2, k: 1 },
+    { id: "calgary", name: "Calgary", land: "ca", lon: -114.02, lat: 51.13, g: 3, w: 0.4, k: 1, t: "schnee" },
+    { id: "ottawa", name: "Ottawa", land: "ca", lon: -75.67, lat: 45.32, g: 2.5, w: 0.5, k: 1 },
+    { id: "havanna", name: "Havanna", land: "cu", lon: -82.41, lat: 22.99, g: 3, w: 0.05, k: 1, t: "tropen" },
+    { id: "saopaulo", name: "São Paulo", land: "br", lon: -46.47, lat: -23.43, g: 9, w: 0.35, k: 3 },
+    { id: "rio", name: "Rio de Janeiro", land: "br", lon: -43.25, lat: -22.81, g: 6, w: 0.2, k: 2, t: "sued" },
+    { id: "buenosaires", name: "Buenos Aires", land: "ar", lon: -58.54, lat: -34.82, g: 7, w: 0.35, k: 2 },
+    { id: "bogota", name: "Bogotá", land: "co", lon: -74.15, lat: 4.7, g: 5, w: 0.35, k: 2 },
+    { id: "lima", name: "Lima", land: "pe", lon: -77.11, lat: -12.02, g: 4.5, w: 0.3, k: 2 },
+    { id: "santiago", name: "Santiago", land: "cl", lon: -70.79, lat: -33.39, g: 4.5, w: 0.35, k: 1, t: "sued" },
+    { id: "brasilia", name: "Brasília", land: "br", lon: -47.92, lat: -15.87, g: 3.5, w: 0.5, k: 1 },
+    { id: "salvador", name: "Salvador", land: "br", lon: -38.33, lat: -12.91, g: 3, w: 0.1, k: 1, t: "tropen" },
+    { id: "montevideo", name: "Montevideo", land: "uy", lon: -56.03, lat: -34.84, g: 2.5, w: 0.35, k: 1, t: "sued" },
+    { id: "panama", name: "Panama-Stadt", land: "pa", lon: -79.38, lat: 9.07, g: 4, w: 0.45, k: 2, t: "tropen" },
+    { id: "curitiba", name: "Curitiba", land: "br", lon: -49.18, lat: -25.53, g: 2.5, w: 0.4, k: 1 },
+    { id: "kairo", name: "Kairo", land: "eg", lon: 31.4, lat: 30.12, g: 7, w: 0.3, k: 2, t: "sonne" },
+    { id: "johannesburg", name: "Johannesburg", land: "za", lon: 28.24, lat: -26.14, g: 6, w: 0.4, k: 2 },
+    { id: "lagos", name: "Lagos", land: "ng", lon: 3.32, lat: 6.58, g: 6, w: 0.35, k: 2 },
+    { id: "kapstadt", name: "Kapstadt", land: "za", lon: 18.6, lat: -33.97, g: 4, w: 0.15, k: 1, t: "sued" },
+    { id: "nairobi", name: "Nairobi", land: "ke", lon: 36.93, lat: -1.32, g: 4.5, w: 0.3, k: 1 },
+    { id: "casablanca", name: "Casablanca", land: "ma", lon: -7.59, lat: 33.37, g: 4, w: 0.25, k: 1 },
+    { id: "marrakesch", name: "Marrakesch", land: "ma", lon: -8.04, lat: 31.6, g: 3, w: 0.05, k: 1, t: "tropen" },
+    { id: "addisabeba", name: "Addis Abeba", land: "et", lon: 38.8, lat: 8.98, g: 4.5, w: 0.35, k: 2 },
+    { id: "tunis", name: "Tunis", land: "tn", lon: 10.23, lat: 36.85, g: 3, w: 0.2, k: 1, t: "sonne" },
+    { id: "algier", name: "Algier", land: "dz", lon: 3.22, lat: 36.69, g: 3, w: 0.3, k: 1 },
+    { id: "accra", name: "Accra", land: "gh", lon: -0.17, lat: 5.61, g: 3, w: 0.3, k: 1 },
+    { id: "dakar", name: "Dakar", land: "sn", lon: -17.07, lat: 14.67, g: 2.5, w: 0.3, k: 1 },
+    { id: "daressalaam", name: "Daressalam", land: "tz", lon: 39.2, lat: -6.88, g: 2.5, w: 0.3, k: 1 },
+    { id: "luanda", name: "Luanda", land: "ao", lon: 13.23, lat: -8.86, g: 2.5, w: 0.35, k: 1 },
+    { id: "dubai", name: "Dubai", land: "ae", lon: 55.36, lat: 25.25, g: 11, w: 0.45, k: 3 },
+    { id: "doha", name: "Doha", land: "qa", lon: 51.61, lat: 25.27, g: 6, w: 0.45, k: 2 },
+    { id: "telaviv", name: "Tel Aviv", land: "il", lon: 34.89, lat: 32.01, g: 4.5, w: 0.45, k: 1 },
+    { id: "riad", name: "Riad", land: "sa", lon: 46.7, lat: 24.96, g: 5, w: 0.45, k: 2 },
+    { id: "abudhabi", name: "Abu Dhabi", land: "ae", lon: 54.65, lat: 24.43, g: 5, w: 0.45, k: 2 },
+    { id: "dschidda", name: "Dschidda", land: "sa", lon: 39.16, lat: 21.68, g: 4, w: 0.3, k: 1 },
+    { id: "amman", name: "Amman", land: "jo", lon: 35.99, lat: 31.72, g: 3, w: 0.35, k: 1 },
+    { id: "maskat", name: "Maskat", land: "om", lon: 58.28, lat: 23.59, g: 2.5, w: 0.35, k: 1 },
+    { id: "delhi", name: "Delhi", land: "in", lon: 77.1, lat: 28.56, g: 9, w: 0.35, k: 3 },
+    { id: "mumbai", name: "Mumbai", land: "in", lon: 72.87, lat: 19.09, g: 9, w: 0.4, k: 2 },
+    { id: "malediven", name: "Malediven", land: "mv", lon: 73.53, lat: 4.19, g: 2, w: 0.02, k: 1, t: "tropen" },
+    { id: "bangkok", name: "Bangkok", land: "th", lon: 100.75, lat: 13.69, g: 8, w: 0.25, k: 2, t: "tropen" },
+    { id: "singapur", name: "Singapur", land: "sg", lon: 103.99, lat: 1.36, g: 10, w: 0.5, k: 3 },
+    { id: "kualalumpur", name: "Kuala Lumpur", land: "my", lon: 101.71, lat: 2.75, g: 5, w: 0.35, k: 2 },
+    { id: "jakarta", name: "Jakarta", land: "id", lon: 106.66, lat: -6.13, g: 7, w: 0.3, k: 2 },
+    { id: "bali", name: "Bali", land: "id", lon: 115.17, lat: -8.75, g: 4, w: 0.05, k: 1, t: "tropen" },
+    { id: "hongkong", name: "Hongkong", land: "hk", lon: 113.91, lat: 22.31, g: 9, w: 0.55, k: 3 },
+    { id: "peking", name: "Peking", land: "cn", lon: 116.58, lat: 40.08, g: 10, w: 0.45, k: 3 },
+    { id: "shanghai", name: "Shanghai", land: "cn", lon: 121.81, lat: 31.14, g: 10, w: 0.5, k: 3 },
+    { id: "tokio", name: "Tokio", land: "jp", lon: 139.78, lat: 35.55, g: 12, w: 0.55, k: 3 },
+    { id: "seoul", name: "Seoul", land: "kr", lon: 126.44, lat: 37.46, g: 8, w: 0.5, k: 3 },
+    { id: "osaka", name: "Osaka", land: "jp", lon: 135.24, lat: 34.43, g: 5, w: 0.45, k: 2 },
+    { id: "taipeh", name: "Taipeh", land: "tw", lon: 121.23, lat: 25.08, g: 5, w: 0.45, k: 2 },
+    { id: "manila", name: "Manila", land: "ph", lon: 121.02, lat: 14.51, g: 6, w: 0.3, k: 2 },
+    { id: "guangzhou", name: "Guangzhou", land: "cn", lon: 113.3, lat: 23.39, g: 7, w: 0.4, k: 2 },
+    { id: "chengdu", name: "Chengdu", land: "cn", lon: 103.95, lat: 30.58, g: 6, w: 0.35, k: 2 },
+    { id: "hochiminh", name: "Ho-Chi-Minh-Stadt", land: "vn", lon: 106.66, lat: 10.82, g: 5, w: 0.35, k: 2 },
+    { id: "hanoi", name: "Hanoi", land: "vn", lon: 105.81, lat: 21.22, g: 4, w: 0.35, k: 1 },
+    { id: "phuket", name: "Phuket", land: "th", lon: 98.32, lat: 8.11, g: 3, w: 0.05, k: 1, t: "tropen" },
+    { id: "busan", name: "Busan", land: "kr", lon: 128.94, lat: 35.18, g: 3.5, w: 0.3, k: 1 },
+    { id: "sapporo", name: "Sapporo", land: "jp", lon: 141.69, lat: 42.78, g: 3, w: 0.3, k: 1, t: "schnee" },
+    { id: "kolkata", name: "Kolkata", land: "in", lon: 88.45, lat: 22.65, g: 5, w: 0.3, k: 2 },
+    { id: "bangalore", name: "Bangalore", land: "in", lon: 77.71, lat: 13.2, g: 5, w: 0.5, k: 2 },
+    { id: "karachi", name: "Karachi", land: "pk", lon: 67.16, lat: 24.9, g: 5, w: 0.35, k: 2 },
+    { id: "colombo", name: "Colombo", land: "lk", lon: 79.88, lat: 7.18, g: 3, w: 0.2, k: 1, t: "tropen" },
+    { id: "sydney", name: "Sydney", land: "au", lon: 151.18, lat: -33.95, g: 8, w: 0.4, k: 3, t: "sued" },
+    { id: "melbourne", name: "Melbourne", land: "au", lon: 144.84, lat: -37.67, g: 6, w: 0.4, k: 2 },
+    { id: "perth", name: "Perth", land: "au", lon: 115.97, lat: -31.94, g: 4, w: 0.4, k: 1, t: "sued" },
+    { id: "auckland", name: "Auckland", land: "nz", lon: 174.79, lat: -37.01, g: 5, w: 0.35, k: 2, t: "sued" },
+    { id: "brisbane", name: "Brisbane", land: "au", lon: 153.12, lat: -27.38, g: 5, w: 0.4, k: 2, t: "sued" },
+    { id: "adelaide", name: "Adelaide", land: "au", lon: 138.53, lat: -34.95, g: 3.5, w: 0.35, k: 1, t: "sued" },
+    { id: "cairns", name: "Cairns", land: "au", lon: 145.75, lat: -16.88, g: 2.5, w: 0.05, k: 1, t: "tropen" },
+    { id: "wellington", name: "Wellington", land: "nz", lon: 174.81, lat: -41.33, g: 3, w: 0.45, k: 1, t: "sued" },
+    { id: "christchurch", name: "Christchurch", land: "nz", lon: 172.53, lat: -43.49, g: 3, w: 0.3, k: 1, t: "sued" },
+    { id: "sotschi", name: "Sotschi", land: "ru", lon: 39.95, lat: 43.45, g: 2.5, w: 0.1, k: 1, t: "sonne", r: "europa" },
+    { id: "jekaterinburg", name: "Jekaterinburg", land: "ru", lon: 60.8, lat: 56.74, g: 3, w: 0.4, k: 1, r: "asien" },
+    { id: "nowosibirsk", name: "Nowosibirsk", land: "ru", lon: 82.65, lat: 55.01, g: 3, w: 0.4, k: 1, t: "schnee", r: "asien" },
+    { id: "wladiwostok", name: "Wladiwostok", land: "ru", lon: 132.15, lat: 43.4, g: 2, w: 0.3, k: 1, r: "asien" },
+    { id: "abuja", name: "Abuja", land: "ng", lon: 7.26, lat: 9.0, g: 2.5, w: 0.4, k: 1 },
+    { id: "mombasa", name: "Mombasa", land: "ke", lon: 39.6, lat: -4.03, g: 2, w: 0.1, k: 1, t: "tropen" },
+    { id: "sansibar", name: "Sansibar", land: "tz", lon: 39.22, lat: -6.22, g: 1.5, w: 0.05, k: 1, t: "tropen" },
+    { id: "durban", name: "Durban", land: "za", lon: 31.12, lat: -29.61, g: 3, w: 0.3, k: 1, t: "sued" },
+    { id: "kinshasa", name: "Kinshasa", land: "cd", lon: 15.44, lat: -4.39, g: 3, w: 0.3, k: 1 },
+    { id: "quito", name: "Quito", land: "ec", lon: -78.36, lat: -0.13, g: 2.5, w: 0.35, k: 1 },
+    { id: "medellin", name: "Medellín", land: "co", lon: -75.43, lat: 6.16, g: 3, w: 0.35, k: 1 },
+    { id: "caracas", name: "Caracas", land: "ve", lon: -66.99, lat: 10.6, g: 4, w: 0.35, k: 1 },
+    { id: "recife", name: "Recife", land: "br", lon: -34.92, lat: -8.13, g: 3, w: 0.25, k: 1, t: "tropen" },
+    { id: "asuncion", name: "Asunción", land: "py", lon: -57.52, lat: -25.24, g: 2, w: 0.35, k: 1 },
+    { id: "cusco", name: "Cusco", land: "pe", lon: -71.94, lat: -13.54, g: 1.5, w: 0.05, k: 1 },
+    { id: "cebu", name: "Cebu", land: "ph", lon: 123.98, lat: 10.31, g: 2.5, w: 0.15, k: 1, t: "tropen" },
+    { id: "danang", name: "Da Nang", land: "vn", lon: 108.2, lat: 16.04, g: 2, w: 0.1, k: 1, t: "tropen" },
+    { id: "hobart", name: "Hobart", land: "au", lon: 147.51, lat: -42.84, g: 2, w: 0.3, k: 1, t: "sued" },
+    { id: "canberra", name: "Canberra", land: "au", lon: 149.19, lat: -35.31, g: 2, w: 0.6, k: 1, t: "sued" },
+    { id: "goldcoast", name: "Gold Coast", land: "au", lon: 153.51, lat: -28.16, g: 2.5, w: 0.05, k: 1, t: "sued" },
+    { id: "darwin", name: "Darwin", land: "au", lon: 130.88, lat: -12.41, g: 1.5, w: 0.3, k: 1, t: "tropen" },
+    { id: "queenstown", name: "Queenstown", land: "nz", lon: 168.74, lat: -45.02, g: 2, w: 0.02, k: 1, t: "sued" },
+    { id: "noumea", name: "Nouméa", land: "nc", lon: 166.21, lat: -22.01, g: 1.5, w: 0.1, k: 1, t: "tropen" },
+    { id: "nadi", name: "Fidschi", land: "fj", lon: 177.44, lat: -17.76, g: 2.5, w: 0.02, k: 1, t: "tropen" },
   ];
   // Kontinent, grob nach Lage.
   function kontinentVon(c, europa) {
@@ -618,14 +619,39 @@
     if (km < 1500) return 1;
     return Math.max(0.45, 1 - (km - 1500) / 5000);
   }
+  // Modellfaktoren für Freizeitverkehr. Nähe und Inlandsmarkt wirken auch ohne eigenen Zielzuschlag.
+  function freizeitMarkt(A, B, km) {
+    const nah = Math.max(0, 1 - km / 4500);
+    const basis = A.land === B.land ? 1.15 : 1;
+    const regional = (A.r === B.r ? 0.14 : 0.05) * nah;
+    const ziel = (ort, quelle) => {
+      if (ort.id === "palma") {
+        const bekannt = { de: 1.8, es: 1.55, gb: 1.45 }[quelle.land];
+        if (bekannt) return bekannt;
+      }
+      const ferien = ort.t ? Math.max(0, 1 - 2 * ort.w) * (0.25 + 0.35 * nah) : 0;
+      return basis + regional + ferien;
+    };
+    return Math.max(ziel(A, B), ziel(B, A));
+  }
   // Fluggäste pro Richtung und Tag, getrennt nach den vier Arten von Gästen.
   function grundNachfrage(st, a, b, tag) {
     const A = STADT[a], B = STADT[b];
     const km = entfernung(a, b);
     const basis = (st.version === 6 ? 0.62 : 1) * REGELN.nachfrage * Math.pow(A.g * B.g, REGELN.nachfrageExp) * entfernungsFaktor(km) / (A.r !== B.r ? 1.3 : 1);
     const sai = saison(tag);
-    const sf = (s) => (s.t ? sai[s.t] : 1);
-    return mischung(basis, A, B, Math.min(1.8, Math.sqrt(sf(A) * sf(B))), km);
+    const sf = s => s.t ? sai[s.t] : 1;
+    let ferien = Math.sqrt(sf(A) * sf(B));
+    if (st.version === 6 && !!A.t !== !!B.t) {
+      // Bei einem Ferienziel bestimmt dessen Saison die Urlaubsreisen.
+      // Bei gemischten Wirtschaftsstandorten fällt die Spitze schwächer aus.
+      const ziel = A.t ? A : B;
+      const urlaubsgewicht = Math.max(0, 1 - 2 * ziel.w);
+      const saisonSpitze = 0.65 * Math.max(0, sf(ziel) - 1);
+      ferien += urlaubsgewicht * (sf(ziel) + saisonSpitze - ferien);
+    }
+    const markt = st.version === 6 ? freizeitMarkt(A, B, km) : 1;
+    return mischung(basis, A, B, markt * Math.min(st.version === 6 ? 2.2 : 1.8, ferien), km);
   }
   // Wer reist zwischen zwei Städten? Jede Stadt hat ihren Charakter (Florian, 2026-11-30: "nach Palma wollen mehr Urlauber,
   // zwischen London und Frankfurt mehr Business"). Geschäftlich wird nur gereist, wenn beide Enden Geschäftsstädte sind:
@@ -659,6 +685,23 @@
   // Der Charakter einer Stadt für die Anzeige am Flughafen: wer dort typischerweise reist, und ein Wort dafür.
   const stadtMischung = (stadt) => mischung(1, STADT[stadt], STADT[stadt], 1);
   const stadtArt = (stadt) => { const c = STADT[stadt]; return c.w >= 0.5 ? "Geschäftsstadt" : c.w <= 0.2 || (c.t && c.w <= 0.3) ? "Urlaubsziel" : "Gemischt"; };
+  function flughafenNachfrage(st, id, tag) {
+    const mix = jeGast(() => 0);
+    let topZiel = null, topNachfrage = -1;
+    for (const ziel of ALLE) {
+      if (ziel.id === id) continue;
+      const n = nachfrageVon(st, id, ziel.id, tag);
+      const anzahl = summe(n);
+      if (anzahl > topNachfrage) { topZiel = ziel.id; topNachfrage = anzahl; }
+      for (const g of GAESTE) mix[g] += n[g];
+    }
+    const typ = STADT[id].t;
+    if (!typ) return { mix, topZiel, hochsaison: null, saisonlage: null };
+    const aktuell = saison(tag)[typ];
+    const hoch = SAISONEN.reduce((best, s) => s[typ] > best[typ] ? s : best);
+    return { mix, topZiel, hochsaison: hoch.name,
+      saisonlage: aktuell === hoch[typ] ? "Hochsaison" : aktuell < 1 ? "geringere Feriennachfrage" : "normale Feriennachfrage" };
+  }
   // So viele Reisende fliegen an einem Tag höchstens von einer Stadt ab. Alle Linien und Airlines teilen sich diese Menge.
   const reisende = (stadt) => Math.round(REGELN.reisende * Math.pow(STADT[stadt].g, 1.7));
 
@@ -2039,6 +2082,7 @@
     const namen = [...new Set(v.rivalen.map((x) => x.aid))];
     const fremdKap = v.rivalen.reduce((x, e) => x + e.kap, 0);
     if (!namen.length) dazu("konkurrenz", true, "Keine Rivalen", "Niemand sonst fliegt diese Strecke: Alle Reisenden kommen zu dir.", 0.3);
+    else if (v.auslastung >= 0.90) dazu("konkurrenz", true, "Kaum Preisdruck", "Auch mit Konkurrenz sind bei deinem Tarif fast alle Plätze belegt.", 0.25);
     else dazu("konkurrenz", false, namen.length === 1 ? "1 Rivale" : namen.length + " Rivalen", (namen.length === 1 ? "Ein Rivale fliegt" : namen.length + " Rivalen fliegen") + " diese Strecke schon: Ihr teilt euch die Reisenden.", Math.min(1, 0.3 + fremdKap / (fremdKap + v.kap)));
     // 2b. Umsteiger über das eigene Drehkreuz.
     if (v.umHub && v.gaeste > 0 && v.umsteiger / v.gaeste >= 0.1) dazu("umsteiger", true, "Umsteiger", "Über dein Drehkreuz " + STADT[v.umHub].name + " steigen etwa " + Math.round(v.umsteiger / 10) * 10
@@ -2086,6 +2130,7 @@
     delete f.buchungen;
     delete f.markteintritt;
     f.seit = tagVon(st);
+    a.netzTatTag = tagVon(st);
     f.verlauf = [];
     // Eine reservierte Stelle (gewonnene Versteigerung) ist damit belegt.
     for (const s of [plan.a, plan.b]) {
@@ -2258,6 +2303,16 @@
     })) }];
   }));
   function niveau(a, id) { return a.abteilungen?.[id] ?? (id === "eco" ? 1 : 0); }
+  // Was dem nächsten Ausbau noch fehlt: "hq" (Hauptquartier zu klein), "flotte" (zu wenige Flugzeuge) oder null.
+  // Die Finanzabteilung gibt es erst ab REGELN.finanzenAbFlotte Flugzeugen (Florian, 2026-12-01: "Aktienhandel erst ab
+  // 20 Flugzeugen"). Wer sie schon hat, behält sie, auch wenn die Flotte später schrumpft.
+  function abteilungSperre(a, id) {
+    const neu = ABTEILUNGEN[id]?.stufen[niveau(a, id)];
+    if (!neu) return null;
+    if (!a.hq || a.hq < neu.abHq) return "hq";
+    if (id === "finanzen" && !niveau(a, id) && a.flotte.length < REGELN.finanzenAbFlotte) return "flotte";
+    return null;
+  }
   function klassen(st, aid) {
     return Object.fromEntries(["eco", "business", "first"].map(id => {
       const stufe = niveau(st.airlines[aid], id);
@@ -2267,7 +2322,8 @@
   function abteilungKaufen(st, aid, id) {
     const a = st.airlines[aid], alt = niveau(a, id), neu = ABTEILUNGEN[id]?.stufen[alt];
     if (!neu || a.weg) return { ok: false, grund: "max" };
-    if (!a.hq || a.hq < neu.abHq) return { ok: false, grund: "hq" };
+    const sperre = abteilungSperre(a, id);
+    if (sperre) return { ok: false, grund: sperre };
     if (a.geld < neu.preis) return { ok: false, grund: "geld" };
     a.geld -= neu.preis;
     (a.abteilungen ||= { eco: 1 })[id] = alt + 1;
@@ -2324,10 +2380,84 @@
     return Math.max(werte[0], Math.ceil(besterPreis * (1 - band)),
       Math.min(werte.at(-1), Math.floor(besterPreis * (1 + band)), preis));
   }
+  const PREISSTEUERUNG_AB = 35;
+  const preissteuerungFrei = a => a?.hq >= 3 && (a.flotte.length >= PREISSTEUERUNG_AB || a.preissteuerung?.freigeschaltet);
+  function preissteuerungSetzen(st, aid, aktiv) {
+    const a = st.airlines[aid];
+    if (!preissteuerungFrei(a) || typeof aktiv !== "boolean") return false;
+    a.preissteuerung ||= { regeln: {} };
+    Object.assign(a.preissteuerung, { freigeschaltet: true, aktiv });
+    geaendert(st);
+    return true;
+  }
+  function preisregelSetzen(st, aid, markt, regel) {
+    const a = st.airlines[aid], ps = a?.preissteuerung;
+    if (!ps?.aktiv || !["halten", "ertrag"].includes(regel)) return false;
+    const es = rechnung(st).angebote[markt] || [];
+    if (!es.some(e => e.aid === aid) || !es.some(e => e.aid !== aid)) return false;
+    ps.regeln[markt] = regel;
+    geaendert(st);
+    return true;
+  }
+  function autopreiseTag(st) {
+    const tag = tagVon(st), aenderungen = [];
+    for (const aid of st.reihenfolge) {
+      const a = st.airlines[aid];
+      if (a.weg || !preissteuerungFrei(a)) continue;
+      if (aid !== SPIELER && !a.preissteuerung) preissteuerungSetzen(st, aid, true);
+      const ps = a.preissteuerung;
+      if (!ps?.aktiv || ps.tag === tag) continue;
+      ps.tag = tag;
+      const maerkte = rechnung(st).angebote;
+      for (const markt of Object.keys(ps.regeln)) {
+        const es = maerkte[markt] || [];
+        if (!es.some(e => e.aid === aid) || !es.some(e => e.aid !== aid)) delete ps.regeln[markt];
+      }
+      const offen = [];
+      const kandidaten = a.flotte.filter(f => {
+        if (!f.linie) return false;
+        const markt = paar(f.linie.a, f.linie.b);
+        if (maerkte[markt]?.some(e => e.aid !== aid)) {
+          if (!ps.regeln[markt]) {
+            if (aid !== SPIELER) ps.regeln[markt] = "ertrag";
+            else if (!offen.includes(markt)) offen.push(markt);
+          }
+          if (ps.regeln[markt] !== "ertrag") return false;
+        }
+        return tag - (f.tarifPruefung ?? -Infinity) >= 7;
+      }).sort((f, g) => (f.tarifPruefung ?? 0) - (g.tarifPruefung ?? 0));
+      if (aid === SPIELER && offen.some(m => !ps.offen?.includes(m)))
+        assistenzNotieren(st, "Preissteuerung: Für " + offen.length + (offen.length === 1 ? " Strecke mit Konkurrenz" : " Strecken mit Konkurrenz") + " ist deine Entscheidung in der Flotte gefragt.");
+      ps.offen = offen;
+      // Eine Flotte verteilt die Prüfung über eine Spielwoche. Alle Airlines sehen dieselben Ausgangspreise.
+      for (const f of kandidaten.slice(0, Math.ceil(a.flotte.length / 7))) {
+        f.tarifPruefung = tag;
+        const plan = { ...f.linie, fid: f.id, typ: f.typ };
+        const alt = plan.ticketpreis ?? Math.round(ticket(entfernung(plan.a, plan.b)) * STUFEN[plan.stufe || "normal"].preis);
+        const rat = ticketpreisEmpfehlung(st, aid, plan);
+        const neu = Math.max(Math.ceil(alt * 0.9), Math.min(Math.floor(alt * 1.1), rat));
+        if (Math.abs(neu - alt) < Math.max(2, alt * 0.04)) continue;
+        const bisher = wirkungRoh(st, aid, { ...plan, ticketpreis: alt });
+        const danach = wirkungRoh(st, aid, { ...plan, ticketpreis: neu });
+        if (neu < alt && (bisher.e.auslastung >= 0.90 || danach.e.gewinn <= 0 || danach.e.gaeste <= bisher.e.gaeste)) continue;
+        if (danach.delta - bisher.delta < Math.max(1000, Math.abs(bisher.e.gewinn) * 0.03)) continue;
+        aenderungen.push({ aid, f, alt, neu });
+      }
+    }
+    const eigene = [];
+    for (const { aid, f, alt, neu } of aenderungen) {
+      linienPreisSetzen(st, aid, f.id, neu);
+      if (aid === SPIELER) eigene.push(streckenName(f.linie.a, f.linie.b) + ": " + alt + " → " + neu + " €");
+    }
+    if (eigene.length) {
+      assistenzNotieren(st, "Preissteuerung · " + eigene.join(", "));
+    }
+  }
   function linienPreisSetzen(st, aid, fid, preis) {
     const f = flugzeugVon(st.airlines[aid], fid);
     if (!f?.linie || !gueltigerPreis(preis)) return false;
     f.linie.ticketpreis = preis;
+    if (st.airlines[aid].preissteuerung?.aktiv) f.tarifPruefung = tagVon(st);
     geaendert(st);
     return true;
   }
@@ -2431,9 +2561,15 @@
         if (alt<0) optionen.push(opt); else if (opt.wert>optionen[alt].wert) optionen[alt]=opt;
       }
       const typen=Object.keys(TYPEN).filter(t=>kannStrecke(t,l.a,l.b));
+      const saisonal = STADT[l.a].t || STADT[l.b].t;
+      const jahr = saisonal ? SAISONEN.map((_, i) => summe(grundNachfrage(st, l.a, l.b, i * REGELN.saisonTage + 1))) : [];
+      const normal = jahr.length ? jahr.reduce((x, y) => x + y, 0) / jahr.length : 1;
+      const saisonFaktor = saisonal ? summe(grundNachfrage(st, l.a, l.b, tag)) / normal : 1;
+      // Eine vorübergehende Spitze oder Flaute rechtfertigt keinen Flugzeugtausch.
+      const nurSaison = voll ? saisonFaktor > 1.15 : saisonFaktor < 0.85;
       for (const typ of typen) {
         const n=TYPEN[typ].sitze;
-        if (typ===f.typ || tauschGrund(st,SPIELER,f.id,typ) || (voll ? n<=sitze.gesamt : n>=sitze.gesamt)) continue;
+        if (nurSaison || typ===f.typ || tauschGrund(st,SPIELER,f.id,typ) || (voll ? n<=sitze.gesamt : n>=sitze.gesamt)) continue;
         const plan=tauschPlan(a,f,typ);
         const faktor=n/TYPEN[f.typ].sitze;
         const mix=sitzPlan(typ,km,Math.floor(sitze.business*faktor),Math.floor(sitze.first*faktor));
@@ -2455,13 +2591,76 @@
     }
     return null;
   }
+  function saisonPreisHinweis(st, tag) {
+    const dauer = REGELN.saisonTage, start = tag - (tag - 1) % dauer;
+    if (start === 1 || tag - start > 1 || st.saisonPreisErledigt === start) return null;
+    const a = st.airlines[SPIELER];
+    let kandidat = null;
+    for (const f of a.flotte) {
+      if (!f.linie || (f.seit ?? 0) >= start) continue;
+      const { a: von, b: nach } = f.linie;
+      if (!STADT[von].t && !STADT[nach].t) continue;
+      const vorher = summe(grundNachfrage(st, von, nach, start - 1));
+      const jetzt = summe(grundNachfrage(st, von, nach, tag));
+      const faktor = jetzt / vorher, staerke = Math.abs(Math.log(faktor));
+      if (staerke >= Math.log(1.15) && (!kandidat || staerke > kandidat.staerke))
+        kandidat = { f, faktor, staerke };
+    }
+    if (!kandidat) return null;
+    const { f, faktor } = kandidat, l = f.linie, km = entfernung(l.a, l.b);
+    const preis = l.ticketpreis ?? Math.round(ticket(km) * STUFEN[l.stufe || "normal"].preis);
+    const probe = klonen(st), flugzeug = flugzeugVon(probe.airlines[SPIELER], f.id);
+    // Gleicher Flugplan und gleiche Konkurrenz in jeder Variante. Die Netzrechnung
+    // reserviert Umsteigern auf beiden Teilflügen Plätze und berücksichtigt den Erlös beider Flüge.
+    function ertrag(tarif) {
+      flugzeug.linie.ticketpreis = tarif;
+      let gewinn = 0;
+      for (const offset of [0, 3, 5]) {
+        const probetag = start + offset;
+        probe.zeit = probetag - 1;
+        geaendert(probe);
+        gewinn += rechnung(probe).airlines[SPIELER].gewinn;
+      }
+      return gewinn / 3;
+    }
+    const stufe = niveau(a, "analyse"), basis = ertrag(preis);
+    let besterPreis = preis, best = basis;
+    const richtung = Math.sign(faktor - 1);
+    const schritte = [[0.15], [0.1, 0.2], [0.08, 0.16, 0.24], [0.06, 0.12, 0.18, 0.24]][stufe];
+    for (const schritt of schritte) {
+      const tarif = Math.max(1, Math.round(preis * (1 + richtung * schritt)));
+      const gewinn = ertrag(tarif);
+      if (gewinn > best) { best = gewinn; besterPreis = tarif; }
+    }
+    if (best - basis < 1500) return null;
+    return { art: "saison", markt: paar(l.a, l.b), tag: start, fid: f.id, preis,
+      saison: saison(tag).name, steigt: richtung > 0, gezeigt: false,
+      optionen: [{ id: "halten", text: "Preis beibehalten" },
+        { id: "preis", preis: besterPreis, text: "Preis auf " + besterPreis + " € " + (richtung > 0 ? "erhöhen" : "senken") }] };
+  }
   // Unaufdringliche Karte für die Oberfläche. Nur die Anzeige quittiert den Abstand;
   // häufiges Lesen, Speichern oder ein geschlossener Hinweis erzeugen keine neuen Karten.
   function assistenzHinweis(st) {
     if (st.version!==6 || st.ende) return null;
     const tag=tagVon(st), a=st.airlines[SPIELER];
+    if (a.preissteuerung?.aktiv) {
+      if (st.flottenKarte && tag-st.flottenKarte.tag<=3) return flottenHinweis(st,st.flottenKarte);
+      if (tag-(st.letzterAssistenzHinweis ?? -Infinity)<7) return null;
+      const cache = assistenzCache.get(st);
+      if (cache?.auto && cache.tag===tag && cache.stand===st.stand) return cache.hinweis;
+      const hinweis = flottenHinweis(st,null);
+      assistenzCache.set(st,{auto:true,tag,stand:st.stand,hinweis});
+      return hinweis;
+    }
     const fest=st.flottenKarte;
     if (fest && tag-fest.tag<=3) return flottenHinweis(st,fest);
+    const saisonKarte = st.saisonPreisKarte;
+    if (saisonKarte && tag < saisonKarte.tag + REGELN.saisonTage) {
+      const f = flugzeugVon(a, saisonKarte.fid);
+      if (f?.linie && paar(f.linie.a, f.linie.b) === saisonKarte.markt &&
+          (f.linie.ticketpreis ?? Math.round(ticket(entfernung(f.linie.a, f.linie.b)) * STUFEN[f.linie.stufe || "normal"].preis)) === saisonKarte.preis)
+        return saisonKarte;
+    }
     let beste=null;
     for (const [markt,m] of Object.entries(st.marktbeobachtung || {})) {
       if (m.erledigt || tag-m.tag>7 || tag-m.tag<1) continue;
@@ -2476,7 +2675,8 @@
         const preis=f.linie.ticketpreis ?? Math.round(ticket(entfernung(von,nach)));
         const probe=f.buchungen?.find(x=>x.tag===tag-1 && x.plaetze>0 && x.tag>=m.tag);
         const rueckgang=probe && Number.isFinite(m.vorher[f.id]) ? m.vorher[f.id]-probe.gaeste/probe.plaetze : 0;
-        const druck=Math.max(1-fremdpreis/preis,rueckgang);
+        const last = rechnung(st).linien[f.id]?.auslastung ?? 1;
+        const druck = Math.min(1 - last, Math.max(1 - fremdpreis / preis, rueckgang));
         if (druck<0.10) continue;
         const stufe=niveau(a,"analyse"), band=assistenzBand(stufe);
         const optionen=[{id:"halten",text:"Preis halten und weiter beobachten"}];
@@ -2505,7 +2705,7 @@
     if (beste || tag-(st.letzterAssistenzHinweis ?? -Infinity)<7) return beste;
     const cache=assistenzCache.get(st);
     if (cache && cache.tag===tag && cache.stand===st.stand) return cache.hinweis;
-    const hinweis=flottenHinweis(st,null);
+    const hinweis=saisonPreisHinweis(st,tag) || flottenHinweis(st,null);
     assistenzCache.set(st,{tag,stand:st.stand,hinweis});
     return hinweis;
   }
@@ -2514,6 +2714,7 @@
     if (!karte || !h || h.markt!==karte.markt || h.tag!==karte.tag || h.fid!==karte.fid) return false;
     if (!h.gezeigt) {
       if (h.art==="flotte") st.flottenKarte={fid:h.fid,tag:h.tag};
+      else if (h.art==="saison") st.saisonPreisKarte={...h,gezeigt:true};
       else st.marktbeobachtung[h.markt].gezeigt=true;
       st.letzterAssistenzHinweis=tagVon(st);
     }
@@ -2542,12 +2743,15 @@
     let text=`${ort}: Ticketpreis bei ${h.preis} belassen.`;
     if (antwort==="preis") {
       if (!linienPreisSetzen(st,SPIELER,f.id,opt.preis)) return false;
-      text=`${ort}: Ticketpreis auf deine Entscheidung von ${h.preis} auf ${opt.preis} gesenkt.`;
+      text=`${ort}: Ticketpreis auf deine Entscheidung von ${h.preis} auf ${opt.preis} geändert.`;
     } else if (antwort==="analyse") {
       if (!analyseStarten(st,SPIELER,{...f.linie,typ:f.typ,fid:f.id})) return false;
       text=`${ort}: Streckenanalyse beauftragt. Dein Ticketpreis bleibt bei ${h.preis}.`;
     }
-    st.marktbeobachtung[h.markt].erledigt=true;
+    if (h.art==="saison") {
+      st.saisonPreisErledigt=h.tag;
+      delete st.saisonPreisKarte;
+    } else st.marktbeobachtung[h.markt].erledigt=true;
     st.letzterAssistenzHinweis=tagVon(st);
     assistenzNotieren(st,text);
     return true;
@@ -3376,11 +3580,10 @@
       for (const c of andere) { const T = umMenge(st, sv, ziel, c, hub, tagVon(st), rg, !war); if (T) um += summe(T); }
     }
     const D = GAESTE.reduce((x, g) => x + n[g] * sv.gast[g], 0) + um / 0.68;
-    const fremde = (rg.angebote[paar(a, b)] || []).filter((e) => e.aid !== aid);
-    const fremdKap = fremde.reduce((x, e) => x + e.kap, 0);
+    const bestehendeKap = (rg.angebote[paar(a, b)] || []).reduce((x, e) => x + e.kap, 0);
     const sitze = sitzeVon(air, { typ, linie: { a, b }, kabine: kabineStandard(typ, air) });
     const kap = sitze.gesamt * tk.rt;
-    const pax = Math.max(0, Math.min(kap, D * 0.68 / (1 + fremde.length), Math.max(D * 0.12, D * 0.68 - fremdKap * 0.8)))
+    const pax = kap * Math.min(1, D * 0.68 / Math.max(1, kap + bestehendeKap))
       * Math.min(1, (rg.faktor[a] ?? 1) + 0.1, (rg.faktor[b] ?? 1) + 0.1);
     // Für die erste Streckenauswahl zählen die tatsächlich vorgesehenen Sitze und
     // nur so viele Premiumtickets, wie Reisende und Kabine hergeben.
@@ -3426,6 +3629,8 @@
       if (a.hq) {
         const km = entfernung(plan.a, plan.b), norm = ticket(km);
         plan.ticketpreis = Math.max(1, Math.round(norm * STUFEN[stufe].preis * (1 + 0.06*(niveau(a, "eco")-1)) * (0.96 + 0.08*hash(a.id+plan.b))));
+        if (a.preissteuerung?.aktiv && alt?.linie && paar(plan.a,plan.b) === paar(alt.linie.a,alt.linie.b))
+          plan.ticketpreis = alt.linie.ticketpreis ?? Math.round(norm * STUFEN[alt.linie.stufe || "normal"].preis);
         const n = TYPEN[grund.typ].sitze, g = kabineGrenzen(grund.typ);
         plan.sitze = sitzPlan(grund.typ, km, niveau(a,"business") && g.business ? Math.floor(n*0.06) : 0,
           niveau(a,"first") && g.first && km >= 3000 ? Math.floor(n*0.012) : 0);
@@ -3913,9 +4118,10 @@
       }
       // Einen Teil des Wachstums mit Eigenkapital finanzieren. Eine bereits
       // geplante Expansion oder hohe Schulden rechtfertigen stärkere Verwässerung.
-      if (a.flotte.length && !niveau(a,"finanzen") && a.kredit>kreditRahmen(st,aid)*0.4 &&
+      if (a.flotte.length && !niveau(a,"finanzen") && !abteilungSperre(a,"finanzen") && a.kredit>kreditRahmen(st,aid)*0.4 &&
           a.geld>ABTEILUNGEN.finanzen.stufen[0].preis && anteil(st,aid,aid)>55) abteilungKaufen(st,aid,"finanzen");
-      if (a.hq<3 && a.flotte.length && a.geld>kiReserve(a)+HQ_STUFEN[a.hq].preis) {
+      // Für eine Übernahme braucht es die Finanzabteilung, und die gibt es erst ab 20 Flugzeugen: Vorher baut niemand dafür vor.
+      if (a.hq<3 && a.flotte.length && (niveau(a,"finanzen") || a.flotte.length>=REGELN.finanzenAbFlotte) && a.geld>kiReserve(a)+HQ_STUFEN[a.hq].preis) {
         // Ein Käufer darf die Zentrale wie der Spieler vor Erreichen der Flottengrenze ausbauen.
         const hqKosten=HQ_STUFEN.slice(a.hq,3).reduce((sum,x)=>sum+x.preis,0);
         const finanzKosten=ABTEILUNGEN.finanzen.stufen.slice(niveau(a,"finanzen")).reduce((sum,x)=>sum+x.preis,0);
@@ -3936,7 +4142,7 @@
           : ["wartung","tanklager","analyse","finanzen","eco","business","schulung","kueche","first"];
         const id = reihenfolge.find(id => {
           const neu = ABTEILUNGEN[id].stufen[niveau(a,id)];
-          return neu && neu.abHq <= a.hq && neu.preis < a.geld * 0.12;
+          return neu && !abteilungSperre(a,id) && neu.preis < a.geld * 0.12;
         });
         if (id) abteilungKaufen(st, aid, id);
       }
@@ -3976,7 +4182,8 @@
       const f = a.flotte.find((x) => x.linie && paar(x.linie.a, x.linie.b) === streit.paar);
       const ausloeser = streit.ausloeser || SPIELER;
       const andere = st.airlines[ausloeser];
-      if (f && andere && !andere.weg && fliegtDort(st, ausloeser, f.linie.a, f.linie.b)) {
+      if (f && andere && !andere.weg && fliegtDort(st, ausloeser, f.linie.a, f.linie.b)
+        && (rechnung(st).linien[f.id]?.auslastung ?? 1) <= 0.90) {
         const sichtbar = fliegtDort(st, SPIELER, f.linie.a, f.linie.b);
         const grund = ausloeser === SPIELER ? "du dort auch fliegst" : andere.name + " dort eingestiegen ist";
         const name = `${STADT[f.linie.a].name}–${STADT[f.linie.b].name}`;
@@ -3991,11 +4198,17 @@
             st.beiStreckenreaktion?.("gate", ausloeser);
             if (sichtbar) melden(st, { art: "preiskampf", aid, text: `${a.name} zieht auf ${name} ans Gate, weil ${grund}.` });
           }
-        } else if (f.linie.stufe !== "angreifen" && wirkung(st, aid, { a: f.linie.a, b: f.linie.b, typ: f.typ, fid: f.id, pa: f.linie.pa, pb: f.linie.pb, stufe: "angreifen" }).delta > -schmerz) {
-          if (a.hq) f.linie.ticketpreis = Math.round(ticket(entfernung(f.linie.a, f.linie.b))*0.86);
-          f.linie.stufe = "angreifen"; f.kiStreit = tag; geaendert(st);
-          st.beiStreckenreaktion?.("preis", ausloeser);
-          if (sichtbar) melden(st, { art: "preiskampf", aid, text: `${a.name} senkt die Preise auf ${name}, weil ${grund}.` });
+        } else if (!a.preissteuerung?.aktiv) {
+          const plan = { ...f.linie, typ: f.typ, fid: f.id, stufe: "angreifen" };
+          if (a.hq) plan.ticketpreis = Math.round(ticket(entfernung(f.linie.a, f.linie.b)) * STUFEN.angreifen.preis);
+          const bisher = f.linie.ticketpreis ?? ticket(entfernung(f.linie.a, f.linie.b)) * STUFEN[f.linie.stufe || "normal"].preis;
+          const senktPreis = a.hq ? plan.ticketpreis < bisher : f.linie.stufe !== "angreifen";
+          if (senktPreis && wirkung(st, aid, plan).delta > -schmerz) {
+            if (a.hq) f.linie.ticketpreis = plan.ticketpreis;
+            f.linie.stufe = "angreifen"; f.kiStreit = tag; geaendert(st);
+            st.beiStreckenreaktion?.("preis", ausloeser);
+            if (sichtbar) melden(st, { art: "preiskampf", aid, text: `${a.name} senkt die Preise auf ${name}, weil ${grund}.` });
+          }
         }
       }
     }
@@ -4316,10 +4529,49 @@
     { id: "kontinent", text: "Werde die größte Airline deines Kontinents", pruefen: (st) => platz(st, kontinentVonSpieler(st)) === 1 },
     { id: "welt", text: "Werde die größte Airline der Welt", pruefen: (st) => platz(st) === 1 },
   ];
+  // Freiwillige Marktstudie für eine Region: zwei Ziele ab der eigenen Basis vergleichen.
+  // Zwei Spieltage lassen bei einfachem Tempo noch Abstand zur Minutengrenze. Das Angebot verfällt nicht beim Tageswechsel.
+  function marktauftragTermin(st, aid = SPIELER) {
+    const a = st.airlines[aid];
+    if (st.version !== 6 || st.ende || a?.weg || !a?.basis) return null;
+    const aktiv = aid === SPIELER ? st.tatTag : a.netzTatTag;
+    const faellig = Math.max(1, aktiv || 0, a.marktstudieTag || 0) + 2;
+    return tagVon(st) >= faellig ? faellig : null;
+  }
+  function marktauftrag(st, aid = SPIELER) {
+    const termin = marktauftragTermin(st, aid);
+    if (!termin) return null;
+    const a = st.airlines[aid], von = a.basis;
+    const start = Math.floor(hash([st.schaetz, aid, von, termin, "Marktstudie"].join("|")) * 1e6);
+    const gast = GAESTE[start % GAESTE.length];
+    const ziele = ALLE.filter(c => c.id !== von && c.r === STADT[von].r);
+    const erste = start % ziele.length;
+    const zweite = (erste + 1 + Math.floor(start / ziele.length) % (ziele.length - 1)) % ziele.length;
+    const vorsaison = termin + (SAISONEN.length - 1) * REGELN.saisonTage;
+    const optionen = [ziele[erste], ziele[zweite]].map(c => ({
+      ziel: c.id, reisende: Math.round(nachfrageVon(st, von, c.id, termin)[gast]),
+      vorher: Math.round(nachfrageVon(st, von, c.id, vorsaison)[gast]),
+      km: entfernung(von, c.id), art: stadtArt(c.id),
+    }));
+    return { termin, von, gast, optionen, honorar: 15000, bonus: 10000 };
+  }
+  function marktstudieAbgeben(st, aid, termin, ziel) {
+    const auftrag = marktauftrag(st, aid);
+    if (!auftrag || auftrag.termin !== termin) return null;
+    const wahl = auftrag.optionen.find(o => o.ziel === ziel);
+    if (!wahl) return null;
+    const beste = Math.max(...auftrag.optionen.map(o => o.reisende));
+    const praemie = auftrag.honorar + (wahl.reisende === beste ? auftrag.bonus : 0);
+    const a = st.airlines[aid];
+    a.marktstudieTag = tagVon(st);
+    a.geld += praemie;
+    geaendert(st);
+    return { praemie, optionen: auftrag.optionen };
+  }
   const HQ_ZIELE = [
     {id:"linie",text:"Eröffne deine erste Linie",praemie:15000,pruefen:(_,a)=>linienZahl(a)>0},
-    {id:"rentabel",text:"Erziele drei Tage in Folge Betriebsgewinn",praemie:25000,pruefen:(_,a)=>a.verlauf.length>=3 && a.verlauf.slice(-3).every(t=>t.gewinn>0)},
-    {id:"netz",text:"Verbinde drei verschiedene Flughäfen",praemie:40000,pruefen:(_,a)=>new Set(a.flotte.filter(f=>f.linie).flatMap(f=>[f.linie.a,f.linie.b])).size>=3},
+    {id:"rentabel",text:"Erziele drei Tage in Folge Betriebsgewinn",praemie:100000,pruefen:(_,a)=>a.verlauf.length>=3 && a.verlauf.slice(-3).every(t=>t.gewinn>0)},
+    {id:"netz",text:"Verbinde drei verschiedene Flughäfen",praemie:150000,pruefen:(_,a)=>new Set(a.flotte.filter(f=>f.linie).flatMap(f=>[f.linie.a,f.linie.b])).size>=3},
     {id:"qualitaet",text:"Verbessere deine Economy, Küche oder Serviceschulung",praemie:50000,pruefen:(_,a)=>niveau(a,"eco")>1 || niveau(a,"kueche")>0 || niveau(a,"schulung")>0},
     {id:"fuenf",text:"Betreibe fünf Linien mit positivem Wochenergebnis",praemie:75000,pruefen:(_,a)=>a.flotte.filter(f=>f.linie && f.verlauf?.length>=7 && f.verlauf.slice(-7).reduce((n,g)=>n+g,0)>0).length>=5},
     {id:"zentrale",text:"Erweitere dein Hauptquartier und betreibe zehn Flugzeuge",praemie:100000,pruefen:(_,a)=>a.hq>=2 && linienZahl(a)>=10},
@@ -4570,6 +4822,16 @@
     geaendert(st);
     ausbauTag(st, tag);
     kiTag(st, tag);
+    for (const aid of st.reihenfolge) {
+      if (aid === SPIELER) continue;
+      const auftrag = marktauftrag(st, aid);
+      if (auftrag) {
+        const [x, y] = auftrag.optionen;
+        const wahl = x.reisende >= y.reisende ? x : y;
+        marktstudieAbgeben(st, aid, auftrag.termin, wahl.ziel);
+      }
+    }
+    if (st.version === 6) autopreiseTag(st);
     pleitePruefen(st);
     for (const aid of st.reihenfolge) if (!st.airlines[aid].weg && st.aktien[aid]) uebernahmePruefen(st, aid);
     const ziel = zielPruefen(st);
@@ -4697,8 +4959,9 @@
   const klonen = (st) => JSON.parse(JSON.stringify(st));
 
   return {
+    PREISSTEUERUNG_AB, preissteuerungFrei, preissteuerungSetzen, preisregelSetzen, autopreiseTag,
     assistenzHinweis, assistenzHinweisGezeigt, assistenzAntwort, STANDORT, standortVereinbaren, empfehlungUebernehmen, ABTEILUNGEN, abteilungKaufen, klassen, ticketpreisWerte, ticketpreisEmpfehlung, linienPreisSetzen, sitzaufteilungSetzen, analyseStarten, analyseErgebnis, wartung,
-    HQ_STUFEN, flottenGrenze, hqAusbauen, ausbauVorschau, flugsteig, gateAnbauen, drehkreuzWahl,
+    HQ_STUFEN, abteilungSperre, flottenGrenze, hqAusbauen, ausbauVorschau, flugsteig, gateAnbauen, drehkreuzWahl,
     strategie, betriebsProfil, sternTrend, KABINENDIENST, dienstSetzen, dienstFaktor, urteil, gastGruende, SPIELER, REGELN, AIRLINES, RIVALEN, GEGNER, START_STUFE, KONTINENTE, ALLE, STADT, TYPEN, GRUPPEN, STUFEN, KLASSEN, KLASSEN_MAX, GRUNDSAETZE, VORLAGEN, SERVICE, SAISONEN, ASSISTENTEN, ZIELE, ARTEN,
     GESCHLECHTER, AUSSEHEN, aussehenFuer, managerPruefen, managerSetzen, anrede,
     neuesSpiel, laden, istAlterStand, klonen, entfernung, tagVon, saison, ticket, economyPreis, grundNachfrage, richtungsAnteil, reisende, staedte, profil,
@@ -4709,9 +4972,9 @@
     einstellen, drehkreuzPreis, drehkreuzMoeglich, drehkreuzKaufen: mitTat(drehkreuzKaufen), drehkreuzeVon,
     uebernahmeVorschau, verkaufsbereitschaftSetzen, firmenwert, kurs, anteil, kaufPreis, verkaufErloes, kaufKosten, aktienQuellen, aktienKaufbar, aktienKaufen, aktienVerkaufen, boerseOffen, kursTrend, aktie,
     chance, chanceGezeigt, finanzierungsVergleich, kreditKostenTag, kreditRahmen, kreditAufnehmen, tilgen,
-    angebote, schnell, wirkung, kiNeueLinie, kiTag, kiPlanText, geaendert, stadtMischung, stadtArt, kiChancen, kiEinstiegPlanen, kiEinstiegAusfuehren, sonderDividende, einstiegeAuf, paar, GAESTE, GAST, summe, charakter, CHARAKTER,
+    angebote, schnell, wirkung, kiNeueLinie, kiTag, kiPlanText, geaendert, stadtMischung, stadtArt, flughafenNachfrage, kiChancen, kiEinstiegPlanen, kiEinstiegAusfuehren, sonderDividende, einstiegeAuf, paar, GAESTE, GAST, summe, charakter, CHARAKTER,
     auktionBieten, auktionKi, auktionEnde, auktionAuto, auktionStarten, mitbieten, ausschreibung,
-    zieleFuer, zielStand, zielPruefen, zielGeld, rangliste, platz, kontinentVonSpieler, kontinentVonAirline, wochenbericht,
+    marktauftragTermin, marktauftrag, marktstudieAbgeben, zieleFuer, zielStand, zielPruefen, zielGeld, rangliste, platz, kontinentVonSpieler, kontinentVonAirline, wochenbericht,
     tagesAbschluss, vorruecken, position,
   };
 });

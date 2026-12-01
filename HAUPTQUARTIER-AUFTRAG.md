@@ -98,7 +98,7 @@ Vorschlag Wirkung: Jede Stufe hebt den Preis, den Reisende in dieser Klasse gern
 | Tanklager | Marktpreis | Kerosin −4 % | −8 % | −12 % | Großeinkauf und Preisabsicherung (Hedging) großer Airlines |
 | Wartung | alle 3 Tage 8 Std. Ausfall, Fremdwartung teurer | alle 5 Tage, 6 Std. | alle 8 Tage, 4 Std. | alle 12 Tage, 3 Std., Technik −10 % | A-Check, Lufthansa Technik |
 | Schulung | – | Reisende wählen dich bei gleichem Preis etwas lieber (+3 %), Sterne höher | +6 % | +10 % | Singapore Airlines, Crew-Akademien |
-| Finanzen | keine Börse | Aktien kaufen/verkaufen, eigene Anteile verkaufen, Wochenbericht | Kreditzins −25 %, halbe Börsengebühr | Übernahmen ab 51 % | Investor Relations, M&A-Abteilung |
+| Finanzen | keine Börse | erst ab 20 Flugzeugen (Florian, 2026-12-01, `REGELN.finanzenAbFlotte`): Aktien kaufen/verkaufen, eigene Anteile verkaufen, Wochenbericht | Kreditzins −25 %, halbe Börsengebühr | Übernahmen ab 51 % | Investor Relations, M&A-Abteilung |
 | Analyse | Schätzung ±30 % | ±18 %, erste Empfehlung für Sitzaufteilung und Ticketpreis | ±9 %, treffsichere Empfehlungen für beides | ±3 %, feinste Schätzung für beides und Hinweise zu laufenden Linien | Netzplanung, Revenue Management |
 
 Wartung: Die heutige Kostenstelle `technik` enthält schon Wartung. Bitte nicht doppelt rechnen. Ein Flugzeug in Wartung fliegt in dieser Zeit nicht, die Linie verliert die Flüge (keine Strafe darüber hinaus).
