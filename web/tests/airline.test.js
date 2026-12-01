@@ -1709,3 +1709,31 @@ test("Preisempfehlung richtet sich nach dem Streckengewinn und bleibt beim Verst
     L.REGELN.schaetzFehler = ohneFehler;
   }
 });
+
+// Je Flughafen nur eine Homebase (Florian, 2026-12-01).
+test("Homebase: jeder Flughafen hat höchstens eine Airline", () => {
+  for (let i = 0; i < L.AIRLINES.length; i++) {
+    const w = L.drehkreuzWahl(i);
+    assert.ok(!w.vergeben[w.vorauswahl], "echte Heimat bleibt frei: " + L.AIRLINES[i].name);
+    assert.ok(w.orte.filter((id) => !w.vergeben[id]).length >= 40);
+    const st = L.neuesSpiel({ airline: i, drehkreuz: w.vorauswahl, seed: 5 });
+    const basen = Object.values(st.airlines).map((a) => a.basis);
+    assert.equal(new Set(basen).size, basen.length);
+    for (const R of L.RIVALEN) assert.equal(w.vergeben[st.airlines[R.id].basis], st.airlines[R.id].name);
+  }
+  // Wer trotzdem einen vergebenen Ort angibt, verdrängt den Rivalen.
+  const st = L.neuesSpiel({ airline: 2, drehkreuz: "london", seed: 5 });
+  const basen = Object.values(st.airlines).map((a) => a.basis);
+  assert.equal(new Set(basen).size, basen.length);
+});
+test("Homebase: alte Spielstände mit doppelter Homebase werden entflochten", () => {
+  const st = L.neuesSpiel({ airline: 2, drehkreuz: "frankfurt", seed: 5 });
+  st.airlines.r5.basis = "frankfurt";
+  st.airlines.r19.basis = st.airlines.r22.basis;
+  const neu = L.laden(JSON.stringify(st));
+  const basen = Object.values(neu.airlines).map((a) => a.basis);
+  assert.equal(new Set(basen).size, basen.length);
+  assert.equal(neu.airlines[P].basis, "frankfurt");
+  assert.equal(neu.airlines.r19.basis, st.airlines.r22.basis);   // wer zuerst in der Reihenfolge steht, bleibt
+  assert.equal(L.STADT[neu.airlines.r5.basis].r, "europa");
+});

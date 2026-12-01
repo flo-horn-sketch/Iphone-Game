@@ -537,33 +537,33 @@
   ];
 
   // Reale Marken nach Region und Spielstil. Die KI-Charaktere gehören zum Spiel.
-  // groesse: wie groß sie am Anfang sind (1 klein bis 5 Platzhirsch).
+  // groesse: wie groß sie am Anfang sind (1 klein bis 5 Platzhirsch). heim: echte Homebase (nur Spiele mit Homebase).
   const RIVALEN = [
     { id: "r1", name: "British Airways", ersatz: "Virgin Atlantic", alterName: "Kontinentia", art: "vorsichtig", farbe: "#B48CF2", r: "europa", groesse: 5 },
     { id: "r2", name: "Air France", ersatz: "Corsair", alterName: "Rheinflug", art: "jaeger", farbe: "#E0607E", r: "europa", groesse: 4 },
     { id: "r3", name: "Turkish Airlines", ersatz: "SWISS", alterName: "Polarwind", art: "edel", farbe: "#5AB0FF", r: "europa", groesse: 3 },
-    { id: "r4", name: "Pobeda", ersatz: "Ryanair", alterName: "Sonnair", art: "billig", farbe: "#E9A23B", r: "europa", groesse: 2 },
+    { id: "r4", name: "Pobeda", ersatz: "Ryanair", alterName: "Sonnair", art: "billig", farbe: "#E9A23B", r: "europa", groesse: 2, heim: "moskau" },
     { id: "r5", name: "Lufthansa", ersatz: "Condor", alterName: "Alpina", art: "ehrgeizig", farbe: "#8FD694", r: "europa", groesse: 1 },
-    { id: "r6", name: "American Airlines", ersatz: "JetBlue", alterName: "Prärieair", art: "jaeger", farbe: "#6C8CF5", r: "nordamerika", groesse: 5 },
-    { id: "r7", name: "Delta Air Lines", ersatz: "Alaska Airlines", alterName: "Küstenflug", art: "edel", farbe: "#F08A5D", r: "nordamerika", groesse: 3 },
-    { id: "r8", name: "United Airlines", ersatz: "Air Canada", alterName: "Seenland Air", art: "vorsichtig", farbe: "#4FC3C9", r: "nordamerika", groesse: 2 },
-    { id: "r9", name: "Aeroméxico", ersatz: "Volaris", alterName: "Goldstaat", art: "ehrgeizig", farbe: "#E8C547", r: "nordamerika", groesse: 3 },
-    { id: "r10", name: "Southwest Airlines", ersatz: "Frontier Airlines", alterName: "Nordlicht", art: "billig", farbe: "#9AD1F5", r: "nordamerika", groesse: 1 },
-    { id: "r11", name: "LATAM Brasil", ersatz: "Azul", alterName: "Andenair", art: "ehrgeizig", farbe: "#7FD3C4", r: "suedamerika", groesse: 3 },
-    { id: "r12", name: "Flybondi", ersatz: "JetSMART", alterName: "Condora", art: "billig", farbe: "#D97A3A", r: "suedamerika", groesse: 2 },
-    { id: "r13", name: "GOL", ersatz: "Avianca", alterName: "Amazonia", art: "vorsichtig", farbe: "#5BBF6A", r: "suedamerika", groesse: 1 },
-    { id: "r14", name: "EgyptAir", ersatz: "Ethiopian Airlines", alterName: "Savannair", art: "ehrgeizig", farbe: "#C9785B", r: "afrika", groesse: 2 },
-    { id: "r15", name: "FlySafair", ersatz: "Air Arabia Maroc", alterName: "Sahelflug", art: "billig", farbe: "#E3B05B", r: "afrika", groesse: 2 },
-    { id: "r16", name: "Air Peace", ersatz: "Airlink", alterName: "Kapwind", art: "vorsichtig", farbe: "#6FA8DC", r: "afrika", groesse: 1 },
+    { id: "r6", name: "American Airlines", ersatz: "JetBlue", alterName: "Prärieair", art: "jaeger", farbe: "#6C8CF5", r: "nordamerika", groesse: 5, heim: "dallas" },
+    { id: "r7", name: "Delta Air Lines", ersatz: "Alaska Airlines", alterName: "Küstenflug", art: "edel", farbe: "#F08A5D", r: "nordamerika", groesse: 3, heim: "atlanta" },
+    { id: "r8", name: "United Airlines", ersatz: "Air Canada", alterName: "Seenland Air", art: "vorsichtig", farbe: "#4FC3C9", r: "nordamerika", groesse: 2, heim: "chicago" },
+    { id: "r9", name: "Aeroméxico", ersatz: "Volaris", alterName: "Goldstaat", art: "ehrgeizig", farbe: "#E8C547", r: "nordamerika", groesse: 3, heim: "mexiko" },
+    { id: "r10", name: "Southwest Airlines", ersatz: "Frontier Airlines", alterName: "Nordlicht", art: "billig", farbe: "#9AD1F5", r: "nordamerika", groesse: 1, heim: "houston" },
+    { id: "r11", name: "LATAM Brasil", ersatz: "Azul", alterName: "Andenair", art: "ehrgeizig", farbe: "#7FD3C4", r: "suedamerika", groesse: 3, heim: "saopaulo" },
+    { id: "r12", name: "Flybondi", ersatz: "JetSMART", alterName: "Condora", art: "billig", farbe: "#D97A3A", r: "suedamerika", groesse: 2, heim: "buenosaires" },
+    { id: "r13", name: "GOL", ersatz: "Avianca", alterName: "Amazonia", art: "vorsichtig", farbe: "#5BBF6A", r: "suedamerika", groesse: 1, heim: "rio" },
+    { id: "r14", name: "EgyptAir", ersatz: "Ethiopian Airlines", alterName: "Savannair", art: "ehrgeizig", farbe: "#C9785B", r: "afrika", groesse: 2, heim: "kairo" },
+    { id: "r15", name: "FlySafair", ersatz: "Air Arabia Maroc", alterName: "Sahelflug", art: "billig", farbe: "#E3B05B", r: "afrika", groesse: 2, heim: "johannesburg" },
+    { id: "r16", name: "Air Peace", ersatz: "Airlink", alterName: "Kapwind", art: "vorsichtig", farbe: "#6FA8DC", r: "afrika", groesse: 1, heim: "lagos" },
     { id: "r17", name: "Emirates", ersatz: "Etihad Airways", alterName: "Wüstenfalke", art: "edel", farbe: "#D4A373", r: "asien", groesse: 4, start: "dubai" },
     { id: "r18", name: "Qatar Airways", ersatz: "Oman Air", alterName: "Oasis Air", art: "jaeger", farbe: "#A3C4BC", r: "asien", groesse: 2, start: "doha" },
-    { id: "r19", name: "ANA", ersatz: "EVA Air", alterName: "Pazifica", art: "jaeger", farbe: "#F0D35A", r: "asien", groesse: 5 },
-    { id: "r20", name: "Singapore Airlines", ersatz: "Cathay Pacific", alterName: "Lotusair", art: "ehrgeizig", farbe: "#F49AC2", r: "asien", groesse: 3 },
-    { id: "r21", name: "China United Airlines", ersatz: "Spring Airlines", alterName: "Monsun", art: "billig", farbe: "#7EA8BE", r: "asien", groesse: 2 },
+    { id: "r19", name: "ANA", ersatz: "EVA Air", alterName: "Pazifica", art: "jaeger", farbe: "#F0D35A", r: "asien", groesse: 5, heim: "osaka" },
+    { id: "r20", name: "Singapore Airlines", ersatz: "Cathay Pacific", alterName: "Lotusair", art: "ehrgeizig", farbe: "#F49AC2", r: "asien", groesse: 3, heim: "singapur" },
+    { id: "r21", name: "China United Airlines", ersatz: "Spring Airlines", alterName: "Monsun", art: "billig", farbe: "#7EA8BE", r: "asien", groesse: 2, heim: "peking" },
     { id: "r22", name: "Japan Airlines", ersatz: "STARLUX Airlines", alterName: "Kirschblüte", art: "edel", farbe: "#FFB3C6", r: "asien", groesse: 3, start: "tokio" },
-    { id: "r23", name: "China Eastern Airlines", ersatz: "China Southern Airlines", alterName: "Seidenstraße", art: "vorsichtig", farbe: "#C7A27C", r: "asien", groesse: 1 },
-    { id: "r24", name: "Qantas", ersatz: "Air New Zealand", alterName: "Südkreuz", art: "ehrgeizig", farbe: "#64B6AC", r: "ozeanien", groesse: 3 },
-    { id: "r25", name: "Jetstar", ersatz: "Virgin Australia", alterName: "Koralle", art: "billig", farbe: "#FF8C7A", r: "ozeanien", groesse: 1 },
+    { id: "r23", name: "China Eastern Airlines", ersatz: "China Southern Airlines", alterName: "Seidenstraße", art: "vorsichtig", farbe: "#C7A27C", r: "asien", groesse: 1, heim: "shanghai" },
+    { id: "r24", name: "Qantas", ersatz: "Air New Zealand", alterName: "Südkreuz", art: "ehrgeizig", farbe: "#64B6AC", r: "ozeanien", groesse: 3, heim: "sydney" },
+    { id: "r25", name: "Jetstar", ersatz: "Virgin Australia", alterName: "Koralle", art: "billig", farbe: "#FF8C7A", r: "ozeanien", groesse: 1, heim: "melbourne" },
   ];
 
   // Wie leicht der Start auf einem Kontinent ist (Florian: Europa und Nordamerika leichter, Australien schwerer).
@@ -2597,9 +2597,36 @@
   const heimatOrte = { ba: "london", af: "paris", lh: "frankfurt", kl: "amsterdam", ib: "madrid", tk: "istanbul",
     en: "muenchen", az: "rom", os: "wien", sk: "kopenhagen", ei: "dublin", tp: "lissabon", a3: "athen",
     u2: "london", lo: "warschau", ew: "berlin", ay: "stockholm" };
-  function drehkreuzWahl(airlineIndex) {
+  // Je Flughafen hat höchstens eine Airline ihre Homebase, also gibt es dort nur einen eigenen Flugsteig (Florian, 2026-12-01).
+  // Zur Wahl stehen Großflughäfen und Weltdrehkreuze (72 Orte für 26 Airlines). Die Rivalen sitzen fest: wer eine echte Heimat
+  // hat, sitzt dort, die übrigen am größten freien Flughafen ihrer Region. Die echte Heimat der gewählten Airline bleibt dem
+  // Spieler immer frei. vergeben: { stadt: Name des Rivalen } für die Startseite.
+  const homebaseOrte = () => ALLE.filter(c => c.k >= 2);
+  const namensSchluessel = name => String(name || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/gi, "").toLowerCase();
+  function rivalenBasen(airline, spielerName, spielerBasis) {
+    const eigeneHeimat = heimatOrte[airline?.kurz] || null;
+    const belegt = new Set([spielerBasis, eigeneHeimat].filter(Boolean));
+    const echteHeimaten = new Set(Object.values(heimatOrte));
+    const spieler = namensSchluessel(spielerName || airline?.name);
+    const name = R => namensSchluessel(R.name) === spieler ? R.ersatz : R.name;
+    const out = {};
+    for (const R of RIVALEN) {     // erst die mit echter Heimat
+      const wunsch = name(R) === R.name ? R.heim || R.start || heimatOrte[AIRLINES.find(x => x.name === R.name)?.kurz] : null;
+      if (wunsch && !belegt.has(wunsch)) { out[R.id] = wunsch; belegt.add(wunsch); }
+    }
+    for (const R of RIVALEN) {
+      if (out[R.id]) continue;
+      const frei = homebaseOrte().filter(c => !belegt.has(c.id)).sort((x, y) => (x.r !== R.r) - (y.r !== R.r) || echteHeimaten.has(x.id) - echteHeimaten.has(y.id) || y.k - x.k || y.g - x.g);
+      out[R.id] = frei[0].id; belegt.add(frei[0].id);
+    }
+    return { basen: out, name };
+  }
+  function drehkreuzWahl(airlineIndex, spielerName) {
     const airline = typeof airlineIndex === "object" ? airlineIndex : AIRLINES[airlineIndex];
-    return { orte: ALLE.filter(c => c.k >= 2).map(c => c.id), vorauswahl: heimatOrte[airline?.kurz] || "frankfurt" };
+    const r = rivalenBasen(airline, spielerName, null);
+    const vergeben = {};
+    for (const R of RIVALEN) vergeben[r.basen[R.id]] = r.name(R);
+    return { orte: homebaseOrte().map(c => c.id), vergeben, vorauswahl: heimatOrte[airline?.kurz] || "frankfurt" };
   }
   function eigenesDrehkreuz(st, stadt, aid) {
     return st.version === 6 ? st.airlines[aid]?.basis === stadt : flughafen(st, stadt).drehkreuz === aid;
@@ -3196,8 +3223,9 @@
     st.airlines[SPIELER] = p;
     st.aktien[SPIELER] = { halter: { [SPIELER]: 100 }, kurs: 0, verlauf: [] };
     if (st.version === 6) {
-      const w = drehkreuzWahl(wahl);
+      const w = drehkreuzWahl(wahl, p.name);
       p.basis = w.orte.includes(opt.drehkreuz) ? opt.drehkreuz : w.vorauswahl;
+      st.rivalenBasen = rivalenBasen(wahl, p.name, p.basis).basen;
       p.hq = 1; p.gates = 2; st.heimat = STADT[p.basis].r;
     }
     rivalenAufstellen(st);
@@ -3230,11 +3258,7 @@
       vergeben.add(basis);
       const a = neueAirline(R.id, { name: R.name, farbe: R.farbe, r: R.r, geld: RIVALEN_GELD[R.groesse], service: CHARAKTER[R.art].service || "standard" });
       if (st.version === 6) {
-        const wunsch = R.start || heimatOrte[AIRLINES.find(x => x.name === R.name)?.kurz];
-        const auswahl = ALLE.filter(c => c.r === R.r && c.k >= 2).sort((x, y) => y.k - x.k || y.g - x.g);
-        const belegte = Object.values(st.airlines).map(x => x.basis);
-        a.basis = auswahl.find(c => c.id === wunsch && belegte.filter(s => s === c.id).length < 2)?.id
-          || auswahl.find(c => !belegte.includes(c.id))?.id || auswahl.find(c => belegte.filter(s => s === c.id).length < 2).id;
+        a.basis = st.rivalenBasen[R.id];
         a.geld = REGELN.startGeld; a.hq = 1; a.gates = 2;
       } else a.basis = basis;
       if (a.hq) { a.dienst = kabinenDienst("standard"); a.grundsaetze = { ...VORLAGEN.standard }; }
@@ -3249,6 +3273,7 @@
     }
     rivalenBenennen(st);
     if (st.version === 6) {
+      delete st.rivalenBasen;
       for (const R of RIVALEN) st.aktien[R.id].kurs = firmenwert(st, R.id) / 100;
       return;
     }
@@ -4633,6 +4658,25 @@
   }
 
   // ---------- Speichern ----------
+  // Ältere Spielstände, in denen zwei Airlines dieselbe Homebase haben: Der Spieler bleibt, ebenso der erste Rivale dort.
+  // Jeder weitere zieht mit Hauptquartier und Flugsteig an den größten freien Flughafen seiner Region. Seine Linien bleiben;
+  // die Gates, die er am alten Ort belegt, werden dort zu normalen, geteilten Gates (wie bei einer Übernahme).
+  function homebasesEntflechten(st) {
+    const belegt = new Set();
+    for (const aid of st.reihenfolge) {
+      const a = st.airlines[aid];
+      if (!a || a.weg || !a.basis) continue;
+      if (!belegt.has(a.basis)) { belegt.add(a.basis); continue; }
+      const frei = homebaseOrte().filter(c => !belegt.has(c.id) && !Object.values(st.airlines).some(x => !x.weg && x.basis === c.id))
+        .sort((x, y) => (x.r !== a.r) - (y.r !== a.r) || y.k - x.k || y.g - x.g);
+      if (!frei.length) continue;
+      const fh = flughafen(st, a.basis);
+      fh.uebernommeneGates = (fh.uebernommeneGates || 0) + belegung(st, a.basis).gate.filter(x => x.aid === aid).length;
+      a.basis = frei[0].id;
+      belegt.add(a.basis);
+      geaendert(st);
+    }
+  }
   function laden(json, version) {
     let st;
     try { st = typeof json === "string" ? JSON.parse(json) : json; } catch (e) { return null; }
@@ -4643,6 +4687,7 @@
       if (!Number.isFinite(a.sterne)) a.sterne = 3;
     }
     rivalenBenennen(st);
+    if (st.version === 6) homebasesEntflechten(st);
     st.manager = managerPruefen(st.manager);
     zieleUmrechnen(st);
     for (const aid of st.reihenfolge || []) { const a = st.airlines[aid]; if (aid !== SPIELER && a && a.verlauf && a.verlauf.length > 40) a.verlauf = a.verlauf.slice(-40); }
