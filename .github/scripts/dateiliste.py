@@ -13,7 +13,7 @@ import sys
 
 ordner, version = sys.argv[1], sys.argv[2]
 # Nicht in den Offline-Speicher: was immer frisch vom Netz kommen muss, und der Service Worker selbst.
-AUSSER = {"dateien.json", "version.json", "sw.js", ".nojekyll"}
+AUSSER = {"dateien.json", "version.json", "sperre.json", "sw.js", ".nojekyll"}
 
 dateien = []
 for wurzel, _, namen in os.walk(ordner):

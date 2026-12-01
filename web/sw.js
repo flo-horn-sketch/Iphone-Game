@@ -17,7 +17,7 @@ self.addEventListener("fetch", (e) => {
 
   if (url.origin === basis.origin && url.pathname.startsWith(basis.pathname)) {
     let rel = decodeURIComponent(url.pathname.slice(basis.pathname.length));
-    if (rel === "version.json" || rel === "dateien.json") return;      // immer aus dem Netz
+    if (rel === "version.json" || rel === "dateien.json" || rel === "sperre.json") return;      // immer aus dem Netz
     if (url.searchParams.has("laden")) return;                          // der Ladebildschirm holt frisch vom Server
     if (rel === "" || rel.endsWith("/")) rel += "index.html";
     e.respondWith((async () => {
