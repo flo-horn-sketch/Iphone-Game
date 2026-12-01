@@ -1261,6 +1261,11 @@
   // So viele Gäste einer Linie zählen in einer Stadt zu deren Reisenden (Umsteiger am eigenen Drehkreuz nicht).
   const zaehltIn = (e, c) => summe(e.roh) - ((c === e.a ? e.um.hub.a : e.um.hub.b) ? summe(e.umRoh) : 0);
 
+  // In der Homebase-Fassung sind die Landegebühren um 30 % niedriger.
+  function landegebuehr(st, ort) {
+    return REGELN.gebuehr[STADT[ort].k] * (st.version === 6 ? 0.70 : 1);
+  }
+
   // Das Angebot eines Flugzeugs auf seiner Linie: Plätze, Anziehung, feste Kosten.
   function angebotVon(st, aid, f) {
     const a = st.airlines[aid], l = f.linie;
@@ -1285,7 +1290,7 @@
     const geb = ort => {
       const rabatt=eigenesDrehkreuz(st, ort, aid) ? REGELN.drehkreuzRabatt : standortVorrecht(st,aid,ort) ? STANDORT.rabatt : 0;
       const regional=0.25*Math.min(1,(vorteil.stationen[ort]||0)/12);
-      return REGELN.gebuehr[STADT[ort].k]*(1-Math.max(rabatt,regional));
+      return landegebuehr(st, ort)*(1-Math.max(rabatt,regional));
     };
     if (vorteil.typ==="Premium" && a.sterne>=4 && (eigenesDrehkreuz(st, l.a, aid) || eigenesDrehkreuz(st, l.b, aid))) {
       e.att.geschaeft*=1.06;
@@ -3605,7 +3610,7 @@
     const basis = ticket(km);
     const erloes = 2 * (eco * (economyPreis(air, km, n, basis) + sv.extra) + basis * (business * businessPreis + first * firstPreis));
     const flottenvorteil = strategie(st, air).jeTyp[typ] || 0;
-    const kosten = tk.fluege * km * t.verbrauch * sv.betrieb * st.kerosin + tk.rt * (REGELN.gebuehr[STADT[a].k] + REGELN.gebuehr[STADT[b].k]) * t.groesse
+    const kosten = tk.fluege * km * t.verbrauch * sv.betrieb * st.kerosin + tk.rt * (landegebuehr(st, a) + landegebuehr(st, b)) * t.groesse
       + (1 - 0.10 * flottenvorteil) * t.crew * Math.max(1, tk.fluege * tk.flug / 12) + (1 - 0.15 * flottenvorteil) * tk.fluege * tk.flug * t.groesse * REGELN.technik + miete(st, a, pa, aid) + miete(st, b, pb, aid) + 2 * pax * sv.kosten;
     return erloes - kosten;
   }
@@ -3885,7 +3890,7 @@
       const e = f.linie && rg.linien[f.id];
       if (!e || (e.a !== stadt && e.b !== stadt)) continue;
       const art = e.a === stadt ? f.linie.pa : f.linie.pb;
-      nutzen += REGELN.drehkreuzRabatt * (REGELN.miete[art][STADT[stadt].k] + e.takt.rt * REGELN.gebuehr[STADT[stadt].k] * TYPEN[f.typ].groesse);
+      nutzen += REGELN.drehkreuzRabatt * (REGELN.miete[art][STADT[stadt].k] + e.takt.rt * landegebuehr(st, stadt) * TYPEN[f.typ].groesse);
       if (e.auslastung < 0.9) nutzen += e.einnahmen * REGELN.drehkreuzGaeste * 0.6;
       gewinne.push(e.gewinn);
       const c = e.a === stadt ? e.b : e.a, s = speichen[c] || (speichen[c] = { frei: 0, ein: 0, gaeste: 0 });
