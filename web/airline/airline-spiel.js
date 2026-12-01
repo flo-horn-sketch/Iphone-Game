@@ -1849,18 +1849,16 @@
     let inhalt;
     if (reiter === "zentrale") {
       const voll = Number.isFinite(g.max) ? Math.min(1, g.jetzt / g.max) : 0;
-      const karte = (id) => {
+      // Eine Zeile je Abteilung (Entwurf "Hauptquartier Zentrale ohne Dopplung", 2026-12-01): Bild, Name mit Stufen,
+      // was sie heute bringt, rechts Preis oder Sperre. Flugsteig, Kabine und Küche haben eigene Reiter und stehen hier nicht.
+      const zeile = (id) => {
         const A = L.ABTEILUNGEN[id], n = stufeVon(id), next = A.stufen[n], zu = next && p.hq < next.abHq;
-        return el("button", { class: "hb-karte" + (n ? "" : " leer") + (next && !zu && p.geld >= next.preis ? " geht" : ""), onclick: () => kaufFenster(id, zurueck) },
-          el("span", { class: "hb-k-kopf" }, el("span", { class: "hb-ico" }, bildEl("ico-" + id, A.name[0])), el("b", { text: A.name })),
-          stufenPunkte(n, A.stufen.length),
+        return el("button", { class: "hb-abt" + (n ? "" : " leer") + (next && !zu ? " offen" : "") + (next && !zu && p.geld >= next.preis ? " geht" : ""), onclick: () => kaufFenster(id, zurueck) },
+          el("span", { class: "hb-ico" }, bildEl("ico-" + id, A.name[0])),
+          el("span", { class: "hb-abt-name" }, el("b", { text: A.name }), stufenPunkte(n, A.stufen.length)),
           el("span", { class: "hb-k-text" + (n ? " plus" : ""), text: abtJetzt(id) }),
-          el("span", { class: "hb-k-fuss" + (next && !zu ? " gold" : ""), text: !next ? "Voll ausgebaut" : zu ? "Stufe " + (n + 1) + " ab " + hqStufe(next.abHq).name : (n ? "Stufe " + (n + 1) : "Bauen") + " · " + geld(next.preis) }));
+          el("span", { class: "hb-abt-preis", text: !next ? "Voll ausgebaut" : zu ? "ab " + hqStufe(next.abHq).name : (n ? "Stufe " + (n + 1) : "Bauen") + " · " + geld(next.preis) }));
       };
-      const fs = L.flugsteig(st, P), kl = L.klassen(st, P);
-      const sprung = (zu, bildName, titel, text, fuss) => el("button", { class: "hb-karte sprung", onclick: () => hqFenster(zu) },
-        el("span", { class: "hb-k-kopf" }, el("span", { class: "hb-ico" }, bildEl(bildName, titel[0])), el("b", { text: titel })),
-        el("span", { class: "hb-k-text", text }), el("span", { class: "hb-k-fuss gold", text: fuss }));
       inhalt = el("div", { class: "hb-spalten" },
         el("div", { class: "hb-links" },
           el("div", { class: "hb-bild" }, bildEl("hq-" + p.hq, "🏢")),
@@ -1872,10 +1870,7 @@
             el("b", { text: "Zu „" + naechste.name + "“ ausbauen · " + geld(naechste.preis) }),
             el("small", { text: "bis " + flotteMaxText(naechste.flotteMax) + " Flugzeuge, neue Abteilungs-Stufen" }))
             : el("div", { class: "hinweis gruen", text: "Größte Ausbaustufe erreicht." })),
-        el("div", { class: "hb-raster" }, ABT_REIHE.map(karte),
-          sprung("flugsteig", "ico-flugsteig", "Flugsteig", fs.gates + " Gates in " + name(p.basis) + " · " + fs.belegt + " belegt", "Ansehen und anbauen"),
-          sprung("kabine", "ico-economy", "Kabine", "Economy " + kl.eco.stufe + (kl.business.stufe ? " · Business " + kl.business.stufe : "") + (kl.first.stufe ? " · First " + kl.first.stufe : ""), "Sitze verbessern"),
-          sprung("kueche", "ico-kueche", "Küche", abtJetzt("kueche"), "Essen und Catering")));
+        el("div", { class: "hb-liste" }, el("small", { class: "hb-liste-kopf", text: "Abteilungen" }), ABT_REIHE.map(zeile)));
     } else if (reiter === "flugsteig") {
       const fs = L.flugsteig(st, P), gv = L.ausbauVorschau(st, P, "gate");
       const hier = p.flotte.filter((f) => f.linie && ((f.linie.a === p.basis && f.linie.pa === "gate") || (f.linie.b === p.basis && f.linie.pb === "gate")));
@@ -2253,9 +2248,7 @@
             el("div", { class: "k", text: "Deine Homebase" }),
             el("b", { class: "ma-strategie", text: name(p.basis) }),
             el("small", { class: "blass mini", text: hqStufe(p.hq).name + " · " + g.jetzt + " von " + flotteMaxText(g.max) + " Flugzeugen · " + p.gates + " eigene Gates" }),
-            el("button", { class: "nebenknopf", text: "🏢 Hauptquartier", onclick: () => hqFenster("zentrale") }),
-            el("button", { class: "nebenknopf", text: "💺 Kabine und Sitze", onclick: () => hqFenster("kabine") }),
-            el("button", { class: "nebenknopf", text: "🍽 Küche und Catering", onclick: () => hqFenster("kueche") }))),
+            el("button", { class: "nebenknopf", text: "🏢 Hauptquartier", onclick: () => hqFenster("zentrale") }))),
       ];
     } else {
       const rahmen2 = L.kreditRahmen(st, P);
@@ -2861,7 +2854,7 @@
     if (ui.hqReiter !== "zentrale") return;
     const ok = tourStarten("hq-tour", [
       { ziel: imFenster(".hb-links"), seite: "rechts", text: "Dein Hauptquartier. Die Stufe bestimmt, wie viele Flugzeuge du haben darfst. Ein Ausbau schaltet außerdem bessere Abteilungen frei." },
-      { ziel: imFenster(".hb-raster"), seite: "links", text: "Die Abteilungen. Jede hat Stufen und kostet Unterhalt. Tippe eine an: Du siehst erst Preis, laufende Kosten und Nutzen und entscheidest dann.",
+      { ziel: imFenster(".hb-liste"), seite: "links", text: "Die Abteilungen. Jede hat Stufen und kostet Unterhalt. Tippe eine an: Du siehst erst Preis, laufende Kosten und Nutzen und entscheidest dann.",
         bilder: [["⛽", "Tanklager"], ["🏗", "Wartung"], ["📋", "Analyse"], ["🏦", "Finanzen"]] },
       { ziel: imFenster(".reiter"), seite: "unten", text: "Oben wechselst du zu Flugsteig, Kabine und Küche. Bessere Sitze und besseres Essen machen Gäste zufriedener, und du kannst mehr verlangen." },
     ]);
