@@ -1677,3 +1677,35 @@ test("Die Eingliederung blockiert den nächsten Kontrollkauf für Spieler und KI
     assert.equal(st.airlines.r2.weg.von,aid);
   }
 });
+
+test("Preisempfehlung richtet sich nach dem Streckengewinn und bleibt beim Verstellen stabil", () => {
+  const st = neu({ drehkreuz: "frankfurt" });
+  const plan = { a: "frankfurt", b: "rom", typ: "libelle", pa: "gate", pb: "vorfeld" };
+  const norm = Math.round(L.ticket(L.entfernung(plan.a, plan.b)));
+  const preise = L.ticketpreisWerte(norm);
+  const gewinne = preise.map(ticketpreis => L.vorschau(st, P, { ...plan, ticketpreis }).gewinn);
+  const optimum = preise[gewinne.indexOf(Math.max(...gewinne))];
+  assert.equal(L.ticketpreisEmpfehlung(st, P, plan), optimum);
+  const ohneFehler = L.REGELN.schaetzFehler;
+  try {
+    L.REGELN.schaetzFehler = SCHAETZ;
+    const preis = L.ticketpreisEmpfehlung(st, P, plan);
+    assert.ok(Math.abs(preis - optimum) <= optimum * 0.3);
+    const { fid } = L.linieAnlegen(st, P, plan);
+    for (const ticketpreis of [preise[0], preise.at(-1)]) {
+      assert.ok(L.linienPreisSetzen(st, P, fid, ticketpreis));
+      const vorher = JSON.stringify(st);
+      assert.equal(L.ticketpreisEmpfehlung(st, P, { ...plan, fid, ticketpreis }), preis);
+      assert.equal(JSON.stringify(st), vorher);
+    }
+    let fehler = Math.abs(preis - optimum);
+    for (const stufe of [1, 2, 3]) {
+      (st.airlines[P].abteilungen ||= {}).analyse = stufe;
+      const abstand = Math.abs(L.ticketpreisEmpfehlung(st, P, { ...plan, fid }) - optimum);
+      assert.ok(abstand <= fehler && abstand <= optimum * SCHAETZ[stufe]);
+      fehler = abstand;
+    }
+  } finally {
+    L.REGELN.schaetzFehler = ohneFehler;
+  }
+});
