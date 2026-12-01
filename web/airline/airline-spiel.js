@@ -1011,13 +1011,17 @@
     } else dkTeil = heimatVon.length ? el("span", { class: "blass" }, "Homebase von ", heimatVon.map((aid) => chipAirline(aid))) : null;
     const aus = L.ausschreibung(st, id);
     const noch = aus ? aus.bis - L.tagVon(st) : 0;
+    const tag = L.tagVon(st), nachfrage = L.flughafenNachfrage(st, id, tag);
+    const saisonHinweis = nachfrage.hochsaison
+      ? "Ferienverkehr am stärksten im " + nachfrage.hochsaison + " · Jetzt im " + L.saison(tag).name + ": " + nachfrage.saisonlage + "."
+      : null;
     tafel("flughafen", c.name, KLASSE[c.k] + " · " + L.KONTINENTE[c.r] + (basis ? " · deine Homebase" : ""),
       el("div", { class: "fh-oben" }, ansicht.svg),
       aus ? el("div", { class: "fh-auktion" },
         el("span", { class: "mitte" }, el("b", { text: "🏗 Neues Gate wird versteigert" }),
           el("span", { class: "blass", text: noch <= 0 ? "Heute ist der letzte Tag." : "Noch " + noch + (noch === 1 ? " Tag" : " Tage") + ". Ohne dich bieten die Rivalen unter sich." })),
         el("button", { class: "hauptknopf", disabled: !!st.auktion, onclick: () => { if (L.mitbieten(st, id)) { tafelZu(); auktionPruefen(); } } }, "Mitbieten")) : null,
-      gaesteBalken(L.stadtMischung(id), L.stadtArt(id) + " · wer hier reist"),
+      gaesteBalken(nachfrage.mix, L.stadtArt(id) + " · Reisende nach Streckennachfrage", saisonHinweis),
       el("button", { class: "nebenknopf rz-oeffnen", onclick: () => zeigeReiseziele(id) }, "Reiseziele: Wer will von hier wohin?"),
       el("div", { class: "fh-spalten" },
         el("div", { class: "fh-links" },

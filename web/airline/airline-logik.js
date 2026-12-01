@@ -624,8 +624,17 @@
     const km = entfernung(a, b);
     const basis = (st.version === 6 ? 0.62 : 1) * REGELN.nachfrage * Math.pow(A.g * B.g, REGELN.nachfrageExp) * entfernungsFaktor(km) / (A.r !== B.r ? 1.3 : 1);
     const sai = saison(tag);
-    const sf = (s) => (s.t ? sai[s.t] : 1);
-    return mischung(basis, A, B, Math.min(1.8, Math.sqrt(sf(A) * sf(B))), km);
+    const sf = s => s.t ? sai[s.t] : 1;
+    let ferien = Math.sqrt(sf(A) * sf(B));
+    if (st.version === 6 && !!A.t !== !!B.t) {
+      // Bei einem Ferienziel bestimmt dessen Saison die Urlaubsreisen.
+      // Bei gemischten Wirtschaftsstandorten fällt die Spitze schwächer aus.
+      const ziel = A.t ? A : B;
+      const urlaubsgewicht = Math.max(0, 1 - 2 * ziel.w);
+      const saisonSpitze = 0.65 * Math.max(0, sf(ziel) - 1);
+      ferien += urlaubsgewicht * (sf(ziel) + saisonSpitze - ferien);
+    }
+    return mischung(basis, A, B, Math.min(st.version === 6 ? 2.2 : 1.8, ferien), km);
   }
   // Wer reist zwischen zwei Städten? Jede Stadt hat ihren Charakter (Florian, 2026-11-30: "nach Palma wollen mehr Urlauber,
   // zwischen London und Frankfurt mehr Business"). Geschäftlich wird nur gereist, wenn beide Enden Geschäftsstädte sind:
@@ -659,6 +668,20 @@
   // Der Charakter einer Stadt für die Anzeige am Flughafen: wer dort typischerweise reist, und ein Wort dafür.
   const stadtMischung = (stadt) => mischung(1, STADT[stadt], STADT[stadt], 1);
   const stadtArt = (stadt) => { const c = STADT[stadt]; return c.w >= 0.5 ? "Geschäftsstadt" : c.w <= 0.2 || (c.t && c.w <= 0.3) ? "Urlaubsziel" : "Gemischt"; };
+  function flughafenNachfrage(st, id, tag) {
+    const mix = jeGast(() => 0);
+    for (const ziel of ALLE) {
+      if (ziel.id === id) continue;
+      const n = nachfrageVon(st, id, ziel.id, tag);
+      for (const g of GAESTE) mix[g] += n[g];
+    }
+    const typ = STADT[id].t;
+    if (!typ) return { mix, hochsaison: null, saisonlage: null };
+    const aktuell = saison(tag)[typ];
+    const hoch = SAISONEN.reduce((best, s) => s[typ] > best[typ] ? s : best);
+    return { mix, hochsaison: hoch.name,
+      saisonlage: aktuell === hoch[typ] ? "Hochsaison" : aktuell < 1 ? "geringere Feriennachfrage" : "normale Feriennachfrage" };
+  }
   // So viele Reisende fliegen an einem Tag höchstens von einer Stadt ab. Alle Linien und Airlines teilen sich diese Menge.
   const reisende = (stadt) => Math.round(REGELN.reisende * Math.pow(STADT[stadt].g, 1.7));
 
@@ -4709,7 +4732,7 @@
     einstellen, drehkreuzPreis, drehkreuzMoeglich, drehkreuzKaufen: mitTat(drehkreuzKaufen), drehkreuzeVon,
     uebernahmeVorschau, verkaufsbereitschaftSetzen, firmenwert, kurs, anteil, kaufPreis, verkaufErloes, kaufKosten, aktienQuellen, aktienKaufbar, aktienKaufen, aktienVerkaufen, boerseOffen, kursTrend, aktie,
     chance, chanceGezeigt, finanzierungsVergleich, kreditKostenTag, kreditRahmen, kreditAufnehmen, tilgen,
-    angebote, schnell, wirkung, kiNeueLinie, kiTag, kiPlanText, geaendert, stadtMischung, stadtArt, kiChancen, kiEinstiegPlanen, kiEinstiegAusfuehren, sonderDividende, einstiegeAuf, paar, GAESTE, GAST, summe, charakter, CHARAKTER,
+    angebote, schnell, wirkung, kiNeueLinie, kiTag, kiPlanText, geaendert, stadtMischung, stadtArt, flughafenNachfrage, kiChancen, kiEinstiegPlanen, kiEinstiegAusfuehren, sonderDividende, einstiegeAuf, paar, GAESTE, GAST, summe, charakter, CHARAKTER,
     auktionBieten, auktionKi, auktionEnde, auktionAuto, auktionStarten, mitbieten, ausschreibung,
     zieleFuer, zielStand, zielPruefen, zielGeld, rangliste, platz, kontinentVonSpieler, kontinentVonAirline, wochenbericht,
     tagesAbschluss, vorruecken, position,

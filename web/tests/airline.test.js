@@ -1737,3 +1737,20 @@ test("Homebase: alte Spielstände mit doppelter Homebase werden entflochten", ()
   assert.equal(neu.airlines.r19.basis, st.airlines.r22.basis);   // wer zuerst in der Reihenfolge steht, bleibt
   assert.equal(L.STADT[neu.airlines.r5.basis].r, "europa");
 });
+
+test("Feriennachfrage, Flughafengröße und Saisonhinweis passen zur Strecke", () => {
+  const st = neu({ drehkreuz: "frankfurt" });
+  const n = (a, b, tag) => L.grundNachfrage(st, a, b, tag);
+  const sommer = n("frankfurt", "palma", 8), winter = n("frankfurt", "palma", 22);
+  assert.deepEqual(sommer, n("palma", "frankfurt", 8));
+  assert.ok(sommer.familie + sommer.spar > L.summe(sommer) * 0.85);
+  assert.ok(sommer.familie > 2 * winter.familie);
+  assert.equal(sommer.geschaeft, winter.geschaeft);
+  assert.ok(L.summe(n("frankfurt", "london", 8)) > L.summe(n("innsbruck", "split", 8)));
+  const palma = L.flughafenNachfrage(st, "palma", 8);
+  assert.equal(palma.hochsaison, "Sommer");
+  assert.equal(palma.saisonlage, "Hochsaison");
+  assert.ok(palma.mix.familie > L.flughafenNachfrage(st, "palma", 22).mix.familie);
+  assert.equal(L.flughafenNachfrage(st, "innsbruck", 22).hochsaison, "Winter");
+  assert.equal(L.flughafenNachfrage(st, "frankfurt", 8).hochsaison, null);
+});
