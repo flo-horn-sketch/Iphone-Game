@@ -739,10 +739,19 @@
     }
     return b[stadt] || { gate: [], vorfeld: [] };
   }
-  const STANDORT = { abfluege: 6, rabatt: 0.15, toleranz: 3 };
+  const STANDORT = { linien: 6, abfluege: 6, rabatt: 0.15, toleranz: 3 };
+  function standortFrei(a) {
+    if (a.flotte.length < STANDORT.linien) return false;
+    const strecken = new Set();
+    for (const {linie} of a.flotte) {
+      if (linie) strecken.add(paar(linie.a, linie.b));
+      if (strecken.size >= STANDORT.linien) return true;
+    }
+    return false;
+  }
   function standortVereinbaren(st, aid, stadt) {
     const a = st.airlines[aid];
-    if (st.version !== 6 || !a || a.weg || !STADT[stadt] || a.basis === stadt) return false;
+    if (st.version !== 6 || !a || a.weg || !STADT[stadt] || a.basis === stadt || !standortFrei(a)) return false;
     const vertraege = a.standorte ||= {};
     if (vertraege[stadt]) return false;
     const ab = tagVon(st) + (Number.isInteger(st.zeit) ? 0 : 1);
@@ -752,6 +761,7 @@
   }
   function standortTag(st, a, tag) {
     for (const v of Object.values(a.standorte || {})) {
+      if (!standortFrei(a)) { v.aktiv = false; v.abfluege = 0; v.fehltage = 0; continue; }
       if (tag >= v.ab) {
         v.fehltage = v.abfluege >= STANDORT.abfluege ? 0 : v.fehltage + 1;
         if (!v.fehltage) v.aktiv = true;
@@ -761,7 +771,8 @@
     }
   }
   function standortVorrecht(st, aid, stadt) {
-    return !!st.airlines[aid]?.standorte?.[stadt]?.aktiv;
+    const a = st.airlines[aid];
+    return !!a?.standorte?.[stadt]?.aktiv && standortFrei(a);
   }
   function gateFreigeben(st, aid, alt, neu) {
     if (st.version !== 6 || !alt) return;
@@ -4365,7 +4376,7 @@
       if (a.geld < 0) kiGeldnot(st, aid);
       kiEinstiegAusfuehren(st, aid, tag);
       if (tag < ki.zug) continue;
-      if (a.hq) {
+      if (a.hq && standortFrei(a)) {
         const verkehr = {};
         for (const f of a.flotte) if (f.linie) {
           const rt = rechnung(st).linien[f.id]?.takt.rt || 0;
@@ -4990,7 +5001,7 @@
 
   return {
     PREISSTEUERUNG_AB, preissteuerungFrei, preissteuerungSetzen, preisregelSetzen, autopreiseTag,
-    assistenzHinweis, assistenzHinweisGezeigt, assistenzAntwort, STANDORT, standortVereinbaren, empfehlungUebernehmen, ABTEILUNGEN, abteilungKaufen, klassen, ticketpreisWerte, ticketpreisEmpfehlung, linienPreisSetzen, sitzaufteilungSetzen, analyseStarten, analyseErgebnis, wartung,
+    assistenzHinweis, assistenzHinweisGezeigt, assistenzAntwort, STANDORT, standortFrei, standortVereinbaren, empfehlungUebernehmen, ABTEILUNGEN, abteilungKaufen, klassen, ticketpreisWerte, ticketpreisEmpfehlung, linienPreisSetzen, sitzaufteilungSetzen, analyseStarten, analyseErgebnis, wartung,
     HQ_STUFEN, abteilungSperre, flottenGrenze, hqAusbauen, betriebsAusbau, ausbauVorschau, flugsteig, gateAnbauen, drehkreuzWahl,
     strategie, betriebsProfil, sternTrend, KABINENDIENST, dienstSetzen, dienstFaktor, urteil, gastGruende, SPIELER, REGELN, AIRLINES, RIVALEN, GEGNER, START_STUFE, KONTINENTE, ALLE, STADT, TYPEN, GRUPPEN, STUFEN, KLASSEN, KLASSEN_MAX, GRUNDSAETZE, VORLAGEN, SERVICE, SAISONEN, ASSISTENTEN, ZIELE, ARTEN,
     GESCHLECHTER, AUSSEHEN, aussehenFuer, managerPruefen, managerSetzen, anrede,

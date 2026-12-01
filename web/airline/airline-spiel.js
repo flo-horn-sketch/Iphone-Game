@@ -2109,6 +2109,8 @@
   // ---------- Standortvereinbarung an fremden Flughäfen ----------
   function standortTeil(id) {
     const p = ich(), S = L.STANDORT, v = p.standorte && p.standorte[id];
+    if (!L.standortFrei(p)) return el("div", { class: "so-box" }, el("b", { text: "Standortvereinbarung" }),
+      el("small", { class: "blass", text: (v ? "Dein Vorteil ruht." : "Noch gesperrt.") + " Verfügbar ab " + S.linien + " verschiedenen Linien in deinem Streckennetz." }));
     const vorteil = "Vorteil: " + Math.round(S.rabatt * 100) + " % weniger Miete und Gebühren hier, dazu Vorrang, wenn ein Gate frei wird.";
     const bedingung = "Bedingung: mindestens " + S.abfluege + " Abflüge am Tag. Liegst du " + S.toleranz + " Tage darunter, ruht der Vorteil. Unbefristet, kostet nichts.";
     if (!v) return el("div", { class: "so-box" }, el("b", { text: "Standortvereinbarung" }), el("small", { text: vorteil }), el("small", { class: "blass", text: bedingung }),
