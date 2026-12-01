@@ -1051,6 +1051,8 @@
     const aus = L.ausschreibung(st, id);
     const noch = aus ? aus.bis - L.tagVon(st) : 0;
     const tag = L.tagVon(st), nachfrage = L.flughafenNachfrage(st, id, tag);
+    const verkehr = L.flughafenVerkehr(st,id);
+    const anzahl = n => Math.round(n).toLocaleString("de-DE");
     const anbauen = () => kaufFenster("gate", () => { fensterZu(); zeigeFlughafen(id); });
     // Links: der Flughafen von oben, darunter Plätze, wer hier steht und der Ausbau.
     let platzTeil;
@@ -1081,7 +1083,10 @@
           el("span", { class: "blass", text: noch <= 0 ? "Heute ist der letzte Tag." : "Noch " + noch + (noch === 1 ? " Tag." : " Tage.") })),
         el("button", { class: "hauptknopf gx-knopf", disabled: !!st.auktion, onclick: () => { if (L.mitbieten(st, id)) { tafelZu(); auktionPruefen(); } } }, "Mitbieten")) : null,
       el("div", { class: "gx-karte gx-eng" },
-        gaesteBalken(nachfrage.mix, "Wer hier reist · " + L.stadtArt(id)),
+        el("b", { text: anzahl(verkehr.tagesschnitt) + " Passagiere pro Tag" }),
+        el("small", { class: "blass gx-klein", text: "An- und Abreisen · " + verkehr.quelle + " · " + (verkehr.jahr/1e6).toLocaleString("de-DE",{maximumFractionDigits:1}) + " Mio. im Jahr" }),
+        el("small", { class: "gx-klein", text: "Heute im Spiel: " + anzahl(verkehr.ab) + " abgereist · " + anzahl(verkehr.an) + " angekommen" }),
+        gaesteBalken(nachfrage.mix, "Nachfragemix im Spiel · " + L.stadtArt(id)),
         el("small", { class: "blass gx-klein", text: (nachfrage.hochsaison ? "Am meisten im " + nachfrage.hochsaison + ". " : "") + "Beliebtestes Ziel: " + name(nachfrage.topZiel) + "." })),
       meine.length ? el("div", { class: "k" }, "Deine Linien hier · " + meine.length) : el("div", { class: "k" }, "Noch keine Linie hier"),
       gezeigt.map((f) => { const e = rg.linien[f.id], ziel = f.linie.a === id ? f.linie.b : f.linie.a; return el("button", { class: "wahl gx-linie", onclick: () => zeigeLinie(f.id) },

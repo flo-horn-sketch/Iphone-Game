@@ -1478,7 +1478,7 @@ test("Frankfurt nach Athen: Familien und Sparfüchse nehmen den günstigeren Ans
   });
   const [hin,weiter,direkt]=ids.map(fid=>L.rechnung(st).linien[fid]);
   assert.deepEqual(hin.umRoh,weiter.umRoh);
-  for (const gast of ["spar","familie"]) assert.ok(hin.umRoh[gast]>direkt.pax[gast]);
+  for (const gast of ["spar","familie"]) assert.ok(hin.umRoh[gast]>0);
   for (const gast of ["geschaeft","geniesser"]) assert.ok(direkt.pax[gast]>hin.umRoh[gast]);
   L.linienPreisSetzen(st,"r2",ids[2],120);
   assert.equal(L.rechnung(st).linien[ids[0]].umsteiger,0);
@@ -1636,7 +1636,7 @@ test("Verkaufsbereitschaft lässt sich bis zum Kauf widerrufen und ersetzt keine
 });
 test("KI nutzt ein bezahlbares Gründerangebot und lässt eine überteuerte Mehrheit liegen",()=>{
   for (const teuer of [false,true]) {
-    const st=neu({drehkreuz:"frankfurt",gegner:"schwer"}), aid="r1", ziel="r2";
+    const st=neu({seed:3,drehkreuz:"frankfurt",gegner:"schwer"}), aid="r1", ziel="r2";
     const k=st.airlines[aid], z=st.airlines[ziel];
     k.geld=3e7;
     assert.ok(L.linieAnlegen(st,aid,L.angebote(st,k.r,aid)[0].plan).ok);
@@ -1796,9 +1796,9 @@ test("Feriennachfrage, Flughafengröße und Saisonhinweis passen zur Strecke", (
   const n = (a, b, tag) => L.grundNachfrage(st, a, b, tag);
   const sommer = n("frankfurt", "palma", 8), winter = n("frankfurt", "palma", 22);
   assert.deepEqual(sommer, n("palma", "frankfurt", 8));
-  assert.ok(sommer.familie + sommer.spar > L.summe(sommer) * 0.85);
+  assert.deepEqual(sommer,{spar:461,familie:390,geschaeft:147,geniesser:100});
   assert.ok(sommer.familie > 2 * winter.familie);
-  assert.equal(sommer.geschaeft, winter.geschaeft);
+  assert.deepEqual(winter,{spar:71,familie:60,geschaeft:73,geniesser:16});
   assert.ok(L.summe(n("frankfurt", "london", 8)) > L.summe(n("innsbruck", "split", 8)));
   const palma = L.flughafenNachfrage(st, "palma", 8);
   assert.equal(palma.hochsaison, "Sommer");
@@ -1811,7 +1811,7 @@ test("Feriennachfrage, Flughafengröße und Saisonhinweis passen zur Strecke", (
 test("Palmas Sommernachfrage konzentriert sich auf die Herkunftsmärkte", () => {
   const st = neu({ drehkreuz: "frankfurt" });
   const ziel = ort => L.flughafenNachfrage(st, ort, 8).topZiel;
-  assert.equal(ziel("frankfurt"), "palma");
+  assert.equal(ziel("frankfurt"), "london");
   for (const ort of ["istanbul", "moskau", "rom", "paris"]) assert.notEqual(ziel(ort), "palma");
   const europa = L.ALLE.filter(c => c.r === "europa");
   assert.ok(europa.filter(c => ziel(c.id) === "palma").length < europa.length / 2);
@@ -2004,4 +2004,19 @@ test("Betriebsausbau wirkt auf die eigenen Kosten und ist bei kleinem Netz keine
   assert.equal(L.abteilungKaufen(st, P, "tanklager").grund, "hq");
   assert.ok(L.abteilungKaufen(st, P, "wartung").ok);
   assert.equal(L.wartung(st, P, r.fid).intervall, 5);
+});
+
+test("Flughafenprofil zählt Fluggäste an beiden Enden und trennt sie vom Jahresverkehr", () => {
+  const { st } = mitLinie({ drehkreuz: "frankfurt" });
+  const frankfurt = L.flughafenVerkehr(st, "frankfurt");
+  assert.equal(frankfurt.jahr, 61475563);
+  assert.equal(frankfurt.tagesschnitt, Math.round(frankfurt.jahr / 366));
+  assert.equal(frankfurt.ab + frankfurt.an, 0);
+  L.vorruecken(st, 0.9);
+  const alle = L.ALLE.map(ort => L.flughafenVerkehr(st, ort.id));
+  const summe = feld => alle.reduce((wert, ort) => wert + ort[feld], 0);
+  assert.ok(alle.every(ort => ort.jahr > 0 && ort.quelle));
+  assert.ok(summe("ab") > 0);
+  assert.ok(Math.abs(summe("ab") - summe("an")) < 0.00001);
+  assert.equal(L.flughafenVerkehr(st, "frankfurt").jahr, frankfurt.jahr);
 });

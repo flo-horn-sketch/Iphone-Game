@@ -4,9 +4,9 @@
 // wie die Strecke es erlaubt. Jeder Flughafen hat Gates und Vorfeld-Stellplätze, die sich alle Airlines teilen.
 // Jedes Flugzeug braucht an beiden Enden seiner Linie einen Platz. Rund 25 Rivalen, jede Airline ist eine Aktiengesellschaft.
 (function (wurzel, fabrik) {
-  if (typeof module === "object" && module.exports) module.exports = fabrik();
-  else wurzel.AirLogik = fabrik();
-})(typeof self !== "undefined" ? self : this, function () {
+  if (typeof module === "object" && module.exports) module.exports = fabrik(require("./airline-maerkte.js"), require("./airline-flughaefen.js"));
+  else wurzel.AirLogik = fabrik(wurzel.AirMaerkte, wurzel.AirFlughaefen);
+})(typeof self !== "undefined" ? self : this, function (streckenmaerkte, flughafenstatistik) {
   "use strict";
 
   const SPIELER = "p";
@@ -639,9 +639,19 @@
   }
   // Fluggäste pro Richtung und Tag, getrennt nach den vier Arten von Gästen.
   function grundNachfrage(st, a, b, tag) {
+    if (st.version === 6) {
+      const markt = streckenmaerkte[paar(a, b)];
+      if (markt) {
+        // Frühling entspricht Q2, Sommer Q3, Herbst Q4 und Winter Q1.
+        const quartal = (Math.floor((tag - 1) / REGELN.saisonTage) + 1) % 4 + 1;
+        const [spar, familie, geschaeft, geniesser] = markt[quartal] || markt[0];
+        return { spar, familie, geschaeft, geniesser };
+      }
+    }
     const A = STADT[a], B = STADT[b];
     const km = entfernung(a, b);
-    const basis = (st.version === 6 ? 0.62 : 1) * REGELN.nachfrage * Math.pow(A.g * B.g, REGELN.nachfrageExp) * entfernungsFaktor(km) / (A.r !== B.r ? 1.3 : 1);
+    // Ohne belegtes Städtepaar bleibt ein kleiner modellierter Markt für neue Verbindungen.
+    const basis = (st.version === 6 ? 0.062 : 1) * REGELN.nachfrage * Math.pow(A.g * B.g, REGELN.nachfrageExp) * entfernungsFaktor(km) / (A.r !== B.r ? 1.3 : 1);
     const sai = saison(tag);
     const sf = s => s.t ? sai[s.t] : 1;
     let ferien = Math.sqrt(sf(A) * sf(B));
@@ -688,6 +698,12 @@
   // Der Charakter einer Stadt für die Anzeige am Flughafen: wer dort typischerweise reist, und ein Wort dafür.
   const stadtMischung = (stadt) => mischung(1, STADT[stadt], STADT[stadt], 1);
   const stadtArt = (stadt) => { const c = STADT[stadt]; return c.w >= 0.5 ? "Geschäftsstadt" : c.w <= 0.2 || (c.t && c.w <= 0.3) ? "Urlaubsziel" : "Gemischt"; };
+  function flughafenVerkehr(st, id) {
+    const [jahr, quelle] = flughafenstatistik[id];
+    const tage = quelle.includes("2024") ? 366 : 365;
+    const heute = st.flughafenverkehr?.tag === tagVon(st) && st.flughafenverkehr.orte[id];
+    return { jahr, quelle, tagesschnitt: Math.round(jahr / tage), ab: heute?.ab || 0, an: heute?.an || 0 };
+  }
   function flughafenNachfrage(st, id, tag) {
     const mix = jeGast(() => 0);
     let topZiel = null, topNachfrage = -1;
@@ -2579,10 +2595,10 @@
         if (alt<0) optionen.push(opt); else if (opt.wert>optionen[alt].wert) optionen[alt]=opt;
       }
       const typen=Object.keys(TYPEN).filter(t=>kannStrecke(t,l.a,l.b));
-      const saisonal = STADT[l.a].t || STADT[l.b].t;
+      const saisonal = STADT[l.a].t || STADT[l.b].t || (st.version === 6 && streckenmaerkte[paar(l.a,l.b)]?.length === 5);
       const jahr = saisonal ? SAISONEN.map((_, i) => summe(grundNachfrage(st, l.a, l.b, i * REGELN.saisonTage + 1))) : [];
       const normal = jahr.length ? jahr.reduce((x, y) => x + y, 0) / jahr.length : 1;
-      const saisonFaktor = saisonal ? summe(grundNachfrage(st, l.a, l.b, tag)) / normal : 1;
+      const saisonFaktor = saisonal && normal > 0 ? summe(grundNachfrage(st, l.a, l.b, tag)) / normal : 1;
       // Eine vorübergehende Spitze oder Flaute rechtfertigt keinen Flugzeugtausch.
       const nurSaison = voll ? saisonFaktor > 1.15 : saisonFaktor < 0.85;
       for (const typ of typen) {
@@ -2617,10 +2633,10 @@
     for (const f of a.flotte) {
       if (!f.linie || (f.seit ?? 0) >= start) continue;
       const { a: von, b: nach } = f.linie;
-      if (!STADT[von].t && !STADT[nach].t) continue;
+      if (!STADT[von].t && !STADT[nach].t && streckenmaerkte[paar(von,nach)]?.length !== 5) continue;
       const vorher = summe(grundNachfrage(st, von, nach, start - 1));
       const jetzt = summe(grundNachfrage(st, von, nach, tag));
-      const faktor = jetzt / vorher, staerke = Math.abs(Math.log(faktor));
+      const faktor = Math.max(1, jetzt) / Math.max(1, vorher), staerke = Math.abs(Math.log(faktor));
       if (staerke >= Math.log(1.15) && (!kandidat || staerke > kandidat.staerke))
         kandidat = { f, faktor, staerke };
     }
@@ -4909,6 +4925,15 @@
           if (v && Math.floor(von) + 1 >= v.ab) v.abfluege += Math.floor(u1-phase) - Math.floor(u0-phase);
         }
         if (n1 + n2 <= 0) continue;
+        const verkehrstag = Math.floor(von) + 1;
+        if (st.flughafenverkehr?.tag !== verkehrstag) st.flughafenverkehr = { tag: verkehrstag, orte: {} };
+        const orte = st.flughafenverkehr.orte;
+        const start = orte[e.a] ||= { ab: 0, an: 0 }, ziel = orte[e.b] ||= { ab: 0, an: 0 };
+        const jeLandung = e.sitze.gesamt * e.auslastung;
+        start.ab += n1 * jeLandung;
+        ziel.an += n1 * jeLandung;
+        ziel.ab += n2 * jeLandung;
+        start.an += n2 * jeLandung;
         // Je Flug: Einnahmen minus Sprit, Crew, Gebühren, Technik und Service. Das ist der echte Gewinn des Flugs.
         const jeFlug = (e.gewinn + e.kosten.miete) / tk.fluege, betrag = (n1 + n2) * jeFlug;
         a.geld += betrag;
@@ -5017,7 +5042,7 @@
     einstellen, drehkreuzPreis, drehkreuzMoeglich, drehkreuzKaufen: mitTat(drehkreuzKaufen), drehkreuzeVon,
     uebernahmeVorschau, verkaufsbereitschaftSetzen, firmenwert, kurs, anteil, kaufPreis, verkaufErloes, kaufKosten, aktienQuellen, aktienKaufbar, aktienKaufen, aktienVerkaufen, boerseOffen, kursTrend, aktie,
     chance, chanceGezeigt, finanzierungsVergleich, kreditKostenTag, kreditRahmen, kreditAufnehmen, tilgen,
-    angebote, schnell, wirkung, kiNeueLinie, kiTag, kiPlanText, geaendert, stadtMischung, stadtArt, flughafenNachfrage, kiChancen, kiEinstiegPlanen, kiEinstiegAusfuehren, sonderDividende, einstiegeAuf, paar, GAESTE, GAST, summe, charakter, CHARAKTER,
+    angebote, schnell, wirkung, kiNeueLinie, kiTag, kiPlanText, geaendert, stadtMischung, stadtArt, flughafenVerkehr, flughafenNachfrage, kiChancen, kiEinstiegPlanen, kiEinstiegAusfuehren, sonderDividende, einstiegeAuf, paar, GAESTE, GAST, summe, charakter, CHARAKTER,
     auktionBieten, auktionKi, auktionEnde, auktionAuto, auktionStarten, mitbieten, ausschreibung,
     marktauftragTermin, marktauftrag, marktstudieAbgeben, zieleFuer, zielStand, zielPruefen, zielGeld, rangliste, platz, kontinentVonSpieler, kontinentVonAirline, wochenbericht,
     tagesAbschluss, vorruecken, position,
