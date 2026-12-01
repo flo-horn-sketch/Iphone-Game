@@ -969,6 +969,159 @@ button.pl-eigen { color: var(--gold); border: 1px dashed rgba(242,193,78,.6); te
 .hw-punkt { display: flex; align-items: center; gap: 8px; font-size: 11px; line-height: 1.2; }
 .hw-punkt .gross-icon { width: 22px; text-align: center; flex: none; }
 .hw-vorschau .hauptknopf { margin-top: auto; }
+
+/* Große Fenster für Linie und Flughafen (Florian, 2026-12-01: "klein und fummelig"). Ganzer Bildschirm, kein Scrollen. */
+.tafel.tafel-voll { left: calc(6px + var(--sl)); right: calc(6px + var(--sr)); top: calc(6px + var(--st)); bottom: calc(6px + var(--sb)); width: auto; background: #0C1A28; border-radius: 18px; animation: grossRein .18s ease-out; }
+@keyframes grossRein { from { transform: scale(.97); opacity: 0; } }
+.tafel-voll .kopf { padding: 8px 10px 6px 14px; gap: 12px; min-height: 46px; }
+.tafel-voll .kopf h2 { font-size: 21px; }
+.tafel-voll .kopf h2 small { font-size: 12px; margin-top: 3px; }
+.tafel-voll .zu, .fenster-voll .zu { width: 40px; height: 40px; font-size: 17px; flex: none; }
+.tafel-voll .rumpf { padding: 0 12px 10px; gap: 8px; }
+.gx-kopfbild { width: 74px; height: 46px; border-radius: 9px; overflow: hidden; flex: none; position: relative; background: linear-gradient(180deg, #24496a, #13283c); display: grid; place-items: center; font-size: 22px; }
+.gx-kopfbild img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.gx-gewinn { display: flex; flex-direction: column; align-items: flex-end; }
+.gx-gewinn small { font-size: 11px; }
+.gx-gewinn b { font-size: 26px; font-weight: 800; line-height: 1; }
+.gx-heimat { display: flex; align-items: center; gap: 5px; font-size: 11.5px; }
+.gx-gold { color: var(--gold); }
+.gx-spalten { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; flex: 1 1 auto !important; min-height: 0; }
+.gx-karte { background: rgba(160,200,230,.07); border: 1px solid rgba(160,200,230,.16); border-radius: 14px; padding: 9px 11px; display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; overflow: hidden; }
+.gx-karte .k, .gx-block .k { display: flex; align-items: center; gap: 6px; font-size: 10.5px; letter-spacing: 1.2px; font-weight: 800; }
+.gx-karte .k .ico, .gx-block .k .ico { width: 18px; height: 18px; }
+.gx-abstand { margin-top: 4px; }
+.gx-gross { display: flex; align-items: baseline; gap: 7px; }
+.gx-gross b { font-size: 30px; font-weight: 800; line-height: 1; }
+.gx-zeile { display: flex; align-items: center; gap: 6px; font-size: 12.5px; line-height: 1.2; }
+.gx-zeile .ico { width: 20px; height: 20px; }
+.gx-klein { font-size: 10.5px; line-height: 1.25; }
+.gx-mitte { text-align: center; }
+.gx-luft { flex: 1 1 auto !important; }
+.gx-karte .gaeste { margin: 0; }
+.gx-karte .gaeste-balken { height: 12px; border-radius: 6px; }
+.gx-karte .gaeste-namen { font-size: 11px; }
+/* Preis: große − und +, die Bahn mit Marken */
+.gx-preiswahl { display: flex; flex-direction: column; gap: 4px; }
+.gx-preiszeile { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.gx-preis { font-size: 36px; font-weight: 800; line-height: 1; }
+.gx-pm { width: 48px; height: 48px; border-radius: 50%; background: rgba(255,255,255,.12); border: 1px solid rgba(160,200,230,.25); font-size: 26px; font-weight: 800; flex: none; }
+.gx-pm:active { background: rgba(255,255,255,.22); }
+.gx-bahn { position: relative; height: 26px; margin: 0 10px; touch-action: none; }
+.gx-bahn::before { content: ""; position: absolute; left: 0; right: 0; top: 10px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); }
+.gx-bahn-fuell { position: absolute; left: 0; top: 10px; height: 6px; border-radius: 3px; background: rgba(234,242,248,.45); }
+.gx-bahn-knopf { position: absolute; top: 3px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #EAF2F8; box-shadow: 0 1px 4px rgba(0,0,0,.5); z-index: 2; }
+.gx-marke { position: absolute; top: 2px; width: 3px; height: 22px; margin-left: -1.5px; border-radius: 2px; }
+.gx-marke.grau { background: var(--blass); }
+.gx-marke.gold { background: var(--gold); width: 4px; margin-left: -2px; }
+.gx-legende { display: flex; justify-content: space-between; font-size: 11px; }
+.gx-knopf { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12.5px; padding: 6px 11px; white-space: nowrap; }
+.gx-knopf .ico { width: 20px; height: 20px; }
+.hauptknopf.gx-knopf { width: auto; }
+.gx-zweizeilig { flex-direction: column; gap: 0; line-height: 1.15; }
+.gx-zweizeilig small { font-size: 10.5px; font-weight: 400; }
+.gx-goldrand { box-shadow: inset 0 0 0 1.5px var(--gold); color: var(--gold); }
+.gx-zwei { display: flex; gap: 6px; }
+.gx-zwei > * { flex: 1; }
+.gx-zwei > .hauptknopf { flex: 1.4; }
+/* Kabine */
+.gx-kabine { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.gx-klasse { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 4px 5px; border-radius: 11px; background: rgba(255,255,255,.07); border: 1.5px solid transparent; min-width: 0; }
+.gx-klasse.an { border-color: rgba(242,193,78,.75); }
+.gx-klasse.gesperrt { opacity: .45; }
+.gx-klasse b { font-size: 15px; font-weight: 800; line-height: 1.1; }
+.gx-klasse small { font-size: 10px; color: var(--blass); }
+.gx-klasse-bild { width: 100%; height: 30px; border-radius: 7px; overflow: hidden; position: relative; background: linear-gradient(180deg, #24496a, #13283c); display: grid; place-items: center; font-size: 11px; font-weight: 800; }
+.gx-klasse-bild img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* Plätze: Name links, Umschalter rechts */
+.gx-platz { display: flex; align-items: center; gap: 8px; min-height: 42px; }
+.gx-ort { width: 66px; flex: none; display: flex; flex-direction: column; font-size: 12.5px; line-height: 1.15; overflow: hidden; }
+b.gx-ort { font-weight: 800; white-space: nowrap; text-overflow: ellipsis; }
+.gx-ort b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gx-ort small { font-size: 9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gx-seg { flex: 1; min-width: 0; }
+.gx-seg button { min-height: 40px; font-size: 12.5px; }
+.gx-seg button small { font-size: 10px; }
+.gx-eigen { flex: 1; display: flex; align-items: center; gap: 6px; color: var(--gold); font-size: 12px; font-weight: 600; line-height: 1.2; }
+.gx-eigen .ico { width: 24px; height: 24px; }
+.gx-platz .pl-eigen { flex: 1; }
+/* Knopfleiste unten */
+.gx-fuss { display: flex; align-items: center; gap: 6px; flex: none; min-height: 44px; }
+.gx-info { display: flex; align-items: center; gap: 5px; font-size: 11.5px; white-space: nowrap; margin-right: 4px; }
+.gx-info .ico { width: 20px; height: 20px; }
+.nebenknopf.gx-weg { background: none; box-shadow: inset 0 0 0 1.5px rgba(248,113,113,.7); color: #FCA5A5; }
+/* Neue Linie */
+.fenster.fenster-voll { left: calc(6px + var(--sl)); right: calc(6px + var(--sr)); top: calc(6px + var(--st)); bottom: calc(6px + var(--sb)); border-radius: 18px; }
+.fenster-voll .kopf h2 { font-size: 20px; }
+.fenster-voll .kopf h2 small { font-size: 12px; }
+.fenster-voll .rumpf { gap: 7px; padding-bottom: 8px; }
+.fenster-voll .k { font-size: 10.5px; letter-spacing: 1.2px; font-weight: 800; }
+.gx-nr { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--gold); color: #1a1205; font-size: 10.5px; letter-spacing: 0; }
+.gx-block { display: flex; flex-direction: column; gap: 4px; }
+.fenster-voll .fz-reihe { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 2px; touch-action: pan-x; }
+.fenster-voll .fz-wahl { width: 108px; padding: 4px 4px 5px; border-radius: 12px; border-width: 2px; }
+.fenster-voll .fz-wahl-bild { width: 98px; height: 44px; border-radius: 8px; }
+.fenster-voll .fz-wahl b { font-size: 13px; }
+.fenster-voll .fz-wahl small { font-size: 10.5px; }
+.fenster-voll .gx-spalten { flex: 1 1 auto !important; }
+.gx-stapel { display: flex; flex-direction: column; gap: 1px; flex: none; }
+.gx-stapel .li-zahl b { font-size: 18px; }
+.gx-gaeste { flex: 1; min-width: 0; }
+.gx-gaeste .gaeste { margin: 0; }
+.gx-gaeste .gaeste-namen { font-size: 10px; }
+.gx-los { width: auto !important; min-height: 46px; padding: 8px 22px !important; font-size: 15px !important; flex: none; }
+/* Flughafen */
+.gx-fh { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 12px; flex: 1 1 auto !important; min-height: 0; }
+.gx-fh-links, .gx-fh-rechts { display: flex; flex-direction: column; gap: 7px; min-height: 0; min-width: 0; }
+.gx-fh-links .draufsicht { width: 100%; height: auto; }
+.gx-plaetze { flex-direction: row !important; gap: 8px !important; }
+.gx-plaetze .fh-zeile { flex: 1; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 9px; border: 1px solid rgba(160,200,230,.16); border-radius: 11px; background: rgba(160,200,230,.07); font-size: 12px; }
+.gx-plaetze .fh-art { display: flex; align-items: center; gap: 5px; font-size: 12.5px; }
+.gx-plaetze .fh-art .ico { width: 20px; height: 20px; }
+.gx-flugsteig { flex-direction: row !important; align-items: center; gap: 9px !important; padding: 6px 9px; border-radius: 11px; border: 1px solid rgba(242,193,78,.45); background: rgba(242,193,78,.08); }
+.gx-flugsteig.voll { border-color: var(--gold); }
+.gx-flugsteig-bild .ico { width: 30px; height: 30px; }
+.gx-mitte-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 12.5px; line-height: 1.2; }
+.gx-mitte-text small { font-size: 10.5px; }
+.gx-wer { flex-direction: row !important; flex-wrap: wrap; align-items: center; gap: 4px 10px !important; font-size: 11.5px; }
+.gx-wer-eintrag { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.fh-bau.gx-klein { display: flex; align-items: center; gap: 5px; }
+.tafel-voll .so-box { flex-direction: row; align-items: center; gap: 9px; padding: 6px 9px; }
+.tafel-voll .so-box b { font-size: 12.5px; }
+.tafel-voll .so-box .nebenknopf { margin: 0; }
+.gx-eng { gap: 4px; padding: 8px 10px; flex: none; }
+.gx-linie { min-height: 42px; flex: none; }
+.gx-linie .mitte b { font-size: 13.5px; }
+.gx-linie .wert { font-size: 14px; }
+.gx-breit { width: 100%; justify-content: flex-start; min-height: 42px; font-size: 13px; }
+.gx-mehr { font-size: 11px; text-align: center; padding: 2px; flex: none; }
+.gx-fh-rechts .fh-auktion { margin: 0; flex: none; }
+.gx-fh-rechts .gx-zwei .gx-knopf { min-height: 46px; font-size: 13.5px; }
+.gx-fuss.li-rechts { flex-direction: row; background: none; border: 0; padding: 0; border-radius: 0; align-self: stretch; gap: 8px; }
+.gx-karte.pl-reihe { display: flex; grid-template-columns: none; gap: 6px; }
+.gx-platz.pl-ende { flex-direction: row; gap: 8px; }
+.gx-karte.li-preis, .gx-karte.li-sitze { padding: 9px 11px; border-radius: 14px; background: rgba(160,200,230,.07); gap: 6px; }
+.fenster-voll .fz-wahl { width: 100px; gap: 0; }
+.fenster-voll .fz-wahl-bild { width: 90px; height: 34px; }
+.fenster-voll .fz-wahl b { font-size: 12.5px; line-height: 1.15; }
+.gx-gaeste .gaeste-namen { flex-wrap: nowrap; overflow: hidden; gap: 2px 7px; }
+.gx-karte .gaeste-namen { font-size: 10.5px; gap: 2px 8px; }
+.fenster-voll .fz-reihe { align-items: flex-start; }
+.fenster-voll .fz-wahl.gesperrt small.minus { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.fenster-voll .fz-reihe { scrollbar-width: none; }
+.fenster-voll .fz-reihe::-webkit-scrollbar { display: none; }
+.fenster-voll .kopf { padding: 7px 10px 2px 14px; }
+.fenster-voll .fz-wahl-bild { height: 30px; }
+.fenster-voll .gx-karte { padding: 7px 10px; gap: 5px; }
+.fenster-voll .gx-pm { width: 44px; height: 44px; font-size: 24px; }
+.fenster-voll .gx-preis { font-size: 30px; }
+.fenster-voll .gx-bahn { height: 22px; }
+.fenster-voll .gx-bahn::before, .fenster-voll .gx-bahn-fuell { top: 8px; }
+.fenster-voll .gx-bahn-knopf { top: 1px; }
+.fenster-voll .gx-marke { top: 0; }
+.fenster-voll .gx-zwei .gx-knopf { min-height: 36px; padding: 4px 8px; font-size: 12px; }
+.fenster-voll .gx-platz { min-height: 40px; }
+.fenster-voll .gx-seg button { min-height: 38px; padding: 3px 2px; }
+.fenster-voll .gx-klasse-bild { height: 26px; }
 </style>
 
 <div id="rahmen"><div id="feld"></div></div>
