@@ -1239,7 +1239,7 @@ test("Sitze und Preis bleiben getrennt editierbar, Analyst braucht zwei Tage", (
   assert.equal(L.analyseErgebnis(st,P,id),null);
   st.zeit += 2;
   const rat = L.analyseErgebnis(st,P,id);
-  assert.ok(rat.ticketpreis>0);
+  assert.deepEqual(Object.keys(rat),["sitze"]);
   assert.equal(rat.sitze.first,0);
   assert.equal(a.flotte[0].linie.ticketpreis,123);
   assert.ok(L.sitzaufteilungSetzen(st,P,fid,rat.sitze));
@@ -1297,9 +1297,13 @@ test("Preisvorschau verändert keinen Spielstand und fremde Linie behält ihre E
   L.abteilungKaufen(st,P,"analyse");
   const id = L.analyseStarten(st,P,{...eins.plan,fid});
   st.zeit += 2;
-  assert.equal(L.empfehlungUebernehmen(st,P,id,andere,"preis"),false);
-  assert.ok(L.empfehlungUebernehmen(st,P,id,fid,"preis"));
-  assert.equal(a.flotte.find(f=>f.id===fid).linie.ticketpreis,L.analyseErgebnis(st,P,id).ticketpreis);
+  a.analysen[id].ergebnis={ticketpreis:999,sitze:{eco:0,business:0,first:0}};
+  const preis=a.flotte.find(f=>f.id===fid).linie.ticketpreis;
+  assert.equal(L.empfehlungUebernehmen(st,P,id,andere,"sitze"),false);
+  assert.equal(L.empfehlungUebernehmen(st,P,id,fid,"preis"),false);
+  assert.ok(L.empfehlungUebernehmen(st,P,id,fid,"sitze"));
+  assert.deepEqual(Object.keys(L.analyseErgebnis(st,P,id)),["sitze"]);
+  assert.equal(a.flotte.find(f=>f.id===fid).linie.ticketpreis,preis);
 });
 
 function frankfurtRom(preis, stufe, eco = 160, umgekehrt = false) {

@@ -1250,12 +1250,12 @@
         el("b", { class: "zahl", text: preis + " €" }),
         el("button", { class: "nebenknopf klein", text: "Übernehmen", onclick: uebernehmen })));
   }
-  // Streckenanalyse: beauftragen, warten (Dauer aus dem Rechenkern), dann Sitzmix, Preis oder beides übernehmen.
+  // Kabinenanalyse: beauftragen, warten (Dauer aus dem Rechenkern), dann Sitzmix übernehmen.
   // opt.fid: die Linie fliegt schon. opt.setzen(rat, feld): bei einer neuen Linie in den Plan schreiben. opt.neu: neu zeichnen.
   function analyseBlock(plan, opt) {
     const p = ich(), stufe = stufeVon("analyse"), tag = L.tagVon(st);
     if (!stufe) return el("div", { class: "an-block" },
-      el("small", { class: "blass mini", text: "Ohne Analyse-Abteilung schätzt du grob (" + genauigkeit() + "). Sie untersucht eine Strecke und empfiehlt Sitzmix und Preis." }),
+      el("small", { class: "blass mini", text: "Ohne Analyse-Abteilung schätzt du grob (" + genauigkeit() + "). Sie untersucht eine Strecke und empfiehlt die Sitzverteilung." }),
       el("button", { class: "nebenknopf klein", text: "Analyse-Abteilung ansehen", onclick: () => kaufFenster("analyse", opt.zurueck) }));
     const jobs = Object.entries(p.analysen || {}).filter(([, j]) => paarVon(j.plan) === paarVon(plan) && j.plan.typ === plan.typ && (!j.plan.fid || j.plan.fid === (opt.fid || plan.fid)))
       .sort((x, y) => y[0] - x[0]);
@@ -1271,33 +1271,28 @@
       meldung("Analyse beauftragt. Das Ergebnis kommt an Tag " + p.analysen[id].fertig + ".");
     };
     const knopf = (text) => el("button", { class: "nebenknopf klein an-start", text, onclick: starten });
-    if (!jobs.length) return el("div", { class: "an-block" }, el("div", { class: "k", text: "Streckenanalyse" }),
-      el("small", { class: "blass mini", text: "Dein Team untersucht die Strecke und empfiehlt Sitzmix und Preis. Dauert " + dauer + (dauer === 1 ? " Tag." : " Tage.") }),
-      knopf("Strecke untersuchen lassen"));
+    if (!jobs.length) return el("div", { class: "an-block" }, el("div", { class: "k", text: "Kabinenanalyse" }),
+      el("small", { class: "blass mini", text: "Dein Team untersucht die Strecke und empfiehlt die Sitzverteilung. Dauert " + dauer + (dauer === 1 ? " Tag." : " Tage.") }),
+      knopf("Kabine untersuchen lassen"));
     const [id, job] = jobs[0];
     const rat = L.analyseErgebnis(st, P, +id);
-    if (!rat) { const noch = job.fertig - tag; return el("div", { class: "an-block" }, el("div", { class: "k", text: "Streckenanalyse läuft" }),
+    if (!rat) { const noch = job.fertig - tag; return el("div", { class: "an-block" }, el("div", { class: "k", text: "Kabinenanalyse läuft" }),
       el("small", { class: "mini", text: "Ergebnis an Tag " + job.fertig + (noch > 0 ? ", noch " + noch + (noch === 1 ? " Tag." : " Tage.") : ".") })); }
     job.gemeldet = true;
     const mix = rat.sitze.eco + " Economy" + (rat.sitze.business ? " · " + rat.sitze.business + " Business" : "") + (rat.sitze.first ? " · " + rat.sitze.first + " First" : "");
-    const tun = (felder) => () => {
-      let ok = true;
-      for (const feld of felder) ok = (opt.fid ? L.empfehlungUebernehmen(st, P, +id, opt.fid, feld) : opt.setzen(rat, feld)) && ok;
-      if (!ok) { meldung("Das passt nicht mehr zu dieser Linie. Lass die Strecke neu untersuchen."); return; }
+    const uebernehmen = () => {
+      if (opt.fid) {
+        if (!L.empfehlungUebernehmen(st, P, +id, opt.fid, "sitze")) { meldung("Lass diese Kabine erneut untersuchen."); return; }
+        nachAktion();
+      } else opt.setzen(rat.sitze);
       ton("kauf");
-      if (opt.fid) nachAktion();
       opt.neu();
-      meldung("Übernommen: " + (felder.includes("sitze") ? mix : "") + (felder.length === 2 ? " und " : "") + (felder.includes("preis") ? "Ticketpreis " + rat.ticketpreis + " €" : "") + ". Du kannst es jederzeit wieder ändern.");
+      meldung("Kabine übernommen: " + mix + ".");
     };
     return el("div", { class: "an-block fertig" },
-      el("div", { class: "k", text: "Empfehlung der Analyse · Stufe " + stufe + " · " + genauigkeit() }),
+      el("div", { class: "k", text: "Kabinenanalyse · Stufe " + stufe }),
       el("div", { class: "vk-zeile" }, el("span", { text: "Sitzmix" }), el("b", { text: mix })),
-      el("div", { class: "vk-zeile" }, el("span", { text: "Ticketpreis" }), el("b", { class: "zahl", text: rat.ticketpreis + " €" })),
-      el("div", { class: "an-knoepfe" },
-        el("button", { class: "nebenknopf klein", text: "Sitzmix", onclick: tun(["sitze"]) }),
-        el("button", { class: "nebenknopf klein", text: "Preis", onclick: tun(["preis"]) }),
-        el("button", { class: "hauptknopf klein", text: "Beides", onclick: tun(["sitze", "preis"]) })),
-      el("small", { class: "blass mini", text: "Antippen übernimmt. Du kannst alles wieder ändern." }),
+      el("button", { class: "hauptknopf klein", text: "Sitzmix übernehmen", onclick: uebernehmen }),
       el("button", { class: "an-neu", text: "Neu untersuchen lassen", onclick: starten }));
   }
   function linieFenster(start) {
@@ -1388,7 +1383,7 @@
         } }, kaufText),
         fehler === "hq" ? el("button", { class: "nebenknopf", text: "🏢 Hauptquartier ausbauen", onclick: () => kaufFenster("hq", zurueck) }) : null,
         el("small", { class: "blass mini", text: "Dein Geld: " + geld(p.geld) }),
-        analyseBlock(plan, { neu, zurueck, setzen: (rat, feld) => { if (feld === "sitze") plan.sitze = { ...rat.sitze }; else plan.ticketpreis = rat.ticketpreis; return true; } }),
+        analyseBlock(plan, { neu, zurueck, setzen: sitze => { plan.sitze = { ...sitze }; } }),
       ].filter(Boolean));
     }
     rechtsNeu();
@@ -1424,7 +1419,7 @@
     };
     if (gesperrt()) hinweis("grossraum", "Große Langstreckenflugzeuge landen nur an großen Flughäfen, die A380 nur an Weltdrehkreuzen. Was hier nicht landen kann, ist grau.", gesperrt, { imFenster: true });
     else if (L.TYPEN[plan.typ] && (L.TYPEN[plan.typ].boden || 0) >= 1) hinweis("boden", "Große Flugzeuge stehen länger am Boden, bis alle Gäste und Koffer drin sind. Darum schaffen sie weniger Flüge am Tag. Auf langen Strecken fällt das kaum ins Gewicht.", imFenster(".li-rechts .li-zahl"), { imFenster: true });
-    else if (stufeVon("analyse")) hinweis("analyse-auftrag", "Deine Analyse-Abteilung kann diese Strecke untersuchen. Nach ein, zwei Tagen empfiehlt sie Sitzmix und Preis. Übernehmen kannst du mit einem Tipp.", imFenster(".an-block"), { imFenster: true, seite: "links" });
+    else if (stufeVon("analyse")) hinweis("analyse-auftrag", "Deine Analyse-Abteilung kann diese Strecke untersuchen. Nach ein, zwei Tagen empfiehlt sie die Sitzverteilung. Übernehmen kannst du mit einem Tipp.", imFenster(".an-block"), { imFenster: true, seite: "links" });
   }
   // Warum lohnt sich die Linie? Dieselbe Farbe wie der Kreis auf der Karte und die zwei, drei wichtigsten Gründe.
   // Ändert man Flugzeug, Preis oder Platz, ändern sich Farbe und Gründe sofort mit (Florian, 2026-11-29).
@@ -2094,7 +2089,7 @@
         } }, zuTeuer ? "Zu wenig Geld" : "Bestätigen: " + kurzText(gewaehlt)),
       ], { klasse: "fenster-klein fenster-assistenz" });
   }
-  // Eine fertige Streckenanalyse meldet sich einmal.
+  // Eine fertige Kabinenanalyse meldet sich einmal.
   function analysenMelden() {
     const p = ich(), tag = L.tagVon(st);
     for (const [, j] of Object.entries(p.analysen || {})) {
@@ -2997,7 +2992,7 @@
     const g = L.flottenGrenze(st, P);
     if (g.max - g.jetzt <= 1 && Number.isFinite(g.max) && hinweis("hq-voll", "Dein Hauptquartier reicht für " + g.max + " Flugzeuge, du hast " + g.jetzt + ". Für mehr baust du es aus.", () => hud.hq)) return;
     if (linien.some((f) => { const w = L.wartung(st, P, f.id); return w && w.inWartungBis; }) && hinweis("wartung", "Ein Flugzeug steht gerade in der Wartung und fliegt nicht. Das passiert regelmäßig. Eine eigene Wartungshalle im Hauptquartier macht es seltener und kürzer.", () => hud.hq)) return;
-    if (linien.length >= 2 && tag >= 5 && !stufeVon("analyse") && hinweis("analyse", "Tipp: Die Analyse-Abteilung im Hauptquartier untersucht eine Strecke und empfiehlt Sitzmix und Preis. Sie schätzt auch neue Linien genauer.", () => hud.hq)) return;
+    if (linien.length >= 2 && tag >= 5 && !stufeVon("analyse") && hinweis("analyse", "Tipp: Die Analyse-Abteilung im Hauptquartier untersucht eine Strecke und empfiehlt die Sitzverteilung. Sie schätzt auch neue Linien genauer.", () => hud.hq)) return;
     // Die Börse erst erklären, wenn man sie auch öffnen kann: ab 20 Flugzeugen (Florian, 2026-12-01).
     if (!stufeVon("finanzen") && !L.abteilungSperre(p, "finanzen") && hinweis("boerse-frei", "Ab " + R.finanzenAbFlotte + " Flugzeugen gibt es die Finanzabteilung, jetzt kannst du sie im Hauptquartier bauen. Sie öffnet die Börse: Du kaufst Anteile von Rivalen, und sie von dir.", () => hud.hq,
       { bilder: [["💹", "Anteile kaufen"], ["🪙", "Dividende"], ["🏆", "ab " + R.mehrheit + " %: übernommen"]] })) return;

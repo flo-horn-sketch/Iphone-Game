@@ -2019,7 +2019,7 @@
       const job = fest?.analyseId && air.analysen?.[fest.analyseId];
       const passt = job && job.plan.a === a && job.plan.b === b && job.plan.typ === best.plan.typ && (job.plan.fid || null) === (best.plan.fid || null);
       const empfehlung = passt && analyseErgebnis(st, aid, fest.analyseId);
-      if (empfehlung) { best.empfehlung = empfehlung; Object.assign(best.plan, { sitze: empfehlung.sitze, ticketpreis: empfehlung.ticketpreis }); }
+      if (empfehlung) { best.empfehlung = empfehlung; best.plan.sitze = empfehlung.sitze; }
       if (fest?.ticketpreis !== undefined) best.plan.ticketpreis = fest.ticketpreis;
       if (fest?.sitze) best.plan.sitze = { ...fest.sitze };
       best.wert = wert(best.plan, best.plan.fid);
@@ -2501,23 +2501,25 @@
     const km = entfernung(plan.a, plan.b), n = TYPEN[plan.typ].sitze;
     const alt = plan.fid && flugzeugVon(a, plan.fid);
     const tage = (alt?.buchungen || []).filter(x => x.tag < tagVon(st) && x.plaetze > 0);
-    const last = tage.length ? tage.reduce((s,x) => s+x.gaeste,0) / tage.reduce((s,x) => s+x.plaetze,0) : 0.8;
     const breite = REGELN.schaetzFehler[stufe] / (1 + 0.2 * tage.length);
     const faktor = 1 + (2 * hash(st.schaetz + paar(plan.a, plan.b)) - 1) * breite;
     const sicht = { pr: paar(plan.a, plan.b) };
     rechnung(st);
-    const basis = ticket(km) * (1 + 0.06 * (niveau(a, "eco") - 1));
     const schritt = 0.12 / stufe;
-    let best = null;
+    const tarifplan = alt?.linie ? { ...plan, ticketpreis: alt.linie.ticketpreis, stufe: alt.linie.stufe } : plan;
+    let best = null, besterGewinn = -Infinity;
+    function bewerten(sitze) {
+      if (!sitzeErlaubt(a, plan.typ, km, sitze)) return;
+      const gewinn = mitSicht(sicht, faktor, () => wirkung(st, aid, { ...tarifplan, sitze }).delta);
+      if (gewinn > besterGewinn) {
+        best = { sitze };
+        besterGewinn = gewinn;
+      }
+    }
     for (let b = 0; b <= (niveau(a, "business") ? 0.6 : 0) + 1e-8; b += schritt) {
       for (let f = 0; f <= (niveau(a, "first") ? 0.25 : 0) + 1e-8; f += schritt) {
         const sitze = sitzPlan(plan.typ, km, Math.round(n*b/(km >= 3000 ? 4 : 2.5)), Math.round(n*f/6.5));
-        if (!sitzeErlaubt(a, plan.typ, km, sitze)) continue;
-        for (let k = 0.55; k <= 2.4; k += schritt) {
-          const ticketpreis = Math.max(1, Math.round(basis*k*(0.92+0.1*last)));
-          const gewinn = mitSicht(sicht, faktor, () => wirkung(st, aid, { ...plan, sitze, ticketpreis }).delta);
-          if (!best || gewinn > best.gewinn) best = { sitze, ticketpreis, gewinn };
-        }
+        bewerten(sitze);
       }
     }
     // Die höchste Stufe prüft rund um die beste Variante jeden einzelnen Premiumplatz.
@@ -2526,12 +2528,7 @@
       for (let b = Math.max(0,start.sitze.business-radius); b <= start.sitze.business+radius; b++) {
         for (let f = Math.max(0,start.sitze.first-2); f <= start.sitze.first+2; f++) {
           const sitze = sitzPlan(plan.typ,km,b,f);
-          if (!sitzeErlaubt(a,plan.typ,km,sitze)) continue;
-          for (const faktorPreis of [0.98, 1, 1.02]) {
-            const ticketpreis = Math.max(1,Math.round(start.ticketpreis*faktorPreis));
-            const gewinn = mitSicht(sicht, faktor, () => wirkung(st,aid,{...plan,sitze,ticketpreis}).delta);
-            if (gewinn > best.gewinn) best = { sitze, ticketpreis, gewinn };
-          }
+          bewerten(sitze);
         }
       }
     }
@@ -2715,7 +2712,7 @@
           optionen.push({id:"preis",preis:ticketpreis,von:Math.round(gewinn-spanne),bis:Math.round(gewinn+spanne),
             text:`Auf ${ticketpreis} senken. Das kann preisbewusste Gäste halten, der Erlös je Ticket sinkt.`});
         }
-        if (niveau(a,"analyse")>0) optionen.push({id:"analyse",text:"Preis und Sitzmix untersuchen lassen"});
+        if (niveau(a,"analyse")>0) optionen.push({id:"analyse",text:"Kabine untersuchen lassen"});
         const hinweis={art:"wettbewerb",stufe,markt,tag:m.tag,fid:f.id,preis,fremdpreis,druck,optionen,gezeigt:!!m.gezeigt};
         if (!beste || hinweis.gezeigt>beste.gezeigt || (hinweis.gezeigt===beste.gezeigt && druck>beste.druck)) beste=hinweis;
       }
@@ -2764,7 +2761,7 @@
       text=`${ort}: Ticketpreis auf deine Entscheidung von ${h.preis} auf ${opt.preis} geändert.`;
     } else if (antwort==="analyse") {
       if (!analyseStarten(st,SPIELER,{...f.linie,typ:f.typ,fid:f.id})) return false;
-      text=`${ort}: Streckenanalyse beauftragt. Dein Ticketpreis bleibt bei ${h.preis}.`;
+      text=`${ort}: Kabinenanalyse beauftragt. Dein Ticketpreis bleibt bei ${h.preis}.`;
     }
     if (h.art==="saison") {
       st.saisonPreisErledigt=h.tag;
@@ -2778,20 +2775,21 @@
     const a = st.airlines[aid], plan = a.analysen?.[id]?.plan, f = flugzeugVon(a, fid);
     if (!plan || !f?.linie || f.typ !== plan.typ || (plan.fid && plan.fid !== fid)
       || paar(f.linie.a, f.linie.b) !== paar(plan.a, plan.b)) return false;
+    if (feld !== "sitze") return false;
     const rat = analyseErgebnis(st, aid, id);
     if (!rat) return false;
-    const vorher=feld==="sitze" ? sitzeVon(a,f) : f.linie.ticketpreis;
-    const ok=feld==="sitze" ? sitzaufteilungSetzen(st,aid,fid,rat.sitze) : feld==="preis" && linienPreisSetzen(st,aid,fid,rat.ticketpreis);
+    const vorher = sitzeVon(a,f);
+    const ok = sitzaufteilungSetzen(st,aid,fid,rat.sitze);
     if (ok && aid===SPIELER) {
       const mix=x=>`${x.eco} Economy, ${x.business} Business, ${x.first} First`;
-      const detail=feld==="sitze" ? `Sitzmix von ${mix(vorher)} auf ${mix(rat.sitze)}` : `Ticketpreis von ${vorher} auf ${rat.ticketpreis}`;
-      assistenzNotieren(st,`${streckenName(f.linie.a,f.linie.b)}: ${detail} auf deine Bestätigung übernommen.`);
+      assistenzNotieren(st,`${streckenName(f.linie.a,f.linie.b)}: Sitzmix von ${mix(vorher)} auf ${mix(rat.sitze)} übernommen.`);
     }
     return ok;
   }
   function analyseErgebnis(st, aid, id) {
     const job = st.airlines[aid].analysen?.[id];
     if (!job || tagVon(st) < job.fertig) return null;
+    if (job.ergebnis && "ticketpreis" in job.ergebnis) delete job.ergebnis;
     return job.ergebnis ||= linienEmpfehlung(st, aid, job.plan);
   }
   function betriebsZeit(a, f, zeit) {
