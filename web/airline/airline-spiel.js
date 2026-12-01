@@ -1563,6 +1563,26 @@
     for (const f of p.flotte) if (f.linie) (g[streckeSchluessel(f.linie)] = g[streckeSchluessel(f.linie)] || []).push(f);
     return Object.values(g).filter((x) => x.length > 1);
   }
+  function preissteuerungFenster() {
+    const a = ich(), ps = a.preissteuerung, aktiv = !!ps?.aktiv;
+    const maerkte = Object.entries(L.rechnung(st).angebote).filter(([, es]) =>
+      es.some(e => e.aid === P) && es.some(e => e.aid !== P));
+    const aktualisieren = () => { speichern(); zeigeFlotte(); preissteuerungFenster(); };
+    fenster("preissteuerung", "Automatische Flugpreise", "Analysegenauigkeit " + genauigkeit(), [
+      el("small", { class: "blass", text: "Dein Team prüft jede Linie wöchentlich. Du siehst hier jede automatische Änderung." }),
+      el("button", { class: "hauptknopf", text: aktiv ? "Preissteuerung ausschalten" : "Preissteuerung aktivieren",
+        onclick: () => { L.preissteuerungSetzen(st, P, !aktiv); aktualisieren(); } }),
+      aktiv && maerkte.length ? el("div", { class: "spaltentitel", text: "Strecken mit Konkurrenz" }) : null,
+      aktiv && maerkte.length ? el("small", { class: "blass", text: "Wähle je Strecke eine Regel. Bis dahin gilt dein Preis. Ertragsorientiert senkt das Team nur bei freien Sitzen, zusätzlichen Gästen und höherem Gewinn." }) : null,
+      aktiv ? maerkte.map(([markt, es]) => el("div", { class: "an-block" },
+        el("b", { text: strecke2(es[0].a, es[0].b) }),
+        el("div", { class: "segment" }, [["halten", "Preis halten"], ["ertrag", "Ertragsorientiert"]].map(([regel, text]) =>
+          el("button", { class: ps.regeln[markt] === regel ? "an" : "", "aria-pressed": String(ps.regeln[markt] === regel),
+            text, onclick: () => { L.preisregelSetzen(st, P, markt, regel); aktualisieren(); } }))))) : null,
+      (st.assistenzVerlauf || []).filter(e => e.text.startsWith("Preissteuerung · ")).slice().reverse().map(e =>
+        el("div", { class: "an-block" }, el("b", { text: "Änderungen an Tag " + e.tag }), el("small", { text: e.text.slice("Preissteuerung · ".length) }))),
+    ], { klasse: "fenster-klein" });
+  }
   function zeigeFlotte(nurGleiche) {
     const p = ich(), rg = L.rechnung(st);
     // Der Filter bleibt an, solange die Flotte offen ist (auch wenn die Uhr sie neu baut).
@@ -1612,6 +1632,8 @@
     tafel("flotte", "Deine Flotte", p.flotte.length + " von " + flotteMaxText(L.flottenGrenze(st, P).max) + " Flugzeugen · zusammen " + geld(summe, true) + " am Tag",
       el("button", { class: "hauptknopf", onclick: () => neueLinie() }, "+ Neue Linie"),
       p.flotte.length >= L.flottenGrenze(st, P).max ? el("button", { class: "nebenknopf", text: "🏢 Flotte voll: Hauptquartier ausbauen", onclick: () => kaufFenster("hq") }) : null,
+      L.preissteuerungFrei(p) ? el("button", { class: "nebenknopf", text: "Automatische Flugpreise · " + (p.preissteuerung?.aktiv ? "Ein" : "Aus"), onclick: preissteuerungFenster })
+        : el("small", { class: "blass mini", text: "Automatische Flugpreise ab Zentrale und " + L.PREISSTEUERUNG_AB + " Flugzeugen" }),
       gruppen.length ? el("button", { class: "rz-filter gs-filter" + (ui.nurGleiche ? " an" : ""), onclick: () => zeigeFlotte(!ui.nurGleiche) },
         el("i"), "Gleiche Strecken · " + gruppen.length) : null,
       liste.length ? null : el("div", { class: "hinweis", text: "Noch kein Flugzeug. Lege eine Linie an, das Flugzeug kaufst du dabei gleich mit." }),
@@ -2008,6 +2030,7 @@
     assistenzGezeigt.add(schluessel);
     const s = strecke2(f.linie.a, f.linie.b);
     const text = k.art === "wettbewerb" ? "Ein Rivale fliegt jetzt auch " + s + ", ab " + k.fremdpreis + " €. Wie reagierst du?"
+      : k.art === "saison" ? k.saison + ": Dein Team empfiehlt einen neuen Ticketpreis für " + s + "."
       : s + (k.last >= 0.75 ? " ist seit Tagen fast voll." : " ist seit Tagen halb leer.") + " Dein Team hat Vorschläge.";
     const m = el("button", { class: "meldung chance", onclick: () => { m.remove(); assistenzFenster(k); } }, el("span", { class: "chance-text", text }), el("span", { class: "chance-los", text: "Ansehen" }));
     feld.append(m);
@@ -2020,13 +2043,14 @@
     wahl = wahl || "halten";
     const detail = (o) => o.id === "halten" ? "Nichts ändert sich."
       : o.id === "analyse" ? "Dauert " + (stufe === 3 ? "einen Tag" : "zwei Tage") + ". Dein Preis bleibt so lange."
+      : k.art === "saison" ? "Bisher " + k.preis + " € · für die laufende Saison empfohlen."
       : o.id === "preis" ? "Von " + k.preis + " € auf " + o.preis + " €. Geschätzt " + geldSpanne(o.von, o.bis) + " am Tag."
       : (o.kosten > 0 ? "Kostet " + geld(o.kosten) : o.kosten < 0 ? "Bringt einmalig " + geld(-o.kosten) : "Kostet nichts") + ". Geschätzt " + geldSpanne(o.von, o.bis) + " am Tag.";
-    const kurzText = (o) => (o.id === "preis" ? "Preis auf " + o.preis + " € senken" : o.text);
+    const kurzText = (o) => (o.id === "preis" && k.art !== "saison" ? "Preis auf " + o.preis + " € senken" : o.text);
     const gewaehlt = k.optionen.find((o) => o.id === wahl) || k.optionen[0];
     const zuTeuer = gewaehlt.kosten > p.geld;
-    fenster("assistenz", k.art === "wettbewerb" ? "Ein Rivale auf " + s : "Kapazität auf " + s,
-      k.art === "wettbewerb" ? "Dein Preis " + k.preis + " € · der günstigste Rivale " + k.fremdpreis + " €" : "Die letzten Tage " + Math.round(k.last * 100) + " % besetzt · " + L.TYPEN[f.typ].name, [
+    fenster("assistenz", k.art === "wettbewerb" ? "Ein Rivale auf " + s : k.art === "saison" ? "Saisonpreis für " + s : "Kapazität auf " + s,
+      k.art === "wettbewerb" ? "Dein Preis " + k.preis + " € · der günstigste Rivale " + k.fremdpreis + " €" : k.art === "saison" ? k.saison + " · " + (k.steigt ? "mehr" : "weniger") + " Nachfrage als in der Vorsaison" : "Die letzten Tage " + Math.round(k.last * 100) + " % besetzt · " + L.TYPEN[f.typ].name, [
         el("div", { class: "as-liste" }, k.optionen.map((o) => el("button", { class: "wahl as-wahl" + (o.id === gewaehlt.id ? " an" : ""), onclick: () => assistenzFenster(k, o.id) },
           el("span", { class: "as-punkt" }),
           el("span", { class: "mitte" }, el("b", { text: kurzText(o) }), el("span", { text: detail(o) }))))),
@@ -2471,7 +2495,12 @@
       // Versteigerungen anderswo: nur in Gegenden, in denen du fliegst, sonst wären es zu viele.
       || (m.art === "ausbau" && m.offen && regionen.has(L.STADT[m.stadt].r))).filter((m) => m.art !== "ziel");
     if (!wichtig.length) return;
+    const preisinfo = wichtig.find(m => m.art === "assistenz" && m.text.startsWith("Preissteuerung"));
     const m = wichtig[wichtig.length - 1];
+    if (preisinfo && !["mahnung", "letzte", "uebernahme"].includes(m.art)) {
+      meldung("Preissteuerung: Neue Informationen zu deinen Strecken.", () => { if (!ui.modal) preissteuerungFenster(); });
+      return;
+    }
     if (["mahnung", "letzte", "aktienkauf"].includes(m.art)) ton("warnung");
     if (m.art === "ausbau" && m.offen && L.ausschreibung(st, m.stadt)) { meldung("🏗 " + m.text + " Antippen.", () => { if (!ui.modal) zeigeFlughafen(m.stadt); }); return; }
     if (m.art === "marktbeobachtung") { const f = ich().flotte.find((x) => x.linie && paarVon(x.linie) === m.markt); meldung("⚔️ " + m.text + (f ? " Antippen." : ""), () => { if (f && !ui.modal) zeigeLinie(f.id); }); return; }

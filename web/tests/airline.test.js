@@ -1754,3 +1754,90 @@ test("Feriennachfrage, Flughafengröße und Saisonhinweis passen zur Strecke", (
   assert.equal(L.flughafenNachfrage(st, "innsbruck", 22).hochsaison, "Winter");
   assert.equal(L.flughafenNachfrage(st, "frankfurt", 8).hochsaison, null);
 });
+
+test("Saisonpreise und Umsteiger auf Frankfurt–Palma tragen eine feste A320-Flotte", () => {
+  function markt(anzahl, mitZubringer, tarif) {
+    const st = neu({ drehkreuz: "frankfurt" }), ids = [];
+    for (const a of Object.values(st.airlines)) a.flotte = [];
+    Object.assign(st.airlines[P], { geld: 2e8, gates: 15, hq: 5 });
+    function linie(ziel, typ, ticketpreis) {
+      const r = L.linieAnlegen(st, P, { a: "frankfurt", b: ziel, pa: "gate", pb: "gate", typ, ticketpreis });
+      assert.ok(r.ok);
+      return r.fid;
+    }
+    for (let i = 0; i < anzahl; i++) ids.push(linie("palma", "a320", tarif));
+    if (mitZubringer) for (const [ziel, preis] of [["hamburg", 65], ["berlin", 75], ["stockholm", 110]])
+      linie(ziel, "a220", preis);
+    return { st, ids };
+  }
+  function woche({ st, ids }, start) {
+    let pax = 0, sitze = 0, umsteiger = 0, beste = 0;
+    for (let i = start; i < start + 7; i++) {
+      st.zeit = i;
+      L.geaendert(st);
+      const fluege = ids.map(id => L.rechnung(st).linien[id]);
+      beste = Math.max(beste, Math.min(...fluege.map(e => e.auslastung)));
+      for (const e of fluege) { sitze += 2 * e.kap; pax += e.gaeste; umsteiger += e.umsteiger; }
+    }
+    return { last: pax / sitze, beste, umsteiger };
+  }
+  const direkt = woche(markt(2, false, 251), 7), netz = woche(markt(2, true, 251), 7);
+  assert.equal(direkt.umsteiger, 0);
+  assert.ok(netz.umsteiger > 0 && netz.last > direkt.last && netz.beste > 0.999);
+  assert.ok(woche(markt(1, true, 251), 21).last > 0.9);
+  for (const [zeit, tarif, steigt] of [[7, 188, true], [21, 350, false]]) {
+    const { st, ids } = markt(2, true, tarif);
+    st.zeit = zeit;
+    L.geaendert(st);
+    const h = L.assistenzHinweis(st);
+    assert.equal(h.art, "saison");
+    const neu = h.optionen.find(o => o.id === "preis").preis;
+    assert.equal(neu > tarif, steigt);
+    assert.ok(L.assistenzHinweisGezeigt(st, h));
+    const geladen = L.laden(JSON.stringify(st));
+    assert.equal(L.flugzeugVon(geladen.airlines[P], ids[0]).linie.ticketpreis, tarif);
+    assert.ok(L.assistenzAntwort(geladen, h, "preis"));
+    assert.equal(L.flugzeugVon(geladen.airlines[P], ids[0]).linie.ticketpreis, neu);
+    assert.equal(L.assistenzHinweis(geladen), null);
+  }
+  const {st} = markt(1, false, 251);
+  assert.ok(L.summe(L.grundNachfrage(st, "frankfurt", "london", 8)) >
+    L.summe(L.grundNachfrage(st, "frankfurt", "moskau", 8)));
+});
+
+test("Preissteuerung ist optional, respektiert Marktentscheidungen und schützt vor wiederholtem Unterbieten", () => {
+  const st = neu({ drehkreuz: "frankfurt", gegner: "leicht" }), a = st.airlines[P];
+  Object.assign(a, { hq: 3, gates: 10, geld: 1e8 });
+  for (const x of Object.values(st.airlines)) x.flotte = [];
+  const plan = { a: "frankfurt", b: "palma", typ: "a320", ticketpreis: 150, pa: "gate", pb: "gate" };
+  const markt = L.paar(plan.a, plan.b);
+  const { fid } = L.linieAnlegen(st, P, plan), f = L.flugzeugVon(a, fid);
+  const r = st.airlines.r1;
+  Object.assign(r, { hq: 3, gates: 10, geld: 1e8 });
+  assert.ok(L.linieAnlegen(st, r.id, { ...plan, ticketpreis: 130 }).ok);
+  for (const air of [a, r]) {
+    while (air.flotte.length < 34) air.flotte.push({ ...air.flotte[0], id: air.id + air.flotte.length, linie: null });
+    assert.equal(L.preissteuerungSetzen(st, air.id, true), false);
+    air.flotte.push({ ...air.flotte[0], id: air.id + "35", linie: null });
+  }
+  assert.ok(L.preissteuerungSetzen(st, P, true));
+  st.zeit = 7; L.geaendert(st); L.autopreiseTag(st);
+  assert.equal(f.linie.ticketpreis, 150);
+  assert.deepEqual(a.preissteuerung.offen, [markt]);
+  assert.ok(r.preissteuerung.aktiv);
+  assert.ok(L.preisregelSetzen(st, P, markt, "halten"));
+  st.zeit++; L.geaendert(st); L.autopreiseTag(st);
+  assert.equal(f.linie.ticketpreis, 150);
+  assert.ok(L.preisregelSetzen(st, P, markt, "ertrag"));
+  st.zeit++; L.geaendert(st); L.autopreiseTag(st);
+  assert.ok(f.linie.ticketpreis > 150 && f.linie.ticketpreis <= 165);
+  assert.equal(st.assistenzVerlauf.at(-1).tag, L.tagVon(st));
+  assert.match(st.assistenzVerlauf.at(-1).text, /150 → 165 €/);
+  const nachher = f.linie.ticketpreis;
+  for (let i=0; i<6; i++) { st.zeit++; L.geaendert(st); L.autopreiseTag(st); }
+  assert.equal(f.linie.ticketpreis, nachher);
+  assert.ok(L.preissteuerungSetzen(st, P, false));
+  const geladen = L.laden(JSON.stringify(st));
+  assert.equal(geladen.airlines[P].preissteuerung.aktiv, false);
+  assert.equal(geladen.airlines[P].preissteuerung.regeln[markt], "ertrag");
+});
