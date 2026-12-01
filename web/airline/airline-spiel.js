@@ -876,7 +876,7 @@
 
   // ---------- Flughafen von oben ----------
   // Gezeichnet aus den echten Zahlen: Nach einem Ausbau sind mehr Gates und Stellplätze zu sehen (Florian, 2026-11-29).
-  // Wer hier seine Homebase hat, bekommt einen eigenen Arm am Terminal (Florian, 2026-12-01): Dach in der Farbe der
+  // Wer hier seine Homebase hat (höchstens eine Airline), bekommt einen eigenen Arm am Terminal (Florian, 2026-12-01): Dach in der Farbe der
   // Airline, goldener Rand heißt deins, Gates links und rechts, vorne die Baustelle für das nächste Gate.
   // Gezeichnet wird in doppelter Größe (784 x 256), angezeigt in 392 x 128.
   function draufsicht(stadt, opt) {
@@ -890,10 +890,9 @@
     const schrift = (x, y, t, p) => svg.append(sv("text", Object.assign({ x, y, text: t, "font-family": "Outfit, system-ui, sans-serif" }, p)));
     rect(12, 8, VW - 24, 32, { rx: 8, fill: "#1E3448", stroke: "rgba(160,200,230,.35)" });
 
-    // Wer hat hier seine Homebase? Du rechts, Rivalen links. Passt ein Arm nicht mehr hin, stehen seine Gates in der Reihe.
+    // Wer hat hier seine Homebase? Je Flughafen nur eine Airline (Florian, 2026-12-01): ihr Arm steht rechts am Terminal.
     const v6 = st.version === 6;
-    const heimat = v6 ? st.reihenfolge.filter((aid) => { const a = airlineVon(aid); return a && !a.weg && a.basis === stadt && a.gates > 0; }) : [];
-    heimat.sort((x, y) => (x === P) - (y === P));
+    const heimat = v6 ? st.reihenfolge.filter((aid) => { const a = airlineVon(aid); return a && !a.weg && a.basis === stadt && a.gates > 0; }).slice(0, 1) : [];
     const armMass = (n) => {
       const finger = n <= 10 ? 1 : n <= 40 ? 2 : 3;
       const proFinger = Math.ceil(n / finger);
@@ -904,12 +903,12 @@
       return { finger, proFinger, gh, gw, fw, breite: finger * fw + (finger - 1) * 20 };
     };
     const arme = [];
-    let links = 16, rechts = VW - 16;
-    for (const aid of heimat.slice().reverse()) {   // erst du (rechts), dann die Rivalen von links
-      const a = airlineVon(aid), m = armMass(a.gates);
+    const links = 16;
+    let rechts = VW - 16;
+    for (const aid of heimat) {
+      const m = armMass(airlineVon(aid).gates);
       if (rechts - links - m.breite - 22 < 150) continue;
-      if (aid === P) { arme.push({ aid, x0: rechts - m.breite, m }); rechts -= m.breite + 22; }
-      else { arme.push({ aid, x0: links, m }); links += m.breite + 22; }
+      arme.push({ aid, x0: rechts - m.breite, m }); rechts -= m.breite + 22;
     }
     const mitArm = new Set(arme.map((x) => x.aid));
     const geteilt = liste.gate.filter((x) => !(mitArm.has(x.aid || x.eigentuemer) && !x.reserviert && airlineVon(x.aid || x.eigentuemer).basis === stadt));
@@ -1003,13 +1002,13 @@
     else if (L.istVoll(st, id)) bau = "Voll seit " + fh.vollTage + " " + (fh.vollTage === 1 ? "Tag" : "Tagen") + ". Nach " + L.REGELN.ausbauTage + " Tagen wird ausgebaut.";
     else bau = fh.ausbau ? fh.ausbau + "-mal ausgebaut. Wird es wieder voll, kommt noch mehr dazu." : "Bleibt es " + L.REGELN.ausbauTage + " Tage voll, wird ausgebaut: 1 Gate und 2 Stellplätze mehr.";
     const basis = p.basis === id;
-    const heimatVon = st.reihenfolge.filter((aid) => aid !== P && !airlineVon(aid).weg && airlineVon(aid).basis === id);
+    const heimatVon = st.reihenfolge.filter((aid) => aid !== P && !airlineVon(aid).weg && airlineVon(aid).basis === id).slice(0, 1);
     let dkTeil;
     if (basis) {
       const fs = L.flugsteig(st, P);
       dkTeil = [el("span", { class: "plus", text: "🛫 Deine Homebase: eigener Flugsteig mit " + fs.gates + " Gates, " + fs.belegt + " belegt, ohne Miete. Gäste steigen hier zwischen deinen Linien um." }),
         el("button", { class: "nebenknopf hq-oeffnen", onclick: () => hqFenster("zentrale") }, "🏢 Hauptquartier öffnen")];
-    } else dkTeil = heimatVon.length ? el("span", { class: "blass" }, "Homebase von ", heimatVon.slice(0, 3).map((aid) => chipAirline(aid))) : null;
+    } else dkTeil = heimatVon.length ? el("span", { class: "blass" }, "Homebase von ", heimatVon.map((aid) => chipAirline(aid))) : null;
     const aus = L.ausschreibung(st, id);
     const noch = aus ? aus.bis - L.tagVon(st) : 0;
     tafel("flughafen", c.name, KLASSE[c.k] + " · " + L.KONTINENTE[c.r] + (basis ? " · deine Homebase" : ""),
@@ -2580,21 +2579,24 @@
   // die großen Flughäfen und Weltdrehkreuze aus dem Rechenkern (drehkreuzWahl), die echte Heimat der Airline ist vorgewählt.
   function homebaseWahl() {
     leeren();
-    const w = L.drehkreuzWahl(startWahl.airline), A = L.AIRLINES[startWahl.airline];
-    if (!w.orte.includes(startWahl.basis)) startWahl.basis = w.vorauswahl || w.orte[0];
+    // Je Flughafen nur eine Homebase (Florian, 2026-12-01): Wo ein Rivale sitzt, steht sein Name und man kann dort nicht starten.
+    const w = L.drehkreuzWahl(startWahl.airline, startWahl.name), A = L.AIRLINES[startWahl.airline];
+    if (!w.orte.includes(startWahl.basis) || w.vergeben[startWahl.basis]) startWahl.basis = w.vergeben[w.vorauswahl] ? w.orte.find((id) => !w.vergeben[id]) : w.vorauswahl;
     let region = L.STADT[startWahl.basis].r;
     const regionen = Object.keys(L.KONTINENTE).filter((r) => w.orte.some((id) => L.STADT[id].r === r));
     const seite = el("div", { class: "seite start-seite" });
     const zeichnen = () => {
       const c = L.STADT[startWahl.basis];
-      const orte = w.orte.filter((id) => L.STADT[id].r === region).sort((x, y) => (y === w.vorauswahl) - (x === w.vorauswahl) || L.STADT[y].k - L.STADT[x].k || name(x).localeCompare(name(y), "de"));
+      const orte = w.orte.filter((id) => L.STADT[id].r === region).sort((x, y) => (y === w.vorauswahl) - (x === w.vorauswahl) || !!w.vergeben[x] - !!w.vergeben[y] || L.STADT[y].k - L.STADT[x].k || name(x).localeCompare(name(y), "de"));
       seite.replaceChildren(
         el("button", { class: "kachel rundknopf zurueck-knopf", onclick: airlineWahl, "aria-label": "Zurück", text: "◀" }),
-        el("h1", {}, "Wo ist deine Homebase?", el("small", { text: "Dein einziges Drehkreuz, für das ganze Spiel. Hier stehen dein Hauptquartier und dein eigener Flugsteig." })),
+        el("h1", {}, "Wo ist deine Homebase?", el("small", { text: "Dein einziges Drehkreuz, für das ganze Spiel. Je Flughafen hat nur eine Airline ihre Homebase." })),
         el("div", { class: "aw-reihe hw-reihe" },
           el("div", { class: "hw-links" },
             el("div", { class: "segment klein" }, regionen.map((r) => el("button", { class: r === region ? "an" : "", text: L.KONTINENTE[r], onclick: () => { region = r; zeichnen(); } }))),
-            el("div", { class: "hw-gitter" }, orte.map((id) => el("button", { class: "hw-ort" + (id === startWahl.basis ? " an" : ""), "data-ort": id, onclick: () => { startWahl.basis = id; zeichnen(); } },
+            el("div", { class: "hw-gitter" }, orte.map((id) => w.vergeben[id]
+              ? el("button", { class: "hw-ort vergeben", "data-ort": id, disabled: true, "aria-disabled": "true" }, el("b", { text: name(id) }), el("small", { text: "vergeben · " + w.vergeben[id] }))
+              : el("button", { class: "hw-ort" + (id === startWahl.basis ? " an" : ""), "data-ort": id, onclick: () => { startWahl.basis = id; zeichnen(); } },
               el("b", { text: name(id) }), el("small", { text: id === w.vorauswahl ? "Heimat von " + A.name : KLASSE[L.STADT[id].k] }))))),
           el("div", { class: "aw-vorschau hw-vorschau" },
             el("b", { class: "hw-name", text: c.name }),
