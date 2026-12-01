@@ -26,6 +26,12 @@ Diese Datei ist der komplette Auftrag. Bitte alles hier lesen und dann die Bilde
 |---|---|---|
 | `air-start.png` | 1536 × 1024 | Blick aus einem großen Terminalfenster auf ein Vorfeld bei Nacht: mehrere Flugzeuge an Gates, Lichter, ein Tower, in der Ferne startet ein Flugzeug. Eher dunkel und ruhig, weil Text darüber liegt. |
 
+### 1b. Sperrbildschirm „Gerade im Umbau“ (neu)
+
+| Datei | Größe | Prompt |
+|---|---|---|
+| `air-umbau.png` | 1536 × 1024 | Nächtliche Flugzeughalle: ein Flugzeug steht mit offenen Triebwerksabdeckungen im Hangar, davor Arbeitsbühnen, Werkzeugwagen und warmes goldenes Arbeitslicht. Eher dunkel und ruhig, weil Text darüber liegt. |
+
 ### 3. Die zwölf Flugzeugtypen (echte Typen, Seitenansicht, schlichter Hintergrund)
 
 Die Bilder erscheinen groß im Flugzeug-Store und klein im Linien-Editor. Flugzeug groß und mittig, von der Seite, leicht schräg, schlichter heller Himmel als Hintergrund. Der Typ soll gut erkennbar sein. Alle in derselben neutralen Lackierung: weiß mit goldenem Streifen und nachtblauem Leitwerk, ohne Logo und ohne Schrift. Die bisherigen Dateinamen bleiben.

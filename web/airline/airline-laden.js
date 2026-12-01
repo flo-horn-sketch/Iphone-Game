@@ -42,8 +42,67 @@
     try { if (localStorage.getItem("luftlinie-entwickler") === "1") return true; } catch (e) { /* egal */ }
     return false;
   }
-  if (!alsApp() || !("caches" in window)) { fertig(); return; }
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register(new URL("sw.js", basis).href).catch(() => {});
+  // ---------- Sperre "Gerade im Umbau" ----------
+  // Schalter: web/sperre.json ("gesperrt": true oder false). Kommt immer frisch aus dem Netz.
+  // Ohne Netz gilt der zuletzt bekannte Zustand (gemerkt in "luftlinie-sperre"), so bleibt die Sperre auch offline.
+  const SPERRE = "luftlinie-sperre";
+  let sperrSchirm = null;
+  function sperreHolen() {
+    return fetch(adresse("sperre.json") + "?t=" + Date.now(), { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : (r.status === 404 ? { gesperrt: false } : null)))
+      .catch(() => null);
+  }
+  async function sperrePruefen() {
+    let s = await sperreHolen();
+    if (s) { try { if (s.gesperrt) localStorage.setItem(SPERRE, JSON.stringify(s)); else localStorage.removeItem(SPERRE); } catch (e) { /* egal */ } }
+    else { try { s = JSON.parse(localStorage.getItem(SPERRE)); } catch (e) { s = null; } }
+    if (!s || !s.gesperrt) return false;
+    sperreZeigen(s);
+    return true;
+  }
+  function sperreZeigen(s) {
+    const css = document.createElement("style");
+    css.textContent = `
+.sperre { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 0%, #1d3a58 0%, #0B1622 72%); color: #EAF2F8; font-family: Outfit, "Avenir Next", system-ui, sans-serif; text-align: center;
+  padding: calc(20px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left)); box-sizing: border-box;
+  -webkit-user-select: none; user-select: none; }
+.sperre .bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .32; pointer-events: none; }
+.sperre > :not(.bg) { position: relative; }
+.sperre .logo { width: 76px; height: 76px; border-radius: 18px; box-shadow: 0 8px 28px rgba(0,0,0,.55); }
+.sperre .marke { font-size: 12px; font-weight: 600; letter-spacing: 3px; text-transform: uppercase; color: #F2C14E; }
+.sperre h1 { margin: -6px 0 0; font-size: 30px; font-weight: 800; letter-spacing: .5px; }
+.sperre p { margin: 0; max-width: 440px; font-size: 14px; line-height: 1.4; color: #9FB4C4; }
+.sperre .baustelle { width: 180px; height: 6px; border-radius: 3px; overflow: hidden;
+  background: repeating-linear-gradient(-45deg, #F2C14E 0 10px, #0B1622 10px 20px); background-size: 28px 28px; animation: sperreBand 1.2s linear infinite; opacity: .85; }
+@keyframes sperreBand { to { background-position: 28px 0; } }
+.sperre .gesichert { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: #EAF2F8; background: rgba(9,18,28,.7);
+  border: 1px solid rgba(160,200,230,.22); border-radius: 12px; padding: 6px 12px; }
+.sperre .gesichert i { width: 8px; height: 8px; border-radius: 50%; background: #4ADE80; box-shadow: 0 0 6px #4ADE80; }
+@media (max-height: 360px) { .sperre { gap: 10px; } .sperre .logo { width: 58px; height: 58px; } .sperre h1 { font-size: 26px; } }`;
+    document.head.appendChild(css);
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+    // Hintergrundbild: eigenes Umbau-Bild, sonst das Startbild, sonst nur der Farbverlauf.
+    const bg = el("img", "bg"); bg.alt = "";
+    const bilder = ["grafiken/air-umbau.png", "grafiken/air-start.png"];
+    bg.onerror = () => { bilder.shift(); if (bilder.length) bg.src = adresse(bilder[0]); else bg.remove(); };
+    bg.src = adresse(bilder[0]);
+    const logo = el("img", "logo"); logo.src = adresse("app-icon-180.png"); logo.alt = ""; logo.onerror = () => logo.remove();
+    const gesichert = el("div", "gesichert"); gesichert.append(el("i"), document.createTextNode(s.hinweis || "Deine Spielstände bleiben erhalten."));
+    sperrSchirm = el("div", "sperre");
+    sperrSchirm.append(bg, logo, el("div", "marke", "Airlines"), el("h1", "", s.titel || "Gerade im Umbau"),
+      el("div", "baustelle"), el("p", "", s.text || "Wir arbeiten gerade an Airlines. Bald geht es weiter."), gesichert);
+    const dazu = () => document.body.appendChild(sperrSchirm);
+    if (document.body) dazu(); else document.addEventListener("DOMContentLoaded", dazu);
+    // Wird die Sperre aufgehoben: von selbst neu starten (beim Zurückkehren in die App und jede Minute).
+    const nachsehen = () => sperreHolen().then((n) => {
+      if (!n || n.gesperrt) return;
+      try { localStorage.removeItem(SPERRE); } catch (e) { /* egal */ }
+      location.reload();
+    });
+    setInterval(nachsehen, 60000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) nachsehen(); });
+  }
 
   const lesen = () => { try { return JSON.parse(localStorage.getItem(STAND)) || null; } catch (e) { return null; } };
   const merken = (s) => { try { localStorage.setItem(STAND, JSON.stringify(s)); } catch (e) { /* egal */ } };
@@ -193,5 +252,19 @@
       }
     } catch (e) { /* ohne Netz bleibt es beim neutralen Flugzeug */ }
   };
-  pruefen().catch(() => { weg(); fertig(); });
+  // Erst die Sperre prüfen (sperre.json, siehe dort). Ist Airlines gesperrt, startet das Spiel gar nicht erst.
+  // Spielstände werden dabei weder gelesen noch geschrieben.
+  sperrePruefen().then((gesperrt) => {
+    if (gesperrt) return;
+    if (!alsApp() || !("caches" in window)) { fertig(); return; }
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register(new URL("sw.js", basis).href).catch(() => {});
+    pruefen().catch(() => { weg(); fertig(); });
+  });
+  // Läuft das Spiel schon und Airlines wird inzwischen gesperrt: beim Zurückkehren in die App neu starten,
+  // dann erscheint der Sperrbildschirm (das Spiel hat beim Verlassen schon gespeichert).
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden || sperrSchirm) return;
+    sperreHolen().then((s) => { if (s && s.gesperrt) location.reload(); });
+  });
+
 })();
