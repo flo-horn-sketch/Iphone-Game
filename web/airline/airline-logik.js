@@ -1262,6 +1262,11 @@
   // So viele Gäste einer Linie zählen in einer Stadt zu deren Reisenden (Umsteiger am eigenen Drehkreuz nicht).
   const zaehltIn = (e, c) => summe(e.roh) - ((c === e.a ? e.um.hub.a : e.um.hub.b) ? summe(e.umRoh) : 0);
 
+  // In der Homebase-Fassung sind die Landegebühren um 30 % niedriger.
+  function landegebuehr(st, ort) {
+    return REGELN.gebuehr[STADT[ort].k] * (st.version === 6 ? 0.70 : 1);
+  }
+
   // Das Angebot eines Flugzeugs auf seiner Linie: Plätze, Anziehung, feste Kosten.
   function angebotVon(st, aid, f) {
     const a = st.airlines[aid], l = f.linie;
@@ -1286,7 +1291,7 @@
     const geb = ort => {
       const rabatt=eigenesDrehkreuz(st, ort, aid) ? REGELN.drehkreuzRabatt : standortVorrecht(st,aid,ort) ? STANDORT.rabatt : 0;
       const regional=0.25*Math.min(1,(vorteil.stationen[ort]||0)/12);
-      return REGELN.gebuehr[STADT[ort].k]*(1-Math.max(rabatt,regional));
+      return landegebuehr(st, ort)*(1-Math.max(rabatt,regional));
     };
     if (vorteil.typ==="Premium" && a.sterne>=4 && (eigenesDrehkreuz(st, l.a, aid) || eigenesDrehkreuz(st, l.b, aid))) {
       e.att.geschaeft*=1.06;
@@ -1683,8 +1688,8 @@
     if (air.hq) {
       const menu = niveau(air, "kueche");
       e.kosten.essen = 2 * (eco + 1.7*business + 2.5*first) * [0.8,1.4,2.5,5,9,13][menu];
-      e.kosten.kerosin *= 1 - [0,0.03,0.06,0.10][niveau(air, "tanklager")];
-      e.kosten.technik *= 1 - [0,0.03,0.06,0.10][niveau(air,"wartung")];
+      e.kosten.kerosin *= 1 - betriebsRabatt.tanklager[niveau(air, "tanklager")];
+      e.kosten.technik *= 1 - betriebsRabatt.wartung[niveau(air,"wartung")];
     }
     e.kostenSumme = e.kosten.kerosin + e.kosten.gebuehr + e.kosten.crew + e.kosten.technik + e.kosten.miete + e.kosten.essen;
     e.gewinn = e.einnahmen - e.kostenSumme;
@@ -2294,12 +2299,14 @@
     wartung: ["Eigene Werkstatt verkürzt den Ausfall.", "Mehr Zeit zwischen Werkstattbesuchen.", "Kürzere Wartung und niedrigere Technikkosten."],
     schulung: ["Grundkurs für das Kabinenpersonal.", "Vertiefte Serviceschulung.", "Fortgeschrittenes Training für die Kabinencrew."],
   };
+  const betriebsRabatt = { tanklager: [0, 0.13, 0.18, 0.22], wartung: [0, 0.05, 0.08, 0.11] };
   const abteilungsNamen = { eco: "Economy", business: "Business", first: "First", kueche: "Küche", analyse: "Analyse", finanzen: "Finanzen", tanklager: "Tanklager", wartung: "Wartung", schulung: "Schulung" };
   const ABTEILUNGEN = Object.fromEntries(Object.entries(sitzTexte).map(([id, texte]) => {
-    const basis = { eco: 150000, business: 350000, first: 650000, analyse: 50000, finanzen: 150000, tanklager: 500000, wartung: 500000, schulung: 150000, kueche: 200000 }[id];
+    const basis = { eco: 150000, business: 350000, first: 650000, analyse: 50000, finanzen: 150000, tanklager: 300000, wartung: 420000, schulung: 150000, kueche: 200000 }[id];
     return [id, { name: abteilungsNamen[id], stufen: texte.map((text, i) => ({
-      text, preis: !i && id === "eco" ? 0 : basis * 2 ** i, unterhalt: !i && id === "eco" ? 0 : basis * (i + 1) / 100,
-      abHq: Math.min(5, i + (id === "first" ? 3 : ["business", "tanklager", "wartung", "schulung"].includes(id) ? 2 : 1)),
+      text: betriebsRabatt[id] ? text + " " + Math.round(100 * betriebsRabatt[id][i+1]) + " % weniger " + (id === "tanklager" ? "Kerosinkosten." : "Technikkosten.") : text,
+      preis: !i && id === "eco" ? 0 : basis * 2 ** i, unterhalt: !i && id === "eco" ? 0 : basis * (i + 1) / 100,
+      abHq: Math.min(5, i + (id === "first" ? 3 : ["business", "schulung"].includes(id) ? 2 : 1)),
     })) }];
   }));
   function niveau(a, id) { return a.abteilungen?.[id] ?? (id === "eco" ? 1 : 0); }
@@ -2845,6 +2852,26 @@
   }
   const gateKosten = a => STADT[a.basis].k === 3 ? 300000 : 150000;
   const gateUnterhalt = a => REGELN.miete.gate[STADT[a.basis].k] * 0.30;
+  // Konservative Kaufentscheidung: Nur direkt vermiedene Kosten zählen. Zusätzliche Flüge
+  // durch kürzere Wartung können bei einem gut gebuchten Netz weiteren Ertrag bringen.
+  function betriebsAusbau(st, aid) {
+    const a = st.airlines[aid];
+    if (!a.hq || a.geld < 650000) return null;
+    const linien = rechnung(st).linien;
+    let beste = null;
+    for (const id of ["wartung", "tanklager"]) {
+      const n = niveau(a, id), stufen = ABTEILUNGEN[id].stufen, neu = stufen[n];
+      if (!neu || a.hq < neu.abHq || a.geld - neu.preis < Math.max(350000, 3 * fixkosten(st, a))) continue;
+      const kostenart = id === "wartung" ? "technik" : "kerosin";
+      const kosten = a.flotte.reduce((sum, f) => sum + (linien[f.id]?.kosten[kostenart] || 0), 0);
+      const rabatt = betriebsRabatt[id];
+      const netto = kosten * (rabatt[n+1] - rabatt[n]) / (1 - rabatt[n])
+        - (neu.unterhalt - (stufen[n-1]?.unterhalt || 0));
+      const tage = netto > 0 ? neu.preis / netto : Infinity;
+      if (tage <= 35 && (!beste || tage < beste.tage)) beste = { id, tage };
+    }
+    return beste;
+  }
   function ausbauVorschau(st, aid, id) {
     const a = st.airlines[aid], jetzt = HQ_STUFEN[a.hq - 1], neu = HQ_STUFEN[a.hq];
     if (jetzt && ABTEILUNGEN[id]) {
@@ -3596,7 +3623,7 @@
     const basis = ticket(km);
     const erloes = 2 * (eco * (economyPreis(air, km, n, basis) + sv.extra) + basis * (business * businessPreis + first * firstPreis));
     const flottenvorteil = strategie(st, air).jeTyp[typ] || 0;
-    const kosten = tk.fluege * km * t.verbrauch * sv.betrieb * st.kerosin + tk.rt * (REGELN.gebuehr[STADT[a].k] + REGELN.gebuehr[STADT[b].k]) * t.groesse
+    const kosten = tk.fluege * km * t.verbrauch * sv.betrieb * st.kerosin + tk.rt * (landegebuehr(st, a) + landegebuehr(st, b)) * t.groesse
       + (1 - 0.10 * flottenvorteil) * t.crew * Math.max(1, tk.fluege * tk.flug / 12) + (1 - 0.15 * flottenvorteil) * tk.fluege * tk.flug * t.groesse * REGELN.technik + miete(st, a, pa, aid) + miete(st, b, pb, aid) + 2 * pax * sv.kosten;
     return erloes - kosten;
   }
@@ -3876,7 +3903,7 @@
       const e = f.linie && rg.linien[f.id];
       if (!e || (e.a !== stadt && e.b !== stadt)) continue;
       const art = e.a === stadt ? f.linie.pa : f.linie.pb;
-      nutzen += REGELN.drehkreuzRabatt * (REGELN.miete[art][STADT[stadt].k] + e.takt.rt * REGELN.gebuehr[STADT[stadt].k] * TYPEN[f.typ].groesse);
+      nutzen += REGELN.drehkreuzRabatt * (REGELN.miete[art][STADT[stadt].k] + e.takt.rt * landegebuehr(st, stadt) * TYPEN[f.typ].groesse);
       if (e.auslastung < 0.9) nutzen += e.einnahmen * REGELN.drehkreuzGaeste * 0.6;
       gewinne.push(e.gewinn);
       const c = e.a === stadt ? e.b : e.a, s = speichen[c] || (speichen[c] = { frei: 0, ein: 0, gaeste: 0 });
@@ -4135,12 +4162,15 @@
           return preis<budget && ertrag>fix+(preis+hqKosten+finanzKosten)/100;
         })) hqAusbauen(st,aid);
       }
-      if (a.flotte.length && a.geld > 1500000) {
+      const betrieb = betriebsAusbau(st, aid);
+      if (betrieb) abteilungKaufen(st, aid, betrieb.id);
+      else if (a.flotte.length && a.geld > 1500000) {
         const reihenfolge = C.aktien >= 0.1
           ? ["finanzen","analyse","wartung","tanklager","business","eco","kueche","schulung","first"]
           : C.gross ? ["business","kueche","eco","schulung","wartung","first","analyse","finanzen","tanklager"]
           : ["wartung","tanklager","analyse","finanzen","eco","business","schulung","kueche","first"];
         const id = reihenfolge.find(id => {
+          if (betriebsRabatt[id]) return false;
           const neu = ABTEILUNGEN[id].stufen[niveau(a,id)];
           return neu && !abteilungSperre(a,id) && neu.preis < a.geld * 0.12;
         });
@@ -4961,7 +4991,7 @@
   return {
     PREISSTEUERUNG_AB, preissteuerungFrei, preissteuerungSetzen, preisregelSetzen, autopreiseTag,
     assistenzHinweis, assistenzHinweisGezeigt, assistenzAntwort, STANDORT, standortVereinbaren, empfehlungUebernehmen, ABTEILUNGEN, abteilungKaufen, klassen, ticketpreisWerte, ticketpreisEmpfehlung, linienPreisSetzen, sitzaufteilungSetzen, analyseStarten, analyseErgebnis, wartung,
-    HQ_STUFEN, abteilungSperre, flottenGrenze, hqAusbauen, ausbauVorschau, flugsteig, gateAnbauen, drehkreuzWahl,
+    HQ_STUFEN, abteilungSperre, flottenGrenze, hqAusbauen, betriebsAusbau, ausbauVorschau, flugsteig, gateAnbauen, drehkreuzWahl,
     strategie, betriebsProfil, sternTrend, KABINENDIENST, dienstSetzen, dienstFaktor, urteil, gastGruende, SPIELER, REGELN, AIRLINES, RIVALEN, GEGNER, START_STUFE, KONTINENTE, ALLE, STADT, TYPEN, GRUPPEN, STUFEN, KLASSEN, KLASSEN_MAX, GRUNDSAETZE, VORLAGEN, SERVICE, SAISONEN, ASSISTENTEN, ZIELE, ARTEN,
     GESCHLECHTER, AUSSEHEN, aussehenFuer, managerPruefen, managerSetzen, anrede,
     neuesSpiel, laden, istAlterStand, klonen, entfernung, tagVon, saison, ticket, economyPreis, grundNachfrage, richtungsAnteil, reisende, staedte, profil,

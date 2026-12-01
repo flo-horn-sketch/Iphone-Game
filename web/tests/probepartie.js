@@ -20,8 +20,9 @@ function botZug(st, opt) {
   const tag = L.tagVon(st);
   if (p.hq && p.flotte.length >= L.flottenGrenze(st, P).max) L.hqAusbauen(st, P);
   if (p.hq && !L.frei(st, p.basis, "gate", P) && p.geld > 1500000) L.gateAnbauen(st, P);
-  if (p.hq && p.geld > 1500000) {
-    for (const id of ["analyse","finanzen","business","wartung","tanklager","eco","kueche","schulung","first"]) {
+  const betrieb = L.betriebsAusbau(st, P);
+  if (!betrieb && p.hq && p.geld > 1500000) {
+    for (const id of ["analyse","finanzen","business","eco","kueche","schulung","first"]) {
       const stufe = p.abteilungen?.[id] ?? (id === "eco" ? 1 : 0), neu = L.ABTEILUNGEN[id].stufen[stufe];
       if (neu && !L.abteilungSperre(p, id) && neu.preis < 0.12*p.geld) { L.abteilungKaufen(st,P,id); break; }
     }
@@ -161,11 +162,18 @@ function botZug(st, opt) {
     const r = eigene.length ? suche(f.id, f.typ) : null;
     if (r) L.linieAnlegen(st, P, r.plan); else if (tag - (f.frei || (f.frei = tag)) > 6) L.flugzeugVerkaufen(st, P, f.id);
   }
+  // Betriebsausbau und nächstes bezahlbares Flugzeug konkurrieren um dieselbe Kasse.
+  let ersteSuche;
+  if (betrieb && !sparen) {
+    const flugzeug = p.geld >= L.TYPEN.libelle.preis + 50000 && eigene.length ? suche(null, null) : null;
+    if (!flugzeug || 1 / betrieb.tage >= flugzeug.rendite) L.abteilungKaufen(st, P, betrieb.id);
+    else ersteSuche = flugzeug;
+  }
   // Wachsen: ein neues Flugzeug, wenn Geld da ist.
   if (!sparen && eigene.length) {
     for (let k = 0; k < 2; k++) {
       if (p.geld < L.TYPEN.libelle.preis + 50000) break;
-      const r = suche(null, null);
+      const r = k === 0 && ersteSuche ? ersteSuche : suche(null, null);
       if (!r) break;
       L.linieAnlegen(st, P, r.plan);
     }
