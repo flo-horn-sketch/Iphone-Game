@@ -2039,6 +2039,7 @@
     const namen = [...new Set(v.rivalen.map((x) => x.aid))];
     const fremdKap = v.rivalen.reduce((x, e) => x + e.kap, 0);
     if (!namen.length) dazu("konkurrenz", true, "Keine Rivalen", "Niemand sonst fliegt diese Strecke: Alle Reisenden kommen zu dir.", 0.3);
+    else if (v.auslastung >= 0.90) dazu("konkurrenz", true, "Kaum Preisdruck", "Auch mit Konkurrenz sind bei deinem Tarif fast alle Plätze belegt.", 0.25);
     else dazu("konkurrenz", false, namen.length === 1 ? "1 Rivale" : namen.length + " Rivalen", (namen.length === 1 ? "Ein Rivale fliegt" : namen.length + " Rivalen fliegen") + " diese Strecke schon: Ihr teilt euch die Reisenden.", Math.min(1, 0.3 + fremdKap / (fremdKap + v.kap)));
     // 2b. Umsteiger über das eigene Drehkreuz.
     if (v.umHub && v.gaeste > 0 && v.umsteiger / v.gaeste >= 0.1) dazu("umsteiger", true, "Umsteiger", "Über dein Drehkreuz " + STADT[v.umHub].name + " steigen etwa " + Math.round(v.umsteiger / 10) * 10
@@ -2476,7 +2477,8 @@
         const preis=f.linie.ticketpreis ?? Math.round(ticket(entfernung(von,nach)));
         const probe=f.buchungen?.find(x=>x.tag===tag-1 && x.plaetze>0 && x.tag>=m.tag);
         const rueckgang=probe && Number.isFinite(m.vorher[f.id]) ? m.vorher[f.id]-probe.gaeste/probe.plaetze : 0;
-        const druck=Math.max(1-fremdpreis/preis,rueckgang);
+        const last = rechnung(st).linien[f.id]?.auslastung ?? 1;
+        const druck = Math.min(1 - last, Math.max(1 - fremdpreis / preis, rueckgang));
         if (druck<0.10) continue;
         const stufe=niveau(a,"analyse"), band=assistenzBand(stufe);
         const optionen=[{id:"halten",text:"Preis halten und weiter beobachten"}];
@@ -3376,11 +3378,10 @@
       for (const c of andere) { const T = umMenge(st, sv, ziel, c, hub, tagVon(st), rg, !war); if (T) um += summe(T); }
     }
     const D = GAESTE.reduce((x, g) => x + n[g] * sv.gast[g], 0) + um / 0.68;
-    const fremde = (rg.angebote[paar(a, b)] || []).filter((e) => e.aid !== aid);
-    const fremdKap = fremde.reduce((x, e) => x + e.kap, 0);
+    const bestehendeKap = (rg.angebote[paar(a, b)] || []).reduce((x, e) => x + e.kap, 0);
     const sitze = sitzeVon(air, { typ, linie: { a, b }, kabine: kabineStandard(typ, air) });
     const kap = sitze.gesamt * tk.rt;
-    const pax = Math.max(0, Math.min(kap, D * 0.68 / (1 + fremde.length), Math.max(D * 0.12, D * 0.68 - fremdKap * 0.8)))
+    const pax = kap * Math.min(1, D * 0.68 / Math.max(1, kap + bestehendeKap))
       * Math.min(1, (rg.faktor[a] ?? 1) + 0.1, (rg.faktor[b] ?? 1) + 0.1);
     // Für die erste Streckenauswahl zählen die tatsächlich vorgesehenen Sitze und
     // nur so viele Premiumtickets, wie Reisende und Kabine hergeben.
@@ -3976,7 +3977,8 @@
       const f = a.flotte.find((x) => x.linie && paar(x.linie.a, x.linie.b) === streit.paar);
       const ausloeser = streit.ausloeser || SPIELER;
       const andere = st.airlines[ausloeser];
-      if (f && andere && !andere.weg && fliegtDort(st, ausloeser, f.linie.a, f.linie.b)) {
+      if (f && andere && !andere.weg && fliegtDort(st, ausloeser, f.linie.a, f.linie.b)
+        && (rechnung(st).linien[f.id]?.auslastung ?? 1) <= 0.90) {
         const sichtbar = fliegtDort(st, SPIELER, f.linie.a, f.linie.b);
         const grund = ausloeser === SPIELER ? "du dort auch fliegst" : andere.name + " dort eingestiegen ist";
         const name = `${STADT[f.linie.a].name}–${STADT[f.linie.b].name}`;
@@ -3991,11 +3993,17 @@
             st.beiStreckenreaktion?.("gate", ausloeser);
             if (sichtbar) melden(st, { art: "preiskampf", aid, text: `${a.name} zieht auf ${name} ans Gate, weil ${grund}.` });
           }
-        } else if (f.linie.stufe !== "angreifen" && wirkung(st, aid, { a: f.linie.a, b: f.linie.b, typ: f.typ, fid: f.id, pa: f.linie.pa, pb: f.linie.pb, stufe: "angreifen" }).delta > -schmerz) {
-          if (a.hq) f.linie.ticketpreis = Math.round(ticket(entfernung(f.linie.a, f.linie.b))*0.86);
-          f.linie.stufe = "angreifen"; f.kiStreit = tag; geaendert(st);
-          st.beiStreckenreaktion?.("preis", ausloeser);
-          if (sichtbar) melden(st, { art: "preiskampf", aid, text: `${a.name} senkt die Preise auf ${name}, weil ${grund}.` });
+        } else {
+          const plan = { ...f.linie, typ: f.typ, fid: f.id, stufe: "angreifen" };
+          if (a.hq) plan.ticketpreis = Math.round(ticket(entfernung(f.linie.a, f.linie.b)) * STUFEN.angreifen.preis);
+          const bisher = f.linie.ticketpreis ?? ticket(entfernung(f.linie.a, f.linie.b)) * STUFEN[f.linie.stufe || "normal"].preis;
+          const senktPreis = a.hq ? plan.ticketpreis < bisher : f.linie.stufe !== "angreifen";
+          if (senktPreis && wirkung(st, aid, plan).delta > -schmerz) {
+            if (a.hq) f.linie.ticketpreis = plan.ticketpreis;
+            f.linie.stufe = "angreifen"; f.kiStreit = tag; geaendert(st);
+            st.beiStreckenreaktion?.("preis", ausloeser);
+            if (sichtbar) melden(st, { art: "preiskampf", aid, text: `${a.name} senkt die Preise auf ${name}, weil ${grund}.` });
+          }
         }
       }
     }

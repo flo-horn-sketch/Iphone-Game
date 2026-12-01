@@ -1737,3 +1737,25 @@ test("Homebase: alte Spielstände mit doppelter Homebase werden entflochten", ()
   assert.equal(neu.airlines.r19.basis, st.airlines.r22.basis);   // wer zuerst in der Reihenfolge steht, bleibt
   assert.equal(L.STADT[neu.airlines.r5.basis].r, "europa");
 });
+
+test("Distanz bestimmt den Basistarif, freie Sitze bestimmen den Konkurrenzdruck", () => {
+  const tarif = ziel => L.ticket(L.entfernung("frankfurt", ziel));
+  assert.ok(tarif("rom") > tarif("london"));
+  for (const typ of ["libelle", "a320"]) {
+    const st = neu({ drehkreuz: "frankfurt", gegner: "leicht" });
+    const plan = { a: "frankfurt", b: "rom", typ, pa: "gate", pb: "gate" };
+    for (const [aid, ticketpreis] of [[P, 100], ["r1", 80]]) {
+      st.airlines[aid].geld = 1e8;
+      assert.ok(L.linieAnlegen(st, aid, { ...plan, ticketpreis }).ok);
+    }
+    st.zeit = 1;
+    const markt = L.rechnung(st).angebote["frankfurt|rom"];
+    if (typ === "libelle") {
+      assert.ok(markt.every(e => e.auslastung > 0.999));
+      assert.notEqual(L.assistenzHinweis(st)?.art, "wettbewerb");
+    } else {
+      assert.ok(markt.find(e => e.aid === P).auslastung < 0.9);
+      assert.equal(L.assistenzHinweis(st)?.art, "wettbewerb");
+    }
+  }
+});
