@@ -1883,3 +1883,25 @@ test("Marktaufträge bleiben in Wartephasen bezahlbar, abrufbar und nur einmal a
   geladen.zeit += 2;
   assert.ok(L.marktauftrag(geladen));
 });
+
+test("Betriebsausbau wirkt auf die eigenen Kosten und ist bei kleinem Netz keine Pflicht", () => {
+  const st = neu({ drehkreuz: "frankfurt" }), a = st.airlines[P];
+  a.geld = 2e6;
+  const r = L.linieAnlegen(st, P, { a: "frankfurt", b: "rom", typ: "libelle", pa: "gate", pb: "vorfeld" });
+  assert.ok(r.ok);
+  assert.equal(L.betriebsAusbau(st, P), null);
+  const vorher = L.rechnung(st).linien[r.fid].kosten;
+  const fix = L.fixkosten(st, a);
+  const geld = a.geld;
+  const tank = L.ausbauVorschau(st, P, "tanklager");
+  assert.equal(tank.preis, 300000);
+  assert.ok(L.abteilungKaufen(st, P, "tanklager").ok);
+  assert.equal(geld - a.geld, tank.preis);
+  assert.equal(L.fixkosten(st, a) - fix, 3000);
+  const nachher = L.rechnung(st).linien[r.fid].kosten;
+  assert.ok(Math.abs(nachher.kerosin / vorher.kerosin - 0.87) < 1e-8);
+  assert.equal(nachher.gebuehr, vorher.gebuehr);
+  assert.equal(L.abteilungKaufen(st, P, "tanklager").grund, "hq");
+  assert.ok(L.abteilungKaufen(st, P, "wartung").ok);
+  assert.equal(L.wartung(st, P, r.fid).intervall, 5);
+});
