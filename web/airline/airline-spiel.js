@@ -876,48 +876,116 @@
 
   // ---------- Flughafen von oben ----------
   // Gezeichnet aus den echten Zahlen: Nach einem Ausbau sind mehr Gates und Stellplätze zu sehen (Florian, 2026-11-29).
-  function draufsicht(stadt) {
-    const liste = L.platzListe(st, stadt), fh = L.flughafen(st, stadt);
-    const B = 392, ng = liste.gate.length, nv = liste.vorfeld.length;
-    const w = (n) => Math.min(34, (B - 16) / Math.max(1, n));
-    const H = 128;
-    const svg = sv("svg", { class: "draufsicht", width: B, height: H, viewBox: `0 0 ${B} ${H}` });
-    // Terminal, Rollweg, Vorfeld
-    svg.append(sv("rect", { x: 6, y: 4, width: B - 12, height: 18, rx: 5, fill: "#1E3448", stroke: "rgba(160,200,230,.35)" }));
-    svg.append(sv("text", { x: B / 2, y: 16.5, "text-anchor": "middle", "font-size": 9, "font-weight": 700, fill: "#9FB4C4", "letter-spacing": 2, text: "TERMINAL" }));
-    svg.append(sv("line", { x1: 6, y1: 72, x2: B - 6, y2: 72, stroke: "rgba(242,193,78,.35)", "stroke-width": 1.2, "stroke-dasharray": "6 4" }));
-    const flieger = (cx, cy, farbe, gross, rund) => sv("path", { d: FLIEGER_FORM, transform: `translate(${cx} ${cy}) rotate(${rund}) scale(${gross})`, fill: farbe, stroke: "#06101a", "stroke-width": 0.6 });
-    const reihe = (plaetze, y, art) => {
-      const ww = w(plaetze.length), x0 = (B - ww * plaetze.length) / 2;
+  // Wer hier seine Homebase hat, bekommt einen eigenen Arm am Terminal (Florian, 2026-12-01): Dach in der Farbe der
+  // Airline, goldener Rand heißt deins, Gates links und rechts, vorne die Baustelle für das nächste Gate.
+  // Gezeichnet wird in doppelter Größe (784 x 256), angezeigt in 392 x 128.
+  function draufsicht(stadt, opt) {
+    opt = opt || {};
+    const liste = L.platzListe(st, stadt);
+    const B = 392, H = 128, VW = 784, VH = 256;
+    const GOLD = "#F2C14E", RAND = "rgba(160,200,230,.45)", FREI = "#86A3B8";
+    const svg = sv("svg", { class: "draufsicht", width: B, height: H, viewBox: `0 0 ${VW} ${VH}` });
+    const flieger = (cx, cy, farbe, s, rund) => sv("path", { d: FLIEGER_FORM, transform: `translate(${cx} ${cy}) rotate(${rund}) scale(${s / 12})`, fill: farbe, stroke: "#06101a", "stroke-width": 0.6 });
+    const rect = (x, y, w, h, p) => svg.append(sv("rect", Object.assign({ x, y, width: Math.max(0, w), height: Math.max(0, h) }, p)));
+    const schrift = (x, y, t, p) => svg.append(sv("text", Object.assign({ x, y, text: t, "font-family": "Outfit, system-ui, sans-serif" }, p)));
+    rect(12, 8, VW - 24, 32, { rx: 8, fill: "#1E3448", stroke: "rgba(160,200,230,.35)" });
+
+    // Wer hat hier seine Homebase? Du rechts, Rivalen links. Passt ein Arm nicht mehr hin, stehen seine Gates in der Reihe.
+    const v6 = st.version === 6;
+    const heimat = v6 ? st.reihenfolge.filter((aid) => { const a = airlineVon(aid); return a && !a.weg && a.basis === stadt && a.gates > 0; }) : [];
+    heimat.sort((x, y) => (x === P) - (y === P));
+    const armMass = (n) => {
+      const finger = n <= 10 ? 1 : n <= 40 ? 2 : 3;
+      const proFinger = Math.ceil(n / finger);
+      const proSeite = Math.max(1, Math.ceil((proFinger + 1) / 2));
+      const gh = proSeite <= 5 ? 36 : proSeite <= 8 ? 24 : Math.max(8, Math.floor(200 / proSeite));
+      const gw = gh >= 36 ? 60 : gh >= 24 ? 46 : 36;
+      const fw = gw * 2 + 24;
+      return { finger, proFinger, gh, gw, fw, breite: finger * fw + (finger - 1) * 20 };
+    };
+    const arme = [];
+    let links = 16, rechts = VW - 16;
+    for (const aid of heimat.slice().reverse()) {   // erst du (rechts), dann die Rivalen von links
+      const a = airlineVon(aid), m = armMass(a.gates);
+      if (rechts - links - m.breite - 22 < 150) continue;
+      if (aid === P) { arme.push({ aid, x0: rechts - m.breite, m }); rechts -= m.breite + 22; }
+      else { arme.push({ aid, x0: links, m }); links += m.breite + 22; }
+    }
+    const mitArm = new Set(arme.map((x) => x.aid));
+    const geteilt = liste.gate.filter((x) => !(mitArm.has(x.aid || x.eigentuemer) && !x.reserviert && airlineVon(x.aid || x.eigentuemer).basis === stadt));
+
+    for (const { aid, x0, m } of arme) {
+      const a = airlineVon(aid), meins = aid === P;
+      const farbe = a.farbe || "#2B5BD7", rand = meins ? GOLD : farbe;
+      let belegt = L.belegung(st, stadt).gate.filter((x) => x.aid === aid);
+      rect(x0 - 8, 40, m.breite + 16, VH - 46, { rx: 12, fill: farbe, "fill-opacity": 0.12 });
+      let rest = a.gates;
+      for (let f = 0; f < m.finger; f++) {
+        const fx = x0 + f * (m.fw + 20), kx = fx + m.gw;
+        const anzahl = Math.min(m.proFinger, rest); rest -= anzahl;
+        const stummel = meins && opt.anbauen && f === m.finger - 1 ? 1 : 0;
+        const plaetze = anzahl + stummel;
+        const laenge = Math.ceil(plaetze / 2) * m.gh + 10;
+        rect(kx - 3, 34, 30, laenge + 9, { rx: 10, fill: "#0E1D2B" });
+        rect(kx, 34, 24, laenge + 6, { rx: 9, fill: farbe, stroke: rand, "stroke-width": 2.5 });
+        rect(kx + 11, 46, 2, laenge - 14, { fill: "rgba(255,255,255,.3)" });
+        for (let k = 0; k < plaetze; k++) {
+          const seite = k % 2, y = 44 + Math.floor(k / 2) * m.gh;
+          const x = seite === 0 ? fx : kx + 24;
+          const w = m.gw - 8, h = m.gh - 4, s = Math.min(m.gh - 6, m.gw - 14, 34);
+          rect(seite === 0 ? kx - 6 : kx + 24, y + m.gh / 2 - 3, 6, 6, { fill: "#2B4760" });
+          if (k >= anzahl) {
+            const g = sv("g", { class: "fs-baustelle", role: "button", "aria-label": "Gate anbauen" });
+            g.append(sv("rect", { x: x + 2, y: y + 1, width: w, height: h, rx: 6, fill: "rgba(242,193,78,.08)", stroke: GOLD, "stroke-dasharray": "5 4", "stroke-width": 2 }));
+            g.append(sv("text", { x: x + 2 + w / 2, y: y + 1 + h / 2 + Math.min(22, h - 8) * 0.36, "text-anchor": "middle", "font-size": Math.min(24, h - 6), "font-weight": 800, fill: GOLD, text: "+" }));
+            g.addEventListener("click", (e) => { e.stopPropagation(); opt.anbauen(); });
+            svg.append(g);
+          } else if (belegt.length) {
+            belegt.shift();
+            rect(x + 2, y + 1, w, h, { rx: 6, fill: meins ? "rgba(242,193,78,.12)" : "rgba(255,255,255,.04)", stroke: rand, "stroke-width": meins ? 2 : 1.5 });
+            svg.append(flieger(x + 2 + w / 2, y + 1 + h / 2, farbe, s, seite === 0 ? 0 : 180));
+          } else {
+            rect(x + 2, y + 1, w, h, { rx: 6, fill: "transparent", stroke: rand, "stroke-dasharray": "5 4", "stroke-width": 1.5 });
+            if (m.gh >= 24) schrift(x + 2 + w / 2, y + 1 + h / 2 + 4, "frei", { "text-anchor": "middle", "font-size": 12, "font-weight": 600, fill: rand });
+          }
+        }
+      }
+      // Schild am Terminal: Kürzel und Zahl der Gates
+      const mitte = x0 + m.breite / 2;
+      rect(mitte - 40, 11, 80, 26, { rx: 13, fill: farbe, stroke: rand, "stroke-width": 2 });
+      schrift(mitte, 29, (a.kurz || a.name || "").slice(0, 2).toUpperCase() + " · " + a.gates, { "text-anchor": "middle", "font-size": 15, "font-weight": 800, fill: "#fff", stroke: "rgba(0,0,0,.35)", "stroke-width": 0.6 });
+    }
+
+    // Geteilter Teil: Gates am Terminal, darunter Rollweg und Vorfeld
+    const reihe = (plaetze, y, h, art) => {
+      const ww = Math.min(58, (rechts - links) / Math.max(1, plaetze.length)), x0 = links + ((rechts - links) - ww * plaetze.length) / 2;
       plaetze.forEach((x, i) => {
         const cx = x0 + ww * i + ww / 2;
         const a = x.aid && st.airlines[x.aid];
-        // Gates eines eigenen Flugsteigs tragen die Farbe ihrer Airline. Gold heißt nur: deins.
-        const wem = x.eigentuemer || (x.aid && airlineVon(x.aid) && airlineVon(x.aid).basis === stadt && art === "gate" ? x.aid : null);
-        const fest = !!wem;
-        const festFarbe = fest ? (wem === P ? "#F2C14E" : airlineVon(wem).farbe) : null;
-        const g = sv("g");
-        if (art === "gate") g.append(sv("rect", { x: cx - 2, y: 22, width: 4, height: 9, fill: "#2B4760" }));   // Fluggastbrücke
-        g.append(sv("rect", { x: cx - ww / 2 + 2, y, width: ww - 4, height: 30, rx: 4,
-          fill: a ? (x.aid === P ? "rgba(242,193,78,.16)" : "rgba(255,255,255,.04)") : "transparent",
-          stroke: x.aid === P || wem === P ? "#F2C14E" : fest ? festFarbe : a ? "rgba(160,200,230,.35)" : "rgba(160,200,230,.45)",
-          "stroke-dasharray": a ? null : "3 2", "stroke-width": x.aid === P ? 1.6 : 1 }));
-        if (a && !x.reserviert) g.append(flieger(cx, y + 15, a.farbe, Math.min(1.9, ww / 14), art === "gate" ? -90 : -90));
-        if (x.reserviert) g.append(sv("text", { x: cx, y: y + 19, "text-anchor": "middle", "font-size": 8, fill: "#F2C14E", text: x.aid === "__auktion" ? "neu" : "res." }));
-        if (!a && !x.reserviert) g.append(sv("text", { x: cx, y: y + 19, "text-anchor": "middle", "font-size": 8, fill: fest && wem !== P ? festFarbe : "#5B7A90", text: fest && wem !== P ? "res." : "frei" }));
-        svg.append(g);
+        const wem = x.eigentuemer || null;
+        const festFarbe = wem ? (wem === P ? GOLD : airlineVon(wem).farbe) : null;
+        if (art === "gate") rect(cx - 4, 40, 8, 18, { fill: "#2B4760" });   // Fluggastbrücke
+        rect(cx - ww / 2 + 2, y, ww - 4, h, { rx: 6,
+          fill: a ? (x.aid === P ? "rgba(242,193,78,.14)" : "rgba(255,255,255,.04)") : "transparent",
+          stroke: x.aid === P || wem === P ? GOLD : wem ? festFarbe : a ? RAND : "rgba(160,200,230,.5)",
+          "stroke-dasharray": a ? null : "5 4", "stroke-width": x.aid === P ? 2 : 1.5 });
+        if (a && !x.reserviert) svg.append(flieger(cx, y + h / 2, a.farbe, Math.min(36, ww - 12, h - 10), -90));
+        const t = x.reserviert ? (x.aid === "__auktion" ? "neu" : "res.") : !a ? (wem && wem !== P ? "res." : "frei") : null;
+        if (t) schrift(cx, y + h / 2 + 5, t, { "text-anchor": "middle", "font-size": 13, "font-weight": 600, fill: x.reserviert ? GOLD : wem && wem !== P ? festFarbe : FREI });
       });
     };
-    reihe(liste.gate, 31, "gate");
-    reihe(liste.vorfeld, 84, "vorfeld");
-    svg.append(sv("text", { x: 8, y: 81, "font-size": 8, fill: "#9FB4C4", text: "VORFELD · Gäste fahren mit dem Bus" }));
-    return { svg, ng, nv };
+    schrift((links + rechts) / 2, 29, "TERMINAL", { "text-anchor": "middle", "font-size": 15, "font-weight": 700, fill: "#9FB4C4", "letter-spacing": 4 });
+    reihe(geteilt, 58, 56, "gate");
+    svg.append(sv("line", { x1: links, y1: 132, x2: rechts, y2: 132, stroke: "rgba(242,193,78,.35)", "stroke-width": 2, "stroke-dasharray": "10 7" }));
+    schrift(links + 4, 152, "VORFELD", { "font-size": 14, "letter-spacing": 2, fill: "#9FB4C4" });
+    reihe(liste.vorfeld, 162, 56, "vorfeld");
+    return { svg, ng: liste.gate.length, nv: liste.vorfeld.length };
   }
 
   function zeigeFlughafen(id) {
     ui.stadt = id; ui.fid = null;
     const c = L.STADT[id], p = ich(), fh = L.flughafen(st, id);
-    const ansicht = draufsicht(id);
+    const ansicht = draufsicht(id, { anbauen: p.basis === id ? () => kaufFenster("gate", () => { fensterZu(); zeigeFlughafen(id); }) : null });
     const freiG = L.frei(st, id, "gate", P), freiV = L.frei(st, id, "vorfeld", P);
     const zeile = (art, n) => el("div", { class: "fh-zeile" },
       el("span", { class: "fh-art", text: ART_ICON[art] + " " + ART[art] }),
@@ -2780,7 +2848,7 @@
     const ok = tourStarten("start", [
       { text: willkommen + ort + " ist deine Homebase: dein einziges Drehkreuz. Hier stehen dein Hauptquartier und dein eigener Flugsteig.",
         bilder: [["🏢", "Hauptquartier"], ["🛫", "eigener Flugsteig"], ["✈️", "deine Linien"]] },
-      { ziel: inTafel(".draufsicht"), seite: "links", text: "Der Flughafen von oben. Die gold umrandeten Gates gehören nur dir und kosten keine Miete. Jedes Flugzeug, das hier startet, braucht eins. Du beginnst mit zwei." },
+      { ziel: inTafel(".draufsicht"), seite: "links", text: "Der Flughafen von oben. Rechts am Terminal steht dein eigener Flugsteig: der Arm in deiner Farbe gehört nur dir und kostet keine Miete. Jedes Flugzeug, das hier startet, braucht ein Gate. Du beginnst mit zwei, mit dem Plus vorne baust du eins an." },
       { ziel: inTafel(".hq-oeffnen"), seite: "links", text: "Im Hauptquartier baust du deine Airline aus: Platz für mehr Flugzeuge, bessere Sitze, Küche, Wartung, Analyse. Am Anfang reicht das kleine Büro." },
       { ziel: inTafel(".rz-oeffnen"), seite: "links", text: "Hier siehst du, wohin die Leute ab " + ort + " reisen wollen, wer sie sind und wer dort schon fliegt." },
       { ziel: inTafel(".fh-los"), seite: "links", knopf: "Los geht's", text: "Jetzt du: Tippe auf „Erste Linie“ und such dir auf der Karte ein Ziel aus. Grüne Ziele lohnen sich am ehesten." },
