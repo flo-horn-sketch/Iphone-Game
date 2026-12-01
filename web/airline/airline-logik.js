@@ -2298,6 +2298,32 @@
     if (sitze) basis.sitze = { ...sitze };
     return basis;
   }
+  function ticketpreisWerte(norm) {
+    const schritt = norm < 150 ? 1 : norm < 500 ? 2 : 5;
+    const werte = [];
+    for (let preis = Math.max(schritt, Math.round(norm * 0.4 / schritt) * schritt); preis <= norm * 2.6; preis += schritt) werte.push(preis);
+    return werte;
+  }
+  function ticketpreisEmpfehlung(st, aid, plan) {
+    const km = entfernung(plan.a, plan.b);
+    const norm = Math.round(ticket(km) * (1 + klassen(st, aid).eco.preiswirkung));
+    const werte = ticketpreisWerte(norm);
+    let besterPreis = werte[0], besterGewinn = -Infinity;
+    for (const ticketpreis of werte) {
+      const gewinn = wirkungRoh(st, aid, { ...plan, ticketpreis }).e.gewinn;
+      if (gewinn > besterGewinn) {
+        besterGewinn = gewinn;
+        besterPreis = ticketpreis;
+      }
+    }
+    const a = st.airlines[aid];
+    const stufe = a.hq ? niveau(a, "analyse") : a.assistenten?.analyst || 0;
+    const band = REGELN.schaetzFehler[stufe];
+    const abweichung = 2 * hash([st.schaetz, aid, paar(plan.a, plan.b)].join("|")) - 1;
+    const preis = Math.round(besterPreis * (1 + band * abweichung));
+    return Math.max(werte[0], Math.ceil(besterPreis * (1 - band)),
+      Math.min(werte.at(-1), Math.floor(besterPreis * (1 + band)), preis));
+  }
   function linienPreisSetzen(st, aid, fid, preis) {
     const f = flugzeugVon(st.airlines[aid], fid);
     if (!f?.linie || !gueltigerPreis(preis)) return false;
@@ -4626,7 +4652,7 @@
   const klonen = (st) => JSON.parse(JSON.stringify(st));
 
   return {
-    assistenzHinweis, assistenzHinweisGezeigt, assistenzAntwort, STANDORT, standortVereinbaren, empfehlungUebernehmen, ABTEILUNGEN, abteilungKaufen, klassen, linienPreisSetzen, sitzaufteilungSetzen, analyseStarten, analyseErgebnis, wartung,
+    assistenzHinweis, assistenzHinweisGezeigt, assistenzAntwort, STANDORT, standortVereinbaren, empfehlungUebernehmen, ABTEILUNGEN, abteilungKaufen, klassen, ticketpreisWerte, ticketpreisEmpfehlung, linienPreisSetzen, sitzaufteilungSetzen, analyseStarten, analyseErgebnis, wartung,
     HQ_STUFEN, flottenGrenze, hqAusbauen, ausbauVorschau, flugsteig, gateAnbauen, drehkreuzWahl,
     strategie, betriebsProfil, sternTrend, KABINENDIENST, dienstSetzen, dienstFaktor, urteil, gastGruende, SPIELER, REGELN, AIRLINES, RIVALEN, GEGNER, START_STUFE, KONTINENTE, ALLE, STADT, TYPEN, GRUPPEN, STUFEN, KLASSEN, KLASSEN_MAX, GRUNDSAETZE, VORLAGEN, SERVICE, SAISONEN, ASSISTENTEN, ZIELE, ARTEN,
     GESCHLECHTER, AUSSEHEN, aussehenFuer, managerPruefen, managerSetzen, anrede,
