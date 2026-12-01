@@ -680,9 +680,17 @@
 
   function zielZeichnen() {
     const z = L.zielStand(st);
-    const sig = z ? z.id : "fertig";
+    const termin = L.marktauftragTermin(st);
+    const sig = termin ? "markt-" + termin : z ? z.id : "fertig";
     if (hud.zielSig === sig) return;
     hud.zielSig = sig;
+    if (termin) {
+      const o = L.marktauftrag(st);
+      hud.ziel.replaceChildren(el("span", { class: "zielnr", text: "📋" }),
+        el("div", { class: "zieltext" }, el("b", { text: "Marktauftrag ab " + name(o.von) })),
+        el("span", { class: "praemie", text: "bis " + geld(o.honorar + o.bonus) }));
+      return;
+    }
     if (!z) { hud.ziel.replaceChildren(el("span", { class: "zielnr", text: "🏆" }), el("div", { class: "zieltext" }, el("b", { text: "Alle Ziele geschafft. Bleib die Nummer eins!" }))); return; }
     hud.ziel.replaceChildren(
       el("span", { class: "zielnr", text: "🎯" }),
@@ -693,6 +701,25 @@
   // Ohne Flugzeug beginnt die erste Linie an der Homebase, später fragt die Karte nach dem Start.
   function neueLinie() { zielWahlStarten(ich().flotte.length ? null : ich().basis, null); }
   function zielAntippen() {
+    const o = L.marktauftrag(st);
+    if (!o) return hauptzielAntippen();
+    const gruppe = L.GAST[o.gast].name;
+    fenster("marktstudie", "Marktauftrag ab " + name(o.von), gruppe + " · " + L.saison(o.termin).name, [
+      el("p", { text: "Welches Ziel hat in dieser Saison mehr Nachfrage aus dieser Reisegruppe? Zum Vergleich siehst du die Werte der Vorsaison. Honorar " + geld(o.honorar) + ", zusätzlich " + geld(o.bonus) + " für das stärkere Ziel." }),
+      o.optionen.map(x => el("button", { class: "wahl", onclick: () => {
+        const r = L.marktstudieAbgeben(st, P, o.termin, x.ziel);
+        if (!r) { fensterZu(); return; }
+        speichern(); hudAktualisieren(); ton("kauf");
+        fenster("marktergebnis", "Marktstudie abgeschlossen", geld(r.praemie) + " erhalten", [
+          r.optionen.map(v => el("div", { class: "fh-zeile" }, el("b", { text: name(v.ziel) }),
+            el("span", { text: v.reisende + " Reisende dieser Gruppe pro Richtung und Tag" }))),
+          el("button", { class: "hauptknopf", text: "Strecke nach " + name(x.ziel) + " prüfen", onclick: () => { fensterZu(); linieFenster({ a: o.von, b: x.ziel }); } }),
+        ], { klasse: "fenster-klein" });
+      } }, el("b", { text: name(x.ziel) }), el("span", { text: x.art + " · " + x.km + " km · Vorsaison: " + x.vorher + " Reisende" }))),
+      L.zielStand(st) ? el("button", { class: "nebenknopf", text: "Zum Hauptziel", onclick: () => { fensterZu(); hauptzielAntippen(); } }) : null,
+    ], { klasse: "fenster-klein" });
+  }
+  function hauptzielAntippen() {
     const z = L.zielStand(st);
     if (!z) return zeigeRang();
     if (z.id === "linie") return ich().flotte.length ? zeigeFlotte() : neueLinie();
@@ -1021,7 +1048,7 @@
         el("span", { class: "mitte" }, el("b", { text: "🏗 Neues Gate wird versteigert" }),
           el("span", { class: "blass", text: noch <= 0 ? "Heute ist der letzte Tag." : "Noch " + noch + (noch === 1 ? " Tag" : " Tage") + ". Ohne dich bieten die Rivalen unter sich." })),
         el("button", { class: "hauptknopf", disabled: !!st.auktion, onclick: () => { if (L.mitbieten(st, id)) { tafelZu(); auktionPruefen(); } } }, "Mitbieten")) : null,
-      gaesteBalken(nachfrage.mix, L.stadtArt(id) + " · Reisende nach Streckennachfrage", saisonHinweis),
+      gaesteBalken(nachfrage.mix, L.stadtArt(id) + " · Reisende nach Streckennachfrage", [saisonHinweis, "Stärkste Zielnachfrage: " + name(nachfrage.topZiel) + "."].filter(Boolean).join(" ")),
       el("button", { class: "nebenknopf rz-oeffnen", onclick: () => zeigeReiseziele(id) }, "Reiseziele: Wer will von hier wohin?"),
       el("div", { class: "fh-spalten" },
         el("div", { class: "fh-links" },

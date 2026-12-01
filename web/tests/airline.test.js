@@ -1485,8 +1485,8 @@ test("HQ-Zielprämien sind einmalig und für jede Airline gleich hoch", () => {
     a.verlauf=[{gewinn:100},{gewinn:100},{gewinn:-10}];
     assert.equal(L.zielPruefen(st,aid),null);
     a.verlauf.push({gewinn:500},{gewinn:500},{gewinn:500});
-    assert.equal(L.zielPruefen(st,aid).belohnung,25000);
-    assert.equal(a.geld,geld+40000);
+    assert.equal(L.zielPruefen(st,aid).belohnung,100000);
+    assert.equal(a.geld,geld+115000);
   }
   const alt=L.klonen(st);alt.zielFassung=2;
   const geladen=L.laden(alt);
@@ -1840,4 +1840,46 @@ test("Preissteuerung ist optional, respektiert Marktentscheidungen und schützt 
   const geladen = L.laden(JSON.stringify(st));
   assert.equal(geladen.airlines[P].preissteuerung.aktiv, false);
   assert.equal(geladen.airlines[P].preissteuerung.regeln[markt], "ertrag");
+});
+
+test("Alle Flughäfen haben einen Herkunftsmarkt und symmetrische Nachfrage in jeder Saison", () => {
+  const st = neu({ drehkreuz: "frankfurt" });
+  for (const ort of L.ALLE) {
+    assert.match(ort.land, /^[a-z]{2}$/);
+    for (const tag of [1, 8, 15, 22]) {
+      const profil = L.flughafenNachfrage(st, ort.id, tag);
+      assert.ok(L.STADT[profil.topZiel] && profil.topZiel !== ort.id);
+      for (const gast of L.GAESTE) assert.ok(profil.mix[gast] > 0);
+      for (const ziel of L.ALLE) {
+        if (ort.id >= ziel.id) continue;
+        const hin = L.grundNachfrage(st, ort.id, ziel.id, tag);
+        const her = L.grundNachfrage(st, ziel.id, ort.id, tag);
+        for (const gast of L.GAESTE) {
+          assert.ok(Number.isFinite(hin[gast]) && hin[gast] >= 0);
+          assert.ok(Math.abs(hin[gast] - her[gast]) < 1e-8);
+        }
+      }
+    }
+  }
+});
+
+test("Marktaufträge bleiben in Wartephasen bezahlbar, abrufbar und nur einmal abrechenbar", () => {
+  const st = neu({ drehkreuz: "frankfurt" }), p = st.airlines[P];
+  p.geld = -10000;
+  st.tatTag = 120;
+  st.zeit = 120;
+  assert.equal(L.marktauftrag(st), null);
+  st.zeit++;
+  const o = L.marktauftrag(st);
+  assert.equal(o.termin, 122);
+  st.zeit += 9;
+  assert.deepEqual(L.marktauftrag(st), o);
+  assert.equal(L.marktstudieAbgeben(st, P, o.termin, o.von), null);
+  const ziel = o.optionen.reduce((a,b) => a.reisende >= b.reisende ? a : b);
+  assert.equal(L.marktstudieAbgeben(st, P, o.termin, ziel.ziel).praemie, 25000);
+  assert.equal(p.geld, 15000);
+  const geladen = L.laden(JSON.stringify(st));
+  assert.equal(L.marktstudieAbgeben(geladen, P, o.termin, ziel.ziel), null);
+  geladen.zeit += 2;
+  assert.ok(L.marktauftrag(geladen));
 });

@@ -13,6 +13,7 @@ const L = require("../airline/airline-logik.js");
 const { partie } = require("./probepartie.js");
 const P = L.SPIELER;
 const tage = +process.argv[2] || 300, partien = +process.argv[3] || 6, stufen = (process.argv[4] || "leicht,mittel,schwer").split(","), kontinent = process.argv[5] || "europa", start = +process.argv[6] || 100;
+process.env.HQ_START ??= "1";
 const SEK = 20;
 const PHASEN = [[1, 10], [11, 30], [31, 60], [61, 300]];
 
@@ -29,9 +30,15 @@ function moeglichkeit(st, budget) {
   // 1. Ein anderer Preis auf einer eigenen Linie, der spürbar mehr bringt.
   for (const f of p.flotte) {
     if (!f.linie || !rg.linien[f.id]) continue;
-    for (const stufe of Object.keys(L.STUFEN)) {
+    if (p.hq) {
+      const preis = f.linie.ticketpreis ?? Math.round(L.ticket(L.entfernung(f.linie.a, f.linie.b)));
+      for (const faktor of [0.85, 1.15]) {
+        if (L.wirkung(st, P, { ...f.linie, fid: f.id, typ: f.typ, ticketpreis: Math.round(preis*faktor) }).delta > 2500)
+          return "Ticketpreis " + f.linie.a + "-" + f.linie.b;
+      }
+    } else for (const stufe of Object.keys(L.STUFEN)) {
       if (stufe === (f.linie.stufe || "normal")) continue;
-      if (L.wirkung(st, P, { a: f.linie.a, b: f.linie.b, typ: f.typ, fid: f.id, pa: f.linie.pa, pb: f.linie.pb, stufe }).delta > 2500) return "Preis " + f.linie.a + "-" + f.linie.b;
+      if (L.wirkung(st, P, { ...f.linie, fid: f.id, typ: f.typ, stufe }).delta > 2500) return "Preis " + f.linie.a + "-" + f.linie.b;
     }
   }
   // Auch Entscheidungen am vorhandenen Flugzeug zählen. Derselbe Schritt wie im Linienfenster.
@@ -42,6 +49,7 @@ function moeglichkeit(st, budget) {
       const art = plan[seite] === "gate" ? "vorfeld" : "gate";
       if (L.frei(st, ort, art, P) > 0 && L.wirkung(st, P, { ...plan, [seite]: art }).delta > 2000) return "Standplatz " + ort;
     }
+    if (p.hq) continue; // Alte Prozentkabine gibt es nur in Version 5.
     const grenze = L.kabineGrenzen(f.typ);
     for (const [klasse, schritt] of [["business", 0.05], ["first", 0.01]]) {
       if (klasse === "first" && L.entfernung(plan.a, plan.b) < 3000) continue;
@@ -55,7 +63,7 @@ function moeglichkeit(st, budget) {
   }
   // 2. Ein Drehkreuz, das sich in etwa 100 Tagen bezahlt.
   const eigene = [...new Set(p.flotte.filter((f) => f.linie).flatMap((f) => [f.linie.a, f.linie.b]))];
-  for (const s of eigene) {
+  for (const s of p.hq ? [] : eigene) {
     const g = L.drehkreuzMoeglich(st, P, s);
     if (g && g !== "geld") continue;
     const preis = L.drehkreuzPreis(st, P, s);
@@ -129,10 +137,13 @@ for (const stufe of stufen) {
         if (!b["b" + nr] && p.flotte.length >= nr - 1 && p.geld >= L.TYPEN.libelle.preis) b["b" + nr] = d;
         if (!b["k" + nr] && p.flotte.length >= nr) b["k" + nr] = d;
       }
-      // Nach Tag 60 nur noch jeden zweiten Tag prüfen (der Bot schaut ohnehin nur jeden zweiten Tag hin).
-      const pruefen = d <= 60 || d % 2 === 0;
-      const k = pruefen ? moeglichkeit(st, p.geld - 50000) : null;
-      offen = { d, tat: [], kasse: k, kredit: pruefen ? k || mitKredit(st) : null, geld: Math.round(p.geld / 1000), flz: p.flotte.length };
+      const auftrag = L.marktauftrag(st);
+      if (auftrag) {
+        const ziel = auftrag.optionen.reduce((a,b) => a.reisende >= b.reisende ? a : b);
+        L.marktstudieAbgeben(st, P, auftrag.termin, ziel.ziel);
+      }
+      const k = auftrag ? "Marktauftrag" : moeglichkeit(st, p.geld - 50000);
+      offen = { d, tat: auftrag ? ["marktstudie"] : [], kasse: k, kredit: k || mitKredit(st), geld: Math.round(p.geld / 1000), flz: p.flotte.length };
       heute = offen.tat;
     });
     if (offen) log.push(offen);
@@ -146,7 +157,7 @@ for (const stufe of stufen) {
       if (ph < 0) continue;
       const naechste = taten[t + 1];
       if (naechste != null) getan[ph].push(naechste - d);
-      const k1 = log.find((x) => x.d > d && x.kasse), k2 = log.find((x) => x.d > d && x.kredit);
+      const k1 = log.find((x) => x.d > d && (x.kasse || x.tat.length)), k2 = log.find((x) => x.d > d && (x.kredit || x.tat.length));
       const ende = log[log.length - 1].d;
       const wk = (k1 ? k1.d : ende) - d, wr = (k2 ? k2.d : ende) - d;
       if (k1 || d <= 30) kasse[ph].push(wk);
@@ -161,6 +172,7 @@ for (const stufe of stufen) {
   }
   console.log(`\n== ${stufe} (${partien} Partien ab Start ${start}, ${tage} Tage, ${Math.round((Date.now() - t0) / 1000)} s)`);
   PHASEN.forEach(([a, z], i) => {
+    if (a > tage) return;
     console.log(`Tag ${a}-${Math.min(z, tage)}`);
     console.log("  " + zeile("getan", getan[i]));
     console.log("  " + zeile("möglich aus der Kasse", kasse[i]));
@@ -168,7 +180,7 @@ for (const stufe of stufen) {
   });
   const ueber = (k) => Math.round(100 * frueh.filter((x) => x[k] * SEK > 120).length / frueh.length);
   console.log(`Erste 30 Tage: längste Lücke aus der Kasse ${Math.max(...frueh.map((x) => x.kasse))} Tage (${min(Math.max(...frueh.map((x) => x.kasse)))}), mit Kredit ${Math.max(...frueh.map((x) => x.kredit))} Tage (${min(Math.max(...frueh.map((x) => x.kredit)))})`);
-  console.log(`  Partien mit mehr als 2 Minuten Warten: aus der Kasse ${ueber("kasse")} %, mit Kredit ${ueber("kredit")} %`);
+  console.log(`  Partien mit mehr als 1 Minute Warten: aus der Kasse ${ueber("kasse")} %, mit Kredit ${ueber("kredit")} %`);
   console.log("  Schlechtester Start: " + (schlecht ? schlecht.verlauf : "-"));
   const m = (a) => { const s = a.filter((x) => x != null).sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] + " (spätestens " + s[s.length - 1] + ")" : "-"; };
   console.log(`  2. Flugzeug: bezahlbar an Tag ${m(kauf.b2)}, gekauft an Tag ${m(kauf.k2)} | 3. Flugzeug: bezahlbar an Tag ${m(kauf.b3)}, gekauft an Tag ${m(kauf.k3)}`);
