@@ -1925,13 +1925,17 @@
     const lauf = (x) => mitSicht(s, x, () => berechnen(st, tagVon(st), { aid, f }));
     const r = lauf(s ? s.f : 1), e = r.linien[f.id];
     // Die echte Zahl liegt immer in der Spanne: einmal mit den wenigsten, einmal mit den meisten Reisenden gerechnet.
-    let von = e.gewinn, bis = e.gewinn;
-    if (s && mitSpanne) { von = Math.min(von, lauf(s.f - s.breite).linien[f.id].gewinn); bis = Math.max(bis, lauf(s.f + s.breite).linien[f.id].gewinn); }
+    let von = e.gewinn, bis = e.gewinn, ausVon = e.auslastung, ausBis = e.auslastung;
+    if (s && mitSpanne) {
+      const u = lauf(s.f - s.breite).linien[f.id], o = lauf(s.f + s.breite).linien[f.id];
+      von = Math.min(von, u.gewinn, o.gewinn); bis = Math.max(bis, u.gewinn, o.gewinn);
+      ausVon = Math.min(ausVon, u.auslastung, o.auslastung); ausBis = Math.max(ausBis, u.auslastung, o.auslastung);
+    }
     if (alt) alt.linie = gemerkt;
     geaendert(st);
     return {
       fluege: e.fluege, gaeste: e.gaeste, auslastung: e.auslastung, gewinn: e.gewinn, einnahmen: e.einnahmen, kosten: e.kostenSumme,
-      spanne: [von, bis], geschaetzt: !!s, mischung: e.mischung, preis: e.preis, km: e.km, takt: e.takt, fehler: pruefen(st, aid, plan),
+      spanne: [von, bis], auslastungSpanne: [ausVon, ausBis], att: { ...e.att }, linie: f.linie, geschaetzt: !!s, mischung: e.mischung, preis: e.preis, km: e.km, takt: e.takt, fehler: pruefen(st, aid, plan),
       kaufpreis: plan.fid ? 0 : flugzeugPreis(plan.typ), klassen: e.klassen, sitze: e.sitze,
       umsteiger: e.umsteiger || 0, umAnteil: e.um.anteil, umVon: e.umVon, umHub: e.um.hub.a ? plan.a : e.um.hub.b ? plan.b : null, umZiele: e.um.ziele,
       posten: e.kosten, kap: e.kap, nachfrage: e.nachfrage, faktor: { a: r.faktor[plan.a] ?? 1, b: r.faktor[plan.b] ?? 1 },
@@ -1944,6 +1948,85 @@
     const schritt = Math.max(breite, 10 ** Math.floor(Math.log10(Math.max(1, Math.abs(v.gewinn)))) / 2);
     const unten = Math.floor(v.spanne[0] / schritt) * schritt;
     return [unten, Math.max(unten + schritt, Math.ceil(v.spanne[1] / schritt) * schritt)];
+  }
+
+  // ---------- Routenplanung auf der Karte (Florian, 2026-12-01) ----------
+  // Was man beim Durchtippen der Ziele sehen soll: wie viele Reisende es gibt, wer schon fliegt, wie teuer die Flughäfen
+  // sind. Mit Flugzeug dazu: wie viele Sitze voraussichtlich belegt sind (als Spanne, so genau wie die Analyse), wie
+  // viele davon umsteigen, bei wem welche Gästeart lieber fliegt und der eine wichtigste Unterschied zum Rivalen.
+  // Bewusst keine Gewinnzahl.
+  function planSchaetzung(st, aid, plan) {
+    const a = st.airlines[aid], km = entfernung(plan.a, plan.b), tag = tagVon(st);
+    const s = sichtFuer(st, aid, plan.a, plan.b);
+    const f = s ? s.f : 1, breite = s ? s.breite : 0;
+    const echt = grundNachfrage(st, plan.a, plan.b, tag);
+    const mix = jeGast((g) => echt[g] * f);
+    const reisende = summe(echt);
+    const rg = rechnung(st);
+    const fremd = (rg.angebote[paar(plan.a, plan.b)] || []).filter((e) => e.aid !== aid);
+    const jeAirline = {};
+    for (const e of fremd) {
+      const x = jeAirline[e.aid] || (jeAirline[e.aid] = { aid: e.aid, name: st.airlines[e.aid].name, farbe: st.airlines[e.aid].farbe, fluege: 0, kap: 0 });
+      x.fluege += e.takt.rt; x.kap += e.kap;
+    }
+    const rivalen = Object.values(jeAirline).sort((x, y) => y.kap - x.kap);
+    const fremdKap = rivalen.reduce((x, r) => x + r.kap, 0);
+    const k = Math.max(STADT[plan.a].k, STADT[plan.b].k);
+    const out = {
+      km, reisende: [reisende * Math.max(0.05, f - breite), reisende * (f + breite)], mix, rivalen,
+      abgedeckt: reisende > 0 ? Math.min(1, fremdKap / (reisende * f)) : 0,
+      gebuehren: k >= 3 ? "hoch" : k === 2 ? "mittel" : "niedrig", breite,
+    };
+    if (!plan.typ) return out;
+    const v = vorschau(st, aid, plan, true);
+    const sitze = v.sitze.gesamt;
+    const lo = Math.round(Math.min(...v.auslastungSpanne) * sitze), hi = Math.max(lo, Math.round(Math.max(...v.auslastungSpanne) * sitze));
+    const um = v.gaeste > 0 ? v.umsteiger / v.gaeste : 0;
+    // Bei wem fliegt welche Gästeart lieber? Verglichen wird mit dem Rivalen, der diese Art am stärksten lockt.
+    const tendenz = {};
+    let unterschied = null;
+    const l = v.linie;
+    for (const g of GAESTE) {
+      const best = fremd.length ? fremd.reduce((x, e) => (e.att[g] > x.att[g] ? e : x)) : null;
+      if (!best) { tendenz[g] = { stufe: "du", verhaeltnis: 1 }; continue; }
+      const q = v.att[g] / Math.max(1e-9, best.att[g]);
+      tendenz[g] = { stufe: q > 1.08 ? "du" : q < 0.92 ? "rivale" : "gleich", aid: best.aid, name: st.airlines[best.aid].name, verhaeltnis: q };
+    }
+    // Der wichtigste Unterschied: bei der größten Gästeart, bei der einer klar vorne liegt, der Grund mit der größten Wirkung.
+    const reihe = (fremd.length ? GAESTE.filter((g) => tendenz[g].stufe !== "gleich") : []).sort((x, y) => mix[y] - mix[x]);
+    if (reihe.length) {
+      const g = reihe[0], t = tendenz[g];
+      const best = fremd.reduce((x, e) => (e.att[g] > x.att[g] ? e : x));
+      const r = st.airlines[best.aid], rl = (r.flotte.find((x) => x.id === best.fid) || {}).linie;
+      if (rl) {
+        const ichVorne = t.stufe === "du";
+        const gates = (x) => (x.pa === "gate" ? 1 : 0) + (x.pb === "gate" ? 1 : 0);
+        const hub = (aid2) => eigenesDrehkreuz(st, plan.a, aid2) || eigenesDrehkreuz(st, plan.b, aid2);
+        const vorneIch = v.sitze.business > 0, vorneEr = best.sitze.business > 0;
+        const faktoren = {
+          preis: preisWirkung(a, l, g) / preisWirkung(r, rl, g),
+          business: (g === "geschaeft" || g === "geniesser") && vorneIch !== vorneEr ? (vorneIch ? 1.2 : 1 / 1.2) : 1,
+          service: (dienstFaktor(a, km, v.sitze, g) * (1 + REGELN.qualitaet * profil(a).komfort)) / (dienstFaktor(r, km, best.sitze, g) * (1 + REGELN.qualitaet * profil(r).komfort)),
+          sterne: (1 + 0.12 * ((a.sterne || 3) - 3)) / (1 + 0.12 * ((r.sterne || 3) - 3)),
+          drehkreuz: (hub(aid) ? 1 + REGELN.drehkreuzGaeste : 1) / (hub(r.id) ? 1 + REGELN.drehkreuzGaeste : 1),
+          gate: Math.pow(REGELN.gateAnziehung, gates(l) - gates(rl)),
+        };
+        // Business-Kabine und Service hängen zusammen: Fehlt einem die Business, ist das der Grund.
+        if (faktoren.business !== 1) faktoren.service = 1;
+        let bestKey = null, bestW = 0;
+        for (const [key, w] of Object.entries(faktoren)) {
+          const wucht = ichVorne ? Math.log(w) : -Math.log(w);
+          if (wucht > bestW + 1e-9) { bestW = wucht; bestKey = key; }
+        }
+        if (bestKey) unterschied = { gast: g, wer: ichVorne ? "du" : "rivale", aid: best.aid, name: r.name, farbe: r.farbe, was: bestKey };
+      }
+    }
+    return Object.assign(out, {
+      sitze, gaeste: [lo, hi], umsteiger: [Math.round(lo * um), Math.round(hi * um)], umHub: v.umHub, umZiele: v.umZiele || 0,
+      umTop: (Object.entries(v.umVon || {}).filter((x) => x[1] >= 0.5).sort((x, y) => y[1] - x[1])[0] || [null])[0],
+      fluege: v.fluege, fehler: v.fehler, kaufpreis: v.kaufpreis, sitzMix: v.sitze, preis: v.preis, tendenz, unterschied,
+      fuellung: sitze > 0 ? (lo + hi) / 2 / sitze : 0,
+    });
   }
 
   function preisbericht(st, aid, f) {
@@ -5004,7 +5087,7 @@
     PREISSTEUERUNG_AB, preissteuerungFrei, preissteuerungSetzen, preisregelSetzen, autopreiseTag,
     assistenzHinweis, assistenzHinweisGezeigt, assistenzAntwort, STANDORT, standortFrei, standortVereinbaren, empfehlungUebernehmen, ABTEILUNGEN, abteilungKaufen, klassen, ticketpreisWerte, ticketpreisEmpfehlung, linienPreisSetzen, sitzaufteilungSetzen, analyseStarten, analyseErgebnis, wartung,
     HQ_STUFEN, abteilungSperre, flottenGrenze, hqAusbauen, betriebsAusbau, ausbauVorschau, flugsteig, gateAnbauen, drehkreuzWahl,
-    strategie, betriebsProfil, sternTrend, KABINENDIENST, dienstSetzen, dienstFaktor, urteil, gastGruende, SPIELER, REGELN, AIRLINES, RIVALEN, GEGNER, START_STUFE, KONTINENTE, ALLE, STADT, TYPEN, GRUPPEN, STUFEN, KLASSEN, KLASSEN_MAX, GRUNDSAETZE, VORLAGEN, SERVICE, SAISONEN, ASSISTENTEN, ZIELE, ARTEN,
+    strategie, betriebsProfil, sternTrend, planSchaetzung, KABINENDIENST, dienstSetzen, dienstFaktor, urteil, gastGruende, SPIELER, REGELN, AIRLINES, RIVALEN, GEGNER, START_STUFE, KONTINENTE, ALLE, STADT, TYPEN, GRUPPEN, STUFEN, KLASSEN, KLASSEN_MAX, GRUNDSAETZE, VORLAGEN, SERVICE, SAISONEN, ASSISTENTEN, ZIELE, ARTEN,
     GESCHLECHTER, AUSSEHEN, aussehenFuer, managerPruefen, managerSetzen, anrede,
     neuesSpiel, laden, istAlterStand, klonen, entfernung, tagVon, saison, ticket, economyPreis, grundNachfrage, richtungsAnteil, reisende, staedte, profil,
     flughafen, plaetzeGesamt, belegung, frei, platzListe, istVoll, miete,
