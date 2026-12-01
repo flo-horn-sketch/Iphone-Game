@@ -2020,3 +2020,46 @@ test("Flughafenprofil zählt Fluggäste an beiden Enden und trennt sie vom Jahre
   assert.ok(Math.abs(summe("ab") - summe("an")) < 0.00001);
   assert.equal(L.flughafenVerkehr(st, "frankfurt").jahr, frankfurt.jahr);
 });
+
+test("Regionalbetrieb, dauerhafte Lizenzen und geteilte Weltdrehkreuze", () => {
+  const st=L.neuesSpiel({seed:7, startort:"hamburg", airline:2, gegner:"mittel"});
+  const p=st.airlines[P];
+  assert.equal(p.basis,null);
+  assert.equal(p.gates,0);
+  assert.equal(p.lizenz,1);
+  assert.ok(st.reihenfolge.filter(id=>st.airlines[id].flotte.length).length >= 15);
+  assert.ok(L.regionalstarts(st).length >= 2);
+  assert.equal(L.zielMoeglich(st,P,"frankfurt","hamburg").grund,"lizenz");
+  assert.equal(L.gateAnbauen(st,P).ok,false);
+  const partner=st.reihenfolge.find(id=>st.airlines[id].basis && st.airlines[id].flotte.length);
+  const hub=st.airlines[partner].basis;
+  const gatesVorher=st.airlines[partner].gates;
+  p.geld=1e8;
+  const plan=(a,b)=>({a,b,typ:"libelle",pa:"vorfeld",pb:"vorfeld"});
+  const ziele=L.ALLE.filter(c=>c.k===1 && c.id!=="hamburg").slice(0,15);
+  // Ein zweites Flugzeug auf derselben Verbindung zählt auch in Gegenrichtung nur einmal.
+  p.flotte=ziele.slice(0,6).map((c,i)=>({id:"test"+i,typ:"libelle",linie:plan("hamburg",c.id)}));
+  p.flotte.push({id:"retour",typ:"libelle",linie:plan(ziele[0].id,"hamburg")});
+  assert.equal(L.lizenzKaufen(st,P,2),false);
+  p.flotte.push({id:"sieben",typ:"libelle",linie:plan(ziele[6].id,"hamburg")});
+  const geld=p.geld;
+  assert.ok(L.lizenzKaufen(st,P,2));
+  assert.equal(p.geld,geld-600000);
+  assert.equal(L.lizenzKaufen(st,P,2),false);
+  assert.equal(L.homebaseSetzen(st,P,hub),false);
+  assert.equal(L.lizenzKaufen(st,P,3),false);
+  for(const c of ziele.slice(7)) p.flotte.push({id:c.id,typ:"libelle",linie:plan("hamburg",c.id)});
+  assert.ok(L.lizenzKaufen(st,P,3));
+  assert.equal(p.geld,geld-2600000);
+  assert.equal(L.homebaseSetzen(st,P,hub),false);
+  p.flotte[0].linie=plan(hub,"hamburg");
+  L.geaendert(st);
+  assert.equal(L.homebaseSetzen(st,P,"hamburg"),false);
+  assert.ok(L.homebaseSetzen(st,P,hub));
+  assert.equal(L.homebaseSetzen(st,P,hub),false);
+  assert.ok(L.gateAnbauen(st,P).ok);
+  assert.equal(st.airlines[partner].gates,gatesVorher);
+  const geladen=L.laden(JSON.stringify(st));
+  assert.equal(geladen.airlines[partner].basis,hub);
+  assert.equal(geladen.airlines[P].basis,hub);
+});

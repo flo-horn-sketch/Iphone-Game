@@ -209,12 +209,12 @@
   const ton = (name) => { if (window.Ton) window.Ton.spielen(name); };
   // Prozent immer mit zwei Nachkommastellen (Florian, 2026-11-29).
   const pz = (x) => (Math.round(x * 100) / 100).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " %";
-  const name = (id) => L.STADT[id].name;
+  const name = (id) => id ? L.STADT[id].name : "Noch keine Homebase";
   const strecke2 = (a, b) => name(a) + " – " + name(b);
   const KLASSE = { 3: "Weltdrehkreuz", 2: "Großer Flughafen", 1: "Kleiner Flughafen" };
   const ART = { gate: "Gate", vorfeld: "Vorfeld" };
   const ART_ICON = { gate: "🚪", vorfeld: "🅿️" };
-  const GRUND = { reichweite: "Zu weit für dieses Flugzeug", geld: "Zu wenig Geld", voll: "Kein Platz frei", gleich: "Start und Ziel sind gleich", gross: "Zu groß für einen kleinen Flughafen", welt: "Der A380 braucht zwei Weltdrehkreuze",
+  const GRUND = { lizenz: "Passende Betriebslizenz fehlt", reichweite: "Zu weit für dieses Flugzeug", geld: "Zu wenig Geld", voll: "Kein Platz frei", gleich: "Start und Ziel sind gleich", gross: "Zu groß für einen kleinen Flughafen", welt: "Der A380 braucht zwei Weltdrehkreuze",
     hq: "Flotte voll: erst das Hauptquartier ausbauen", preis: "Der Ticketpreis passt nicht", sitze: "So passen die Sitze nicht in die Kabine", flugzeug: "Dieses Flugzeug gibt es nicht mehr" };
   const LANDE_KURZ = { gross: "nur große Flughäfen", welt: "nur Weltdrehkreuze" };
   const airlineVon = (aid) => st.airlines[aid];
@@ -468,9 +468,19 @@
     return werte;
   }
   const HEAT = { gruen: "#4ADE80", gelb: "#FACC15", rot: "#F87171", grau: "#5B6B78" };
-  const NICHT = { voll: "voll", nah: "zu nah", klein: "zu klein", geld: "zu teuer", reichweite: "zu weit" };
+  const NICHT = { lizenz: "Lizenz fehlt", voll: "voll", nah: "zu nah", klein: "zu klein", geld: "zu teuer", reichweite: "zu weit" };
+  function lizenzKnopf(danach) {
+    if (!st.lizenzspiel) return null;
+    const a=ich(), { linien, naechste }=L.lizenzStand(a);
+    if (!naechste) return null;
+    const stufe=a.lizenz+1;
+    return el("button", { class:"nebenknopf", disabled:linien<naechste.linien || a.geld<naechste.preis,
+      text:"Lizenz "+stufe+" · "+naechste.name+" · "+linien+"/"+naechste.linien+" Linien · "+geld(naechste.preis),
+      onclick:()=>{if(L.lizenzKaufen(st,P,stufe)){nachAktion(); danach();}} });
+  }
   function nichtText(m, von, id, fid) {
     const f = fid && L.flugzeugVon(ich(), fid);
+    if (m.grund === "lizenz") return "Für diese Verbindung fehlt dir die passende Betriebslizenz.";
     return m.grund === "voll" ? name(m.stadt || id) + " ist voll." : m.grund === "nah" ? "Zu nah: Da fährt man Zug." :
       m.grund === "klein" ? name(m.stadt) + " ist zu klein für die " + L.TYPEN[m.typ].kurz + "." :
       m.grund === "geld" ? "Zu teuer: Dafür brauchst du mindestens eine " + L.TYPEN[m.typ].kurz + " (" + geld(L.TYPEN[m.typ].preis) + ")." :
@@ -699,7 +709,7 @@
       el("span", { class: "praemie", text: "🎁 " + geld(z.belohnung) }));
   }
   // Ohne Flugzeug beginnt die erste Linie an der Homebase, später fragt die Karte nach dem Start.
-  function neueLinie() { zielWahlStarten(ich().flotte.length ? null : ich().basis, null); }
+  function neueLinie() { zielWahlStarten(ich().flotte.length ? null : ich().basis || ich().startort, null); }
   function zielAntippen() {
     const o = L.marktauftrag(st);
     if (!o) return hauptzielAntippen();
@@ -937,7 +947,7 @@
 
     // Wer hat hier seine Homebase? Je Flughafen nur eine Airline (Florian, 2026-12-01): ihr Arm steht rechts am Terminal.
     const v6 = st.version === 6;
-    const heimat = v6 ? st.reihenfolge.filter((aid) => { const a = airlineVon(aid); return a && !a.weg && a.basis === stadt && a.gates > 0; }).slice(0, 1) : [];
+    const heimat = v6 ? st.reihenfolge.filter((aid) => { const a = airlineVon(aid); return a && !a.weg && a.basis === stadt && a.gates > 0; }) : [];
     const armMass = (n) => {
       const finger = n <= 10 ? 1 : n <= 40 ? 2 : 3;
       const proFinger = Math.ceil(n / finger);
@@ -1047,7 +1057,7 @@
     else if (L.istVoll(st, id)) bau = "Voll seit " + fh.vollTage + " " + (fh.vollTage === 1 ? "Tag" : "Tagen") + ". Nach " + L.REGELN.ausbauTage + " Tagen wird ausgebaut.";
     else bau = "Bleibt es " + L.REGELN.ausbauTage + " Tage voll, kommen 1 Gate und 2 Stellplätze dazu.";
     const basis = p.basis === id;
-    const heimatVon = st.reihenfolge.filter((aid) => aid !== P && !airlineVon(aid).weg && airlineVon(aid).basis === id).slice(0, 1);
+    const heimatVon = st.reihenfolge.filter((aid) => aid !== P && !airlineVon(aid).weg && airlineVon(aid).basis === id);
     const aus = L.ausschreibung(st, id);
     const noch = aus ? aus.bis - L.tagVon(st) : 0;
     const tag = L.tagVon(st), nachfrage = L.flughafenNachfrage(st, id, tag);
@@ -1067,6 +1077,14 @@
     const links = el("div", { class: "gx-fh-links" },
       el("div", { class: "fh-oben" }, ansicht.svg),
       platzTeil,
+      p.lizenz && c.k > p.lizenz ? lizenzKnopf(()=>zeigeFlughafen(id)) : null,
+      st.lizenzspiel && !p.basis && p.lizenz===3 && c.k===3 && meine.length
+        ? el("button",{class:"hauptknopf",text:"Homebase hier festlegen",onclick:()=>{
+          fenster("basis","Homebase in "+name(id)+" festlegen?","Diese Wahl gilt dauerhaft.",[
+            el("button",{class:"hauptknopf",text:"Homebase festlegen",onclick:()=>{
+              if(L.homebaseSetzen(st,P,id)){fensterZu();nachAktion();zeigeFlughafen(id);}
+            }})]);
+        }}) : null,
       el("div", { class: "fh-rechts gx-wer" },
         el("span", { class: "blass", text: "Hier stehen:" }),
         wer.length ? wer.slice(0, 4).map(([aid, z]) => el("span", { class: "gx-wer-eintrag" }, punktEl(airlineVon(aid).farbe), aid === P ? "Du" : airlineVon(aid).name,
@@ -2006,7 +2024,9 @@
     const p = ich(), g = L.flottenGrenze(st, P), stufe = hqStufe(p.hq), naechste = L.HQ_STUFEN[p.hq];
     const zurueck = () => hqFenster(reiter);
     let inhalt;
-    if (reiter === "zentrale") {
+    if (reiter === "flugsteig" && !p.basis) {
+      inhalt = el("p", { text: "Deinen Flugsteig eröffnest du mit Lizenz 3 an einem Weltdrehkreuz deines Netzes." });
+    } else if (reiter === "zentrale") {
       const voll = Number.isFinite(g.max) ? Math.min(1, g.jetzt / g.max) : 0;
       // Eine Zeile je Abteilung (Entwurf "Hauptquartier Zentrale ohne Dopplung", 2026-12-01): Bild, Name mit Stufen,
       // was sie heute bringt, rechts Preis oder Sperre. Flugsteig, Kabine und Küche haben eigene Reiter und stehen hier nicht.
@@ -2086,7 +2106,7 @@
           el("span", { class: "ku-nr", text: i < n ? "✓" : String(i + 1) }),
           el("span", { class: "mitte" }, el("b", { text: s.text }), el("small", { class: "blass", text: i < n ? "gebaut" : geld(s.preis) + " · " + geld(s.unterhalt) + " am Tag · ab „" + hqStufe(s.abHq).name + "“" }))))));
     }
-    fenster("hq", "Hauptquartier", name(p.basis) + " · deine Homebase", [
+    fenster("hq", "Hauptquartier", p.basis ? name(p.basis) + " · deine Homebase" : "Regionalbüro · " + name(p.startort), [
       el("div", { class: "hb-kopf" },
         el("div", { class: "segment reiter" }, HQ_REITER.map(([id, t]) => el("button", { class: reiter === id ? "an" : "", text: t, onclick: () => hqFenster(id) }))),
         el("span", { class: "hb-geld zahl", text: geld(p.geld) })),
@@ -2433,10 +2453,11 @@
     fenster("meine", "Meine Airline", "Jederzeit änderbar", [
       el("div", { class: "segment reiter" }, [["airline", "Airline"], ["kredit", "Geld und Kredit"]].map(([id, t]) => el("button", { class: reiter === id ? "an" : "", text: t, onclick: () => meineAirline(id) }))),
       inhalt,
+      reiter === "airline" ? lizenzKnopf(()=>meineAirline("airline")) : null,
       reiter === "airline" ? el("button", { class: "nebenknopf", text: "Einführung von vorn zeigen", onclick: () => {
         einf = { gesehen: {} }; schreiben(EINFUEHRUNG, einf);
         fensterZu(); tafelZu();
-        zeigeFlughafen(ich().basis);
+        zeigeFlughafen(ich().basis || ich().startort);
       } }) : null,
     ], { klasse: "fenster-gross" });
     if (reiter === "kredit") hinweis("finanzen", "Brauchst du Geld, vergleiche hier: Ein Kredit kostet jeden Tag Zinsen. Verkaufte Anteile kosten keine Zinsen, aber einen Teil deiner Airline und deines Gewinns.", imFenster(".fin-karten"), { imFenster: true });
@@ -2725,62 +2746,43 @@
       const nameFeld = el("input", { class: "namensfeld", value: startWahl.name || A.name, maxlength: 28, oninput: (e) => { startWahl.name = e.target.value; }, onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); } });
       seite.replaceChildren(
         el("button", { class: "kachel rundknopf zurueck-knopf", onclick: () => profilSeite(() => airlineWahl(), startSeite, "Weiter ▶"), "aria-label": "Zurück", text: "◀" }),
-        el("h1", {}, "Welche Airline führst du?", el("small", { text: "Farben und Name gehören dir. Danach wählst du deine Homebase." })),
+        el("h1", {}, "Welche Airline führst du?", el("small", { text: "Farben und Name gehören dir. Danach wählst du deinen regionalen Startort." })),
         el("div", { class: "aw-reihe" },
           el("div", { class: "aw-gitter" }, L.AIRLINES.map((a, i) => el("button", { class: "aw-kachel" + (i === startWahl.airline ? " an" : ""), style: { "--f1": a.farbe, "--f2": a.farbe2 }, onclick: () => { startWahl.airline = i; startWahl.name = null; startWahl.basis = null; zeichnen(); } },
             el("i"), el("span", { text: a.name })))),
           el("div", { class: "aw-vorschau" },
             el("div", { class: "aw-bild", style: { "--f1": A.farbe, "--f2": A.farbe2 } }, (lack.has("air-flugzeug-a320-" + A.kurz + ".png") ? el("img", { src: "../grafiken/lack/air-flugzeug-a320-" + A.kurz + ".png", alt: "" }) : el("span", { class: "ersatz", text: "✈️" }))),
             el("small", { class: "blass", text: "Name, änderbar" }), nameFeld,
-            el("button", { class: "hauptknopf", text: "Weiter: Homebase ▶", onclick: () => { startWahl.name = nameFeld.value.trim() || A.name; homebaseWahl(); } }))));
+            el("button", { class: "hauptknopf", text: "Weiter: Startort ▶", onclick: () => { startWahl.name = nameFeld.value.trim() || A.name; homebaseWahl(); } }))));
     };
     zeichnen();
     feld.append(seite);
   }
 
-  // Schritt 2: die Homebase (Florian, 2026-11-30). Jede Airline hat genau ein Drehkreuz, von Anfang an. Zur Wahl stehen
-  // die großen Flughäfen und Weltdrehkreuze aus dem Rechenkern (drehkreuzWahl), die echte Heimat der Airline ist vorgewählt.
   function homebaseWahl() {
     leeren();
-    // Je Flughafen nur eine Homebase (Florian, 2026-12-01): Wo ein Rivale sitzt, steht sein Name und man kann dort nicht starten.
-    const w = L.drehkreuzWahl(startWahl.airline, startWahl.name), A = L.AIRLINES[startWahl.airline];
-    if (!w.orte.includes(startWahl.basis) || w.vergeben[startWahl.basis]) startWahl.basis = w.vergeben[w.vorauswahl] ? w.orte.find((id) => !w.vergeben[id]) : w.vorauswahl;
-    let region = L.STADT[startWahl.basis].r;
-    const regionen = Object.keys(L.KONTINENTE).filter((r) => w.orte.some((id) => L.STADT[id].r === r));
+    const spiel = L.neuesSpiel({ airline: startWahl.airline, name: startWahl.name, gegner: gegnerWahl,
+      manager: lesen("luftlinie-manager", null), startort: "hamburg" });
+    const orte = L.regionalstarts(spiel);
     const seite = el("div", { class: "seite start-seite" });
+    let auswahl = orte.includes("hamburg") ? "hamburg" : orte[0];
     const zeichnen = () => {
-      const c = L.STADT[startWahl.basis];
-      const orte = w.orte.filter((id) => L.STADT[id].r === region).sort((x, y) => (y === w.vorauswahl) - (x === w.vorauswahl) || !!w.vergeben[x] - !!w.vergeben[y] || L.STADT[y].k - L.STADT[x].k || name(x).localeCompare(name(y), "de"));
+      const region = L.STADT[auswahl].r;
       seite.replaceChildren(
         el("button", { class: "kachel rundknopf zurueck-knopf", onclick: airlineWahl, "aria-label": "Zurück", text: "◀" }),
-        el("h1", {}, "Wo ist deine Homebase?", el("small", { text: "Dein einziges Drehkreuz, für das ganze Spiel. Je Flughafen hat nur eine Airline ihre Homebase." })),
-        el("div", { class: "aw-reihe hw-reihe" },
-          el("div", { class: "hw-links" },
-            el("div", { class: "segment klein" }, regionen.map((r) => el("button", { class: r === region ? "an" : "", text: L.KONTINENTE[r], onclick: () => { region = r; zeichnen(); } }))),
-            el("div", { class: "hw-gitter" }, orte.map((id) => w.vergeben[id]
-              ? el("button", { class: "hw-ort vergeben", "data-ort": id, disabled: true, "aria-disabled": "true" }, el("b", { text: name(id) }), el("small", { text: "vergeben · " + w.vergeben[id] }))
-              : el("button", { class: "hw-ort" + (id === startWahl.basis ? " an" : ""), "data-ort": id, onclick: () => { startWahl.basis = id; zeichnen(); } },
-              el("b", { text: name(id) }), el("small", { text: id === w.vorauswahl ? "Heimat von " + A.name : KLASSE[L.STADT[id].k] }))))),
-          el("div", { class: "aw-vorschau hw-vorschau" },
-            el("b", { class: "hw-name", text: c.name }),
-            el("small", { class: "blass", text: KLASSE[c.k] + " · " + L.KONTINENTE[c.r] }),
-            gaesteBalken(L.stadtMischung(startWahl.basis), L.stadtArt(startWahl.basis) + " · wer hier reist"),
-            el("div", { class: "hw-punkt" }, el("span", { class: "gross-icon", text: "🏢" }), "Hauptquartier: ein kleines Büro für bis zu " + L.HQ_STUFEN[0].flotteMax + " Flugzeuge"),
-            el("div", { class: "hw-punkt" }, el("span", { class: "gross-icon", text: "🛫" }), "Eigener Flugsteig mit 2 Gates, ohne Miete"),
-            el("div", { class: "hw-punkt" }, el("span", { class: "gross-icon", text: "🔁" }), "Gäste steigen hier zwischen deinen Linien um"),
-            el("button", { class: "hauptknopf", text: "Hier starten ▶", onclick: homebaseStarten }))));
+        el("h1", {}, "Wo startest du?", el("small", { text: "Regionalbetrieb · Deine Homebase wählst du später an einem Weltdrehkreuz." })),
+        el("div", { class: "segment klein" }, Object.keys(L.KONTINENTE).filter(r=>orte.some(id=>L.STADT[id].r===r)).map(r=>
+          el("button", { class: r===region ? "an" : "", text:L.KONTINENTE[r], onclick:()=>{ auswahl=orte.find(id=>L.STADT[id].r===r); zeichnen(); } }))),
+        el("div", { class: "hw-gitter" }, orte.filter(id=>L.STADT[id].r===region).map(id=>
+          el("button", {class:"hw-ort"+(id===auswahl?" an":""),text:name(id),onclick:()=>{auswahl=id;zeichnen();}}))),
+        el("button", { class: "hauptknopf", text:"In "+name(auswahl)+" starten", onclick:()=>{
+          spiel.airlines[P].startort=auswahl; spiel.heimat=L.STADT[auswahl].r;
+          losGehts(spiel,auswahl); speichern(); zeigeFlughafen(auswahl);
+        }}));
     };
-    zeichnen();
+    if (auswahl) zeichnen();
+    else seite.append(el("button",{class:"hauptknopf",text:"Neue Startnetze auslosen",onclick:homebaseWahl}));
     feld.append(seite);
-  }
-  function homebaseStarten() {
-    const A = L.AIRLINES[startWahl.airline], basis = startWahl.basis;
-    const s = L.neuesSpiel({ airline: startWahl.airline, name: startWahl.name, gegner: gegnerWahl, manager: lesen("luftlinie-manager", null), drehkreuz: basis });
-    s.airlines[P].name = startWahl.name || A.name;
-    Object.assign(s.airlines[P], { kurz: A.kurz, farbe: A.farbe, farbe2: A.farbe2 });
-    losGehts(s, basis);
-    speichern();
-    zeigeFlughafen(basis);   // die Karte öffnet an der Homebase: von dort ins Hauptquartier oder zur ersten Linie
   }
 
   function losGehts(s, ort) {
@@ -2793,7 +2795,7 @@
     leeren();
     const p = ich();
     const orte = p.flotte.filter((f) => f.linie).flatMap((f) => [f.linie.a, f.linie.b]);
-    kameraPassend(gegend(ort || p.basis || orte[0] || "frankfurt"));
+    kameraPassend(gegend(ort || p.basis || p.startort || orte[0] || "frankfurt"));
     karteBauen();
     hudBauen();
     tempo(p.flotte.length ? 1 : 0);
@@ -3014,7 +3016,7 @@
       { ziel: imFenster(".fz-reihe"), text: "Schritt 1: das Flugzeug. Das kleinste passende ist schon gewählt. Du kannst auch ein anderes antippen, solange dein Geld reicht." },
       { ziel: imFenster(".li-sitze"), text: "Schritt 2: die Sitze. Am Anfang hast du nur Economy. Business und First baust du später im Hauptquartier und teilst sie dann hier ein." },
       { ziel: imFenster(".li-preis"), text: "Schritt 3: der Ticketpreis. Mit − und + oder direkt auf der Bahn. Billiger füllt das Flugzeug, teurer bringt mehr pro Gast." },
-      { ziel: imFenster(".pl-reihe"), text: "Schritt 4: der Platz. An deiner Homebase steht das Flugzeug an deinem eigenen Gate. Am Ziel mietest du einen Platz, das Vorfeld ist billig.",
+      { ziel: imFenster(".pl-reihe"), text: !ich().basis ? "Schritt 4: Wähle an beiden Flughäfen einen freien Standplatz. Das Vorfeld ist meist günstiger." : "Schritt 4: der Platz. An deiner Homebase steht das Flugzeug an deinem eigenen Gate. Am Ziel mietest du einen Platz, das Vorfeld ist billig.",
         bilder: [["🛫", "Homebase: dein Gate"], ["🅿️", "Vorfeld: billig"], ["🚪", "Gate: teuer"]] },
       { ziel: imFenster(".pw-empf"), text: "Hier empfiehlt dein Team einen Ticketpreis, die goldene Marke auf der Bahn. Am Anfang ist er grob geschätzt. Eine Analyse-Abteilung schätzt später genauer." },
       { ziel: imFenster(".gx-los"), seite: "oben", warten: "linie", text: "Jetzt du: Tippe auf den gelben Knopf. Du kaufst das Flugzeug, und die Linie startet." },
