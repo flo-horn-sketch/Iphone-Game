@@ -1996,3 +1996,30 @@ test("Betriebsausbau wirkt auf die eigenen Kosten und ist bei kleinem Netz keine
   assert.ok(L.abteilungKaufen(st, P, "wartung").ok);
   assert.equal(L.wartung(st, P, r.fid).intervall, 5);
 });
+
+// Routenplanung auf der Karte (2026-12-01): die Schätzung für die Streckenkarte.
+test("Planung: Spanne der Gäste passt zur Vorschau, ohne Flugzeug nur die Einschätzung", () => {
+  const st = neu();
+  const o = L.angebote(st, "europa")[0];
+  const ohne = L.planSchaetzung(st, P, { a: o.plan.a, b: o.plan.b });
+  assert.ok(ohne.reisende[0] > 0 && ohne.reisende[1] >= ohne.reisende[0]);
+  assert.equal(ohne.sitze, undefined);
+  assert.ok(["hoch", "mittel", "niedrig"].includes(ohne.gebuehren));
+  const s = L.planSchaetzung(st, P, o.plan), v = L.vorschau(st, P, o.plan);
+  assert.ok(s.gaeste[0] <= s.gaeste[1] && s.gaeste[1] <= s.sitze);
+  // Mit exakter Schätzung (Tests) ist die Spanne genau die belegten Sitze der Vorschau.
+  assert.equal(s.gaeste[0], Math.round(v.auslastung * v.sitze.gesamt));
+  for (const g of L.GAESTE) assert.ok(["du", "gleich", "rivale"].includes(s.tendenz[g].stufe));
+});
+test("Planung: unter Schätzfehler liegt die echte Zahl in der Spanne", () => {
+  const alt = { ...L.REGELN.schaetzFehler };
+  L.REGELN.schaetzFehler = { ...SCHAETZ };
+  try {
+    const st = neu();
+    const o = L.angebote(st, "europa")[0];
+    const s = L.planSchaetzung(st, P, o.plan);
+    L.REGELN.schaetzFehler = alt;
+    const echt = Math.round(L.vorschau(st, P, o.plan).auslastung * s.sitze);
+    assert.ok(s.gaeste[0] <= echt + 1 && echt - 1 <= s.gaeste[1], s.gaeste + " / " + echt);
+  } finally { L.REGELN.schaetzFehler = alt; }
+});
