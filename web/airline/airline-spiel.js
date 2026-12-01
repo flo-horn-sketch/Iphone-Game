@@ -1214,10 +1214,11 @@
   }
   const genauigkeit = () => "± " + Math.round(L.REGELN.schaetzFehler[stufeVon("analyse")] * 100) + " %";
   function preisRat(preis, uebernehmen) {
-    return el("div", { class: "li-preis" },
-      el("small", { class: "blass", text: "Preisempfehlung · " + genauigkeit() }),
-      el("b", { class: "zahl", text: preis + " € Economy" }),
-      el("button", { class: "nebenknopf klein", text: "Preis übernehmen", onclick: uebernehmen }));
+    return el("div", { class: "preis-rat" },
+      el("small", { class: "blass", text: "Empfohlener Preis · " + genauigkeit() }),
+      el("div", { class: "preis-rat-zeile" },
+        el("b", { class: "zahl", text: preis + " €" }),
+        el("button", { class: "nebenknopf klein", text: "Übernehmen", onclick: uebernehmen })));
   }
   // Streckenanalyse: beauftragen, warten (Dauer aus dem Rechenkern), dann Sitzmix, Preis oder beides übernehmen.
   // opt.fid: die Linie fliegt schon. opt.setzen(rat, feld): bei einer neuen Linie in den Plan schreiben. opt.neu: neu zeichnen.
@@ -2847,10 +2848,10 @@
         bilder: [["✈️", "Flugzeug"], ["💺", "Sitze"], ["💶", "Preis"]] },
       { ziel: imFenster(".fz-reihe"), text: "Schritt 1: das Flugzeug. Das kleinste passende ist schon gewählt. Du kannst auch ein anderes antippen, solange dein Geld reicht." },
       { ziel: imFenster(".li-sitze"), text: "Schritt 2: die Sitze. Am Anfang hast du nur Economy. Business und First baust du später im Hauptquartier und teilst sie dann hier ein." },
-      { ziel: imFenster(".li-preis"), text: "Schritt 3: der Ticketpreis. Schieb ihn hoch oder runter und schau rechts, was passiert. Billiger füllt das Flugzeug, teurer bringt mehr pro Gast." },
+      { ziel: imFenster(".li-preis"), text: "Schritt 3: der Ticketpreis. Schieb ihn hoch oder runter. Billiger füllt das Flugzeug, teurer bringt mehr pro Gast." },
       { ziel: imFenster(".pl-reihe"), text: "Schritt 4: der Platz. An deiner Homebase steht das Flugzeug an deinem eigenen Gate. Am Ziel mietest du einen Platz, das Vorfeld ist billig.",
         bilder: [["🛫", "Homebase: dein Gate"], ["🅿️", "Vorfeld: billig"], ["🚪", "Gate: teuer"]] },
-      { ziel: imFenster(".li-rechts"), seite: "links", text: "Hier siehst du sofort, was die Linie bringen könnte. Die Spanne ist am Anfang grob. Eine Analyse-Abteilung schätzt später genauer." },
+      { ziel: imFenster(".li-rechts"), seite: "links", text: "Hier empfiehlt dein Team einen Ticketpreis. Am Anfang ist er grob geschätzt. Eine Analyse-Abteilung schätzt später genauer." },
       { ziel: imFenster(".li-rechts .hauptknopf"), seite: "oben", warten: "linie", text: "Jetzt du: Tippe auf den gelben Knopf. Du kaufst das Flugzeug, und die Linie startet." },
     ]);
     if (ok) tour.fenster = "linie";
