@@ -1272,7 +1272,7 @@
     };
     const knopf = (text) => el("button", { class: "nebenknopf klein an-start", text, onclick: starten });
     if (!jobs.length) return el("div", { class: "an-block" }, el("div", { class: "k", text: "Kabinenanalyse" }),
-      el("small", { class: "blass mini", text: "Dein Team untersucht die Strecke und empfiehlt die Sitzverteilung. Dauert " + dauer + (dauer === 1 ? " Tag." : " Tage.") }),
+      el("small", { class: "blass mini", text: "Dein Team empfiehlt die Sitzverteilung zum aktuell empfohlenen Ticketpreis. Dauert " + dauer + (dauer === 1 ? " Tag." : " Tage.") }),
       knopf("Kabine untersuchen lassen"));
     const [id, job] = jobs[0];
     const rat = L.analyseErgebnis(st, P, +id);

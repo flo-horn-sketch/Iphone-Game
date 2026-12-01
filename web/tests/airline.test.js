@@ -1236,6 +1236,8 @@ test("Sitze und Preis bleiben getrennt editierbar, Analyst braucht zwei Tage", (
   assert.ok(L.abteilungKaufen(st,P,"analyse").ok);
   const id = L.analyseStarten(st,P,{...plan,fid});
   assert.ok(id);
+  assert.equal(a.analysen[id].empfehlungspreis,L.ticketpreisEmpfehlung(st,P,{...plan,fid}));
+  assert.notEqual(a.analysen[id].empfehlungspreis,123);
   assert.equal(L.analyseErgebnis(st,P,id),null);
   st.zeit += 2;
   const rat = L.analyseErgebnis(st,P,id);
@@ -1297,6 +1299,7 @@ test("Preisvorschau verändert keinen Spielstand und fremde Linie behält ihre E
   L.abteilungKaufen(st,P,"analyse");
   const id = L.analyseStarten(st,P,{...eins.plan,fid});
   st.zeit += 2;
+  delete a.analysen[id].empfehlungspreis;
   a.analysen[id].ergebnis={ticketpreis:999,sitze:{eco:0,business:0,first:0}};
   const preis=a.flotte.find(f=>f.id===fid).linie.ticketpreis;
   assert.equal(L.empfehlungUebernehmen(st,P,id,andere,"sitze"),false);

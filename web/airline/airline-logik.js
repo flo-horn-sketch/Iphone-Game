@@ -2495,7 +2495,7 @@
     const elastizitaet = { spar: 4.1, familie: 3.2, geschaeft: 1.65, geniesser: 1.45 }[gast];
     return Math.exp(Math.max(-300, Math.min(2, elastizitaet * (1 - l.ticketpreis / norm))));
   }
-  function linienEmpfehlung(st, aid, plan) {
+  function linienEmpfehlung(st, aid, plan, empfehlungspreis) {
     const a = st.airlines[aid], stufe = niveau(a, "analyse");
     if (!stufe || !TYPEN[plan.typ] || !STADT[plan.a] || !STADT[plan.b] || plan.a === plan.b) return null;
     const km = entfernung(plan.a, plan.b), n = TYPEN[plan.typ].sitze;
@@ -2506,7 +2506,7 @@
     const sicht = { pr: paar(plan.a, plan.b) };
     rechnung(st);
     const schritt = 0.12 / stufe;
-    const tarifplan = alt?.linie ? { ...plan, ticketpreis: alt.linie.ticketpreis, stufe: alt.linie.stufe } : plan;
+    const tarifplan = { ...plan, ticketpreis: empfehlungspreis };
     let best = null, besterGewinn = -Infinity;
     function bewerten(sitze) {
       if (!sitzeErlaubt(a, plan.typ, km, sitze)) return;
@@ -2539,7 +2539,7 @@
     if (!niveau(a, "analyse") || !TYPEN[plan.typ] || !STADT[plan.a] || !STADT[plan.b] || pruefen(st, aid, plan)) return null;
     const id = (a.analyseNummer || 0) + 1;
     a.analyseNummer = id;
-    (a.analysen ||= {})[id] = { plan: { ...plan }, fertig: tagVon(st) + (niveau(a, "analyse") === 3 ? 1 : 2) };
+    (a.analysen ||= {})[id] = { plan: { ...plan }, empfehlungspreis: ticketpreisEmpfehlung(st, aid, plan), fertig: tagVon(st) + (niveau(a, "analyse") === 3 ? 1 : 2) };
     return id;
   }
   function assistenzNotieren(st, text) {
@@ -2789,8 +2789,11 @@
   function analyseErgebnis(st, aid, id) {
     const job = st.airlines[aid].analysen?.[id];
     if (!job || tagVon(st) < job.fertig) return null;
-    if (job.ergebnis && "ticketpreis" in job.ergebnis) delete job.ergebnis;
-    return job.ergebnis ||= linienEmpfehlung(st, aid, job.plan);
+    if (job.empfehlungspreis == null) {
+      job.empfehlungspreis = ticketpreisEmpfehlung(st, aid, job.plan);
+      delete job.ergebnis;
+    }
+    return job.ergebnis ||= linienEmpfehlung(st, aid, job.plan, job.empfehlungspreis);
   }
   function betriebsZeit(a, f, zeit) {
     if (!a.hq) return zeit;
