@@ -19,7 +19,7 @@ function botZug(st, opt) {
   const p = st.airlines[P];
   const tag = L.tagVon(st);
   if (p.hq && p.flotte.length >= L.flottenGrenze(st, P).max) L.hqAusbauen(st, P);
-  if (p.hq && !L.frei(st, p.basis, "gate", P) && p.geld > 1500000) L.gateAnbauen(st, P);
+  if (p.basis && p.hq && !L.frei(st, p.basis, "gate", P) && p.geld > 1500000) L.gateAnbauen(st, P);
   const betrieb = L.betriebsAusbau(st, P);
   if (!betrieb && p.hq && p.geld > 1500000) {
     for (const id of ["analyse","finanzen","business","eco","kueche","schulung","first"]) {

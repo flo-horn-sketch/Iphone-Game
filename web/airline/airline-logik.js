@@ -1315,7 +1315,10 @@
       att: jeGast((g) => anziehung(st, a, l, g) * dienstFaktor(a,km,s,g)), zug: jeGast((g) => zugkraft(a, l, g)), stufe: jeGast((g) => preisWirkung(a, l, g)),
       pax: jeGast(() => 0), um: umsteigerVon(st, a, l), umRoh: jeGast(() => 0), umVon: {},
     };
-    if (a.hq) e.tarife = klassenAngebot(a,e,l);
+    if (a.hq) {
+      e.tarife = klassenAngebot(a,e,l);
+      e.preisaufschlag = st.kernnetz ? Math.max(0, e.tarife[0].preis - 1.15 * ticket(km)) : 0;
+    }
     // Am eigenen Drehkreuz sind auch die Landegebühren billiger.
     const vorteil=strategie(st,a);
     const geb = ort => {
@@ -1386,7 +1389,10 @@
       const klassenwert = [0,1.65+3.1*lang,5.0+4.0*lang][o.i];
       const qualitaetswert = p.qualitaet * o.t.komfort * [1,2.4,4.5][o.i];
       const wert = basis * gruppe.faktor * (klassenwert + qualitaetswert);
-      const vergleichspreis = o.t.gesamtpreis - wert;
+      // Oberhalb des Grundtarifs wirkt jeder weitere Euro ab 15 % Aufpreis doppelt.
+      // Für Business und First skaliert der Effekt mit dem jeweiligen Klassentarif.
+      const preiswirkung = o.e.preisaufschlag * o.t.preis / o.e.tarife[0].preis;
+      const vergleichspreis = o.t.gesamtpreis + preiswirkung - wert;
       if (vergleichspreis <= basis*p.budget*gruppe.faktor) liste.push({ o, vergleichspreis });
     }
     return liste.sort((a,b) => a.vergleichspreis-b.vergleichspreis);
@@ -4675,7 +4681,16 @@
         reserve = Math.max(kiReserve(a),betrieb) + Math.max(kauf,einstieg);
       }
       const zuviel = a.geld - a.kredit - reserve;
-      if (zuviel > 0) sonderDividende(st, aid, zuviel);
+      if (zuviel > 0) {
+        let quote = 1;
+        if (a.kernprofil) {
+          const spieler = st.airlines[SPIELER];
+          const maerkte = new Set(spieler.flotte.filter(f => f.linie).map(f => paar(f.linie.a, f.linie.b)));
+          const konkurrenz = a.flotte.some(f => f.linie && maerkte.has(paar(f.linie.a, f.linie.b)));
+          quote = konkurrenz ? 0.45 : 0.75;
+        }
+        sonderDividende(st, aid, zuviel * quote);
+      }
     }
   }
 

@@ -48,3 +48,39 @@ test("Qualitätsausbau verschiebt Buchungen auf Frankfurt–Berlin bei konstante
   assert.ok(buchungen("p")>vorher[0]);
   assert.ok(buchungen("r5")<vorher[1]);
 });
+
+test("Weltliga: Der Tarifaufschlag beginnt erst oberhalb von 115 Prozent", () => {
+  const s = spiel();
+  const a = s.airlines.r5;
+  const f = a.flotte.find(f => f.linie.b === "berlin");
+  const grundtarif = L.ticket(L.entfernung(f.linie.a, f.linie.b));
+  for (const faktor of [1.1, 1.15, 1.25]) {
+    const preis = Math.floor(grundtarif * faktor);
+    assert.ok(L.linienPreisSetzen(s, a.id, f.id, preis));
+    const angebot = L.rechnung(s).linien[f.id];
+    assert.equal(angebot.preisaufschlag, Math.max(0, preis - 1.15 * grundtarif));
+  }
+});
+
+test("Weltliga: Direkte Konkurrenz senkt die Sonderdividende von 75 auf 45 Prozent", () => {
+  function auszahlung(konkurrenz) {
+    const s = spiel();
+    const a = s.airlines.r5;
+    const f = a.flotte.find(f => f.linie.b === "berlin");
+    if (konkurrenz) {
+      s.airlines.p.lizenz = 3;
+      s.airlines.p.geld = 3e7;
+      assert.ok(L.linieAnlegen(s, "p", {...f.linie, typ:f.typ, pa:"vorfeld", pb:"vorfeld"}).ok);
+    }
+    for (const id of s.reihenfolge.slice(1)) {
+      s.airlines[id].ki ||= {};
+      s.airlines[id].ki.zug = 99;
+    }
+    a.geld = 1e8;
+    L.kiTag(s, 7);
+    return a.ausgeschuettet;
+  }
+  const ohne = auszahlung(false);
+  assert.ok(ohne > 0);
+  assert.ok(Math.abs(auszahlung(true) - ohne * 45 / 75) < 1);
+});
