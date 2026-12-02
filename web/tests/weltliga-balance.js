@@ -32,35 +32,58 @@ function kauf(L, st, p) {
 }
 // Aufruf: node web/tests/weltliga-balance.js Regional 31
 const [strategie = 'Regional', seed = '31'] = process.argv.slice(2);
-if (!['Regional', 'Premium'].includes(strategie) || !Number.isSafeInteger(Number(seed))) {
-  throw Error('Strategie Regional oder Premium und ganzzahliger Seed erforderlich.');
+if (!['Regional', 'Premium', 'Organisch'].includes(strategie) || !Number.isSafeInteger(Number(seed))) {
+  throw Error('Strategie Regional, Premium oder Organisch und ganzzahliger Seed erforderlich.');
 }
-const s = L.neuesSpiel({seed:Number(seed), kernnetz:true, gegner:'mittel', startort:'bruessel',airline:{name:'Taunus Air'}});
-const p=s.airlines.p, merk={};
-const erster=L.angebote(s,'europa')[0];
-if(!erster || !L.linieAnlegen(s,'p',erster.plan).ok) throw Error('Startlinie');
-let zwanzig=null, sieg=null;
-for(let tag=1;tag<=360 && !s.ende;tag++){
-  if(tag%2===0){
-    const n=L.lizenzStand(p).naechste;
-    if(n && p.geld>n.preis+750000) L.lizenzKaufen(s,'p',p.lizenz+1);
-    if(!p.basis && p.lizenz===3) for(const c of L.ALLE) if(L.homebaseSetzen(s,'p',c.id)) break;
-    kauf(L,s,p);
-    botZug(s,{merk,strategie});
-    for(const f of p.flotte.filter(f=>f.linie && (tag-f.seit)%6<2)){
-      const l=f.linie, grund=L.ticket(L.entfernung(l.a,l.b));
-      const faktoren=strategie==='Premium'?[1.1,1.2,1.35]:[0.95,1.05,1.15];
-      const plan={...l,typ:f.typ,fid:f.id};
-      const preise=faktoren.map(k=>Math.round(grund*k));
-      const beste=preise.map(ticketpreis=>({ticketpreis,g:L.wirkung(s,'p',{...plan,ticketpreis}).delta})).sort((a,b)=>b.g-a.g)[0];
-      if(beste.g>0) L.linienPreisSetzen(s,'p',f.id,beste.ticketpreis);
+const st = L.neuesSpiel({
+  seed: Number(seed), kernnetz: true, gegner: "mittel", startort: "bruessel",
+  airline: {name: "Taunus Air"},
+});
+const spieler = st.airlines.p;
+const merk = {};
+const erster = L.angebote(st, "europa")[0];
+if (!erster || !L.linieAnlegen(st, "p", erster.plan).ok) throw Error("Keine Startlinie");
+
+let zwanzig = null;
+let sieg = null;
+for (let tag = 1; tag <= 360 && !st.ende; tag++) {
+  if (tag % 2 === 0) {
+    const lizenz = L.lizenzStand(spieler).naechste;
+    if (lizenz && spieler.geld > lizenz.preis + 750000) {
+      L.lizenzKaufen(st, "p", spieler.lizenz + 1);
+    }
+    if (!spieler.basis && spieler.lizenz === 3) {
+      for (const ort of L.ALLE) {
+        if (L.homebaseSetzen(st, "p", ort.id)) break;
+      }
+    }
+    if (strategie !== "Organisch") kauf(L, st, spieler);
+    botZug(st, {merk, strategie});
+    const faktoren = strategie === "Premium" ? [1.1, 1.2, 1.35] : [0.95, 1.05, 1.15];
+    for (const f of spieler.flotte) {
+      if (!f.linie || (tag - f.seit) % 6 >= 2) continue;
+      const grund = L.ticket(L.entfernung(f.linie.a, f.linie.b));
+      const plan = {...f.linie, typ: f.typ, fid: f.id};
+      const preise = faktoren.map(faktor => Math.round(grund * faktor));
+      const ergebnisse = preise.map(ticketpreis => ({
+        ticketpreis, gewinn: L.wirkung(st, "p", {...plan, ticketpreis}).delta,
+      }));
+      ergebnisse.sort((a,b) => b.gewinn - a.gewinn);
+      if (ergebnisse[0].gewinn > 0) L.linienPreisSetzen(st, "p", f.id, ergebnisse[0].ticketpreis);
     }
   }
-  const o=L.marktauftrag(s);
-  if(o)L.marktstudieAbgeben(s,'p',o.termin,o.optionen.reduce((a,b)=>a.reisende>=b.reisende?a:b).ziel);
-  L.vorruecken(s,1);if(s.auktion)L.auktionAuto(s);
-  if(zwanzig===null && p.flotte.length>=20)zwanzig=tag;
-  if(L.platz(s)===1)sieg=tag;
-  if(tag%10===0||sieg||s.ende)console.log(JSON.stringify({tag,strategie,seed,zwanzig,sieg,rang:L.platz(s),flotte:p.flotte.length}));
-  if(sieg)break;
+  const auftrag = L.marktauftrag(st);
+  if (auftrag) {
+    const beste = auftrag.optionen.reduce((a,b) => a.reisende >= b.reisende ? a : b);
+    L.marktstudieAbgeben(st, "p", auftrag.termin, beste.ziel);
+  }
+  L.vorruecken(st, 1);
+  if (st.auktion) L.auktionAuto(st);
+  if (zwanzig === null && spieler.flotte.length >= 20) zwanzig = tag;
+  const rang = L.platz(st);
+  if (rang === 1) sieg = tag;
+  if (tag % 10 === 0 || sieg || st.ende) {
+    console.log(JSON.stringify({tag, strategie, seed, zwanzig, sieg, rang, flotte: spieler.flotte.length}));
+  }
+  if (sieg) break;
 }
