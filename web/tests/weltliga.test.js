@@ -48,3 +48,80 @@ test("Qualitätsausbau verschiebt Buchungen auf Frankfurt–Berlin bei konstante
   assert.ok(buchungen("p")>vorher[0]);
   assert.ok(buchungen("r5")<vorher[1]);
 });
+
+test("Weltliga: Der Tarifaufschlag beginnt erst oberhalb von 115 Prozent", () => {
+  const s = spiel();
+  const a = s.airlines.r5;
+  const f = a.flotte.find(f => f.linie.b === "berlin");
+  const grundtarif = L.ticket(L.entfernung(f.linie.a, f.linie.b));
+  for (const faktor of [1.1, 1.15, 1.25]) {
+    const preis = Math.floor(grundtarif * faktor);
+    assert.ok(L.linienPreisSetzen(s, a.id, f.id, preis));
+    const angebot = L.rechnung(s).linien[f.id];
+    assert.equal(angebot.preisaufschlag, Math.max(0, preis - 1.15 * grundtarif));
+  }
+});
+
+test("Weltliga: Direkte Konkurrenz senkt die Sonderdividende von 75 auf 45 Prozent", () => {
+  function auszahlung(konkurrenz) {
+    const s = spiel();
+    const a = s.airlines.r5;
+    const f = a.flotte.find(f => f.linie.b === "berlin");
+    if (konkurrenz) {
+      s.airlines.p.lizenz = 3;
+      s.airlines.p.geld = 3e7;
+      assert.ok(L.linieAnlegen(s, "p", {...f.linie, typ:f.typ, pa:"vorfeld", pb:"vorfeld"}).ok);
+      const erstes = s.airlines.p.flotte[0];
+      for (let i = 1; i < 5; i++) {
+        s.airlines.p.flotte.push({...erstes, id: "reserve" + i, linie: null});
+      }
+    }
+    for (const id of s.reihenfolge.slice(1)) {
+      s.airlines[id].ki ||= {};
+      s.airlines[id].ki.zug = 99;
+    }
+    a.geld = 1e8;
+    a.verlauf = Array.from({length:7}, () => ({gewinn:100000, kosten:25000}));
+    L.kiTag(s, 7);
+    return a.ausgeschuettet;
+  }
+  const ohne = auszahlung(false);
+  assert.equal(ohne, 700000 * 0.75 * 0.75);
+  assert.ok(Math.abs(auszahlung(true) - ohne * 45 / 75) < 1);
+});
+
+test("Weltliga: Zusätzliche Maschinen rabattieren die Technik nur beim gleichen Typ", () => {
+  const s = spiel();
+  const a = s.airlines.r5;
+  const f = a.flotte.find(f => f.linie.b === "berlin");
+  a.flotte = [f];
+  function kosten() {
+    L.geaendert(s);
+    return L.rechnung(s).linien[f.id].kosten.technik;
+  }
+  const basis = kosten();
+  assert.ok(basis > 0);
+  const andererTyp = Object.keys(L.TYPEN).find(typ => typ !== f.typ);
+  a.flotte.push({...f, id:"reserve0", typ:andererTyp, linie:null});
+  assert.equal(kosten(), basis);
+  for (let i = 2; i <= 8; i++) {
+    a.flotte.push({...f, id:"reserve" + i, linie:null});
+    const faktor = i >= 8 ? 0.85 : i >= 4 ? 0.9 : 0.95;
+    assert.ok(Math.abs(kosten() - basis * faktor) < 1e-6);
+  }
+});
+
+test("Beim Wechsel auf ein größeres Flugzeug stehen die zusätzlichen Sitze auch im Betrieb bereit", () => {
+  const s = spiel();
+  const a = s.airlines.r5;
+  const f = a.flotte.find(f => f.linie.b === "berlin");
+  a.geld = 1e8;
+  const bisher = L.TYPEN[f.typ].sitze;
+  f.linie.sitze = {eco:bisher, business:0, first:0};
+  const typ = Object.keys(L.TYPEN).find(t => L.TYPEN[t].sitze > bisher && !L.tauschGrund(s,a.id,f.id,t));
+  assert.ok(typ);
+  const vorschau = L.tauschVorschau(s,a.id,f.id,typ);
+  assert.equal(vorschau.sitze.gesamt,L.TYPEN[typ].sitze);
+  assert.ok(L.flugzeugTauschen(s,a.id,f.id,typ).ok);
+  assert.equal(L.sitzeVon(a,f).gesamt,vorschau.sitze.gesamt);
+});

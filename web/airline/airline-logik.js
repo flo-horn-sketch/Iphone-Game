@@ -1315,7 +1315,10 @@
       att: jeGast((g) => anziehung(st, a, l, g) * dienstFaktor(a,km,s,g)), zug: jeGast((g) => zugkraft(a, l, g)), stufe: jeGast((g) => preisWirkung(a, l, g)),
       pax: jeGast(() => 0), um: umsteigerVon(st, a, l), umRoh: jeGast(() => 0), umVon: {},
     };
-    if (a.hq) e.tarife = klassenAngebot(a,e,l);
+    if (a.hq) {
+      e.tarife = klassenAngebot(a,e,l);
+      e.preisaufschlag = st.kernnetz ? Math.max(0, e.tarife[0].preis - 1.15 * ticket(km)) : 0;
+    }
     // Am eigenen Drehkreuz sind auch die Landegebühren billiger.
     const vorteil=strategie(st,a);
     const geb = ort => {
@@ -1331,7 +1334,7 @@
       kerosin: tk.fluege * km * t.verbrauch * sv.betrieb * st.kerosin,
       gebuehr: tk.rt * (geb(l.a) + geb(l.b)) * t.groesse,
       crew: (1-0.10*flottenvorteil)*t.crew * Math.max(1, (tk.fluege * tk.flug) / 12),
-      technik: (1-0.15*flottenvorteil)*tk.fluege * tk.flug * t.groesse * REGELN.technik,
+      technik: (1-technikRabatt(st,a,f.typ,flottenvorteil))*tk.fluege * tk.flug * t.groesse * REGELN.technik,
       miete: miete(st, l.a, l.pa, aid) + miete(st, l.b, l.pb, aid),
     };
     return e;
@@ -1386,7 +1389,10 @@
       const klassenwert = [0,1.65+3.1*lang,5.0+4.0*lang][o.i];
       const qualitaetswert = p.qualitaet * o.t.komfort * [1,2.4,4.5][o.i];
       const wert = basis * gruppe.faktor * (klassenwert + qualitaetswert);
-      const vergleichspreis = o.t.gesamtpreis - wert;
+      // Oberhalb des Grundtarifs wirkt jeder weitere Euro ab 15 % Aufpreis doppelt.
+      // Für Business und First skaliert der Effekt mit dem jeweiligen Klassentarif.
+      const preiswirkung = o.e.preisaufschlag * o.t.preis / o.e.tarife[0].preis;
+      const vergleichspreis = o.t.gesamtpreis + preiswirkung - wert;
       if (vergleichspreis <= basis*p.budget*gruppe.faktor) liste.push({ o, vergleichspreis });
     }
     return liste.sort((a,b) => a.vergleichspreis-b.vergleichspreis);
@@ -1891,6 +1897,11 @@
   const flugzeugVon = (a, fid) => a.flotte.find((f) => f.id === fid) || null;
   const freieFlugzeuge = (a) => a.flotte.filter((f) => !f.linie);
 
+  function technikRabatt(st, airline, typ, bisherigerVorteil) {
+    if (!st.kernnetz) return 0.15 * bisherigerVorteil;
+    const anzahl = airline.flotte.filter(f => f.typ === typ).length;
+    return anzahl >= 8 ? 0.15 : anzahl >= 4 ? 0.10 : anzahl >= 2 ? 0.05 : 0;
+  }
   // Fixkosten einer Airline am Tag (ohne Flugzeuge): Assistenten und Zinsen.
   function fixkosten(st, a) {
     let k = 0;
@@ -2352,7 +2363,13 @@
   }
   const tauschPlan = (a, f, typ) => {
     const l = f.linie, plan = { ...l, typ, fid: f.id, kabine: kabineStandard(typ, a) };
-    if (l.sitze && !sitzeErlaubt(a, typ, entfernung(l.a, l.b), l.sitze)) plan.sitze = sitzPlan(typ, entfernung(l.a,l.b));
+    if (l.sitze) {
+      const km = entfernung(l.a, l.b);
+      if (!sitzeErlaubt(a, typ, km, l.sitze)) plan.sitze = sitzPlan(typ, km);
+      else if (TYPEN[typ].sitze > TYPEN[f.typ].sitze) {
+        plan.sitze = {...l.sitze, eco: l.sitze.eco + TYPEN[typ].sitze - TYPEN[f.typ].sitze};
+      }
+    }
     return plan;
   };
   // So flöge die Linie mit dem anderen Typ (wie vorschau), dazu Preis und Grund.
@@ -2369,7 +2386,7 @@
     a.geld -= tauschPreis(f, typ);
     delete f.buchungen;
     delete f.markteintritt;
-    if (f.linie.sitze && !sitzeErlaubt(a, typ, entfernung(f.linie.a, f.linie.b), f.linie.sitze)) delete f.linie.sitze;
+    if (f.linie.sitze) f.linie.sitze = tauschPlan(a, f, typ).sitze;
     f.typ = typ; f.kabine = kabineStandard(typ, a); f.gekauft = tagVon(st); f.seit = tagVon(st); f.verlauf = []; f.verlust = 0;
     geaendert(st);
     return { ok: true };
@@ -3894,7 +3911,7 @@
     const erloes = 2 * (eco * (economyPreis(air, km, n, basis) + sv.extra) + basis * (business * businessPreis + first * firstPreis));
     const flottenvorteil = strategie(st, air).jeTyp[typ] || 0;
     const kosten = tk.fluege * km * t.verbrauch * sv.betrieb * st.kerosin + tk.rt * (landegebuehr(st, a) + landegebuehr(st, b)) * t.groesse
-      + (1 - 0.10 * flottenvorteil) * t.crew * Math.max(1, tk.fluege * tk.flug / 12) + (1 - 0.15 * flottenvorteil) * tk.fluege * tk.flug * t.groesse * REGELN.technik + miete(st, a, pa, aid) + miete(st, b, pb, aid) + 2 * pax * sv.kosten;
+      + (1 - 0.10 * flottenvorteil) * t.crew * Math.max(1, tk.fluege * tk.flug / 12) + (1 - technikRabatt(st,air,typ,flottenvorteil)) * tk.fluege * tk.flug * t.groesse * REGELN.technik + miete(st, a, pa, aid) + miete(st, b, pb, aid) + 2 * pax * sv.kosten;
     return erloes - kosten;
   }
   const KI_TYPEN = ["libelle", "dash8", "crj900", "falke", "a220", "b737", "a320", "kranich", "albatros", "a350", "b777", "a380"];
@@ -4292,7 +4309,9 @@
         for (const t of groesser) {
           const preis = tauschPreis(f, t);
           if (a.geld - preis < kiReserve(a)) continue;
-          const mehr = wirkung(st, aid, tauschPlan(a, f, t)).delta + kiIrrtum(st, aid, t, g.fehler * 0.4);
+          const netto = wirkung(st, aid, tauschPlan(a, f, t)).delta;
+          if (a.kernprofil && netto <= preis / 70) continue;
+          const mehr = netto + kiIrrtum(st, aid, t, g.fehler * 0.4);
           if (mehr > 3000 && preis / mehr < 70 && (!best || preis / mehr < best.tage)) best = { t, tage: preis / mehr };
         }
         if (best) flugzeugTauschen(st, aid, f.id, best.t);
@@ -4675,7 +4694,17 @@
         reserve = Math.max(kiReserve(a),betrieb) + Math.max(kauf,einstieg);
       }
       const zuviel = a.geld - a.kredit - reserve;
-      if (zuviel > 0) sonderDividende(st, aid, zuviel);
+      if (zuviel > 0) {
+        let ausschuettung = zuviel;
+        if (a.kernprofil) {
+          const spieler = st.airlines[SPIELER];
+          const maerkte = new Set(spieler.flotte.filter(f => f.linie).map(f => paar(f.linie.a, f.linie.b)));
+          const konkurrenz = spieler.flotte.length >= 5 && a.flotte.some(f => f.linie && maerkte.has(paar(f.linie.a, f.linie.b)));
+          const gewinn = a.verlauf.slice(-7).reduce((summe, tag) => summe + tag.gewinn, 0);
+          ausschuettung = Math.min(zuviel, Math.max(0, gewinn) * (konkurrenz ? 0.45 : 0.75));
+        }
+        if (ausschuettung > 0) sonderDividende(st, aid, ausschuettung);
+      }
     }
   }
 
