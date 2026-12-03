@@ -3455,11 +3455,35 @@
 
 
   // ---------- Los ----------
-  window.addEventListener("resize", skalieren);
-  window.addEventListener("orientationchange", () => setTimeout(skalieren, 200));
+  // Beim Öffnen meldet iOS manchmal erst falsche Maße (Hochformat-Ränder, zu kleine Höhe) und schickt danach
+  // kein "resize" mehr. Deshalb: bei jedem Anlass und zusätzlich jede halbe Sekunde nachsehen, ob die Maße
+  // noch stimmen, und nur dann neu skalieren (kostet sonst nichts).
+  let masse = "";
+  function masseHolen() {
+    const cs = getComputedStyle(rahmen);
+    return [rahmen.clientWidth, rahmen.clientHeight, cs.paddingLeft, cs.paddingRight, cs.paddingTop, cs.paddingBottom].join("|");
+  }
+  function skalierenWennNoetig() {
+    const neu = masseHolen();
+    if (neu === masse) return;
+    masse = neu;
+    skalieren();
+    if (karte) kameraSetzen();
+  }
+  const baldNachsehen = () => { skalierenWennNoetig(); for (const t of [100, 300, 700, 1500]) setTimeout(skalierenWennNoetig, t); };
+  window.addEventListener("resize", baldNachsehen);
+  window.addEventListener("orientationchange", baldNachsehen);
+  window.addEventListener("pageshow", baldNachsehen);
+  window.addEventListener("focus", baldNachsehen);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) baldNachsehen(); });
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", baldNachsehen);
+  if (window.ResizeObserver) new ResizeObserver(skalierenWennNoetig).observe(rahmen);
+  setInterval(skalierenWennNoetig, 500);
   document.addEventListener("visibilitychange", () => { if (document.hidden) speichern(); });
   window.addEventListener("pagehide", speichern);
+  masse = masseHolen();
   skalieren();
+  baldNachsehen();
 
   // Android: Die Zurück-Taste schließt erst ein offenes Fenster oder eine Tafel. Auf der freien Karte heißt
   // der erste Druck "Nochmal zum Beenden", erst der zweite verlässt die App (gespeichert wird vorher).
