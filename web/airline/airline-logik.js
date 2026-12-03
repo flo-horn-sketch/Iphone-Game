@@ -3749,7 +3749,7 @@
         a.kernprofil = true;
         a.lizenz = 3;
         a.hq = premium ? 4 : 3;
-        a.gates = kernflotte(R) + 1;
+        a.gates = 2 * kernflotte(R) + 1;
         a.geld = REGELN.startGeld + R.groesse * 150000;
         a.abteilungen = {eco:billig?1:2, kueche:billig?1:premium?3:2, schulung:billig?1:2};
         if (!billig) a.abteilungen.business = premium ? 3 : 2;
@@ -4267,6 +4267,41 @@
     return a.geld > kiReserve(a) + TYPEN.libelle.preis ? "Sucht neue Linien." : "Hält das Geld zusammen.";
   }
   // Pflege: Ein Rivale sieht sich ein paar seiner Linien genau an. Preis ändern? Gate oder Vorfeld? Umziehen? Aufgeben?
+  // Etablierte Rivalen vergleichen zusätzliche Frequenzen mit einem Typwechsel im Kernnetz.
+  function kernInvestition(st, aid) {
+    const a = st.airlines[aid], rg = rechnung(st);
+    const budget = a.geld - kiReserve(a);
+    if (budget <= 0) return null;
+    let beste = null;
+    function bewerten(plan, kosten, art) {
+      if (kosten <= 0 || kosten > budget) return;
+      const netto = wirkung(st, aid, plan).delta;
+      if (netto <= 3000 || kosten / netto >= 70) return;
+      if (!beste || netto - kosten / 70 > beste.netto - beste.kosten / 70) {
+        beste = { art, plan, kosten, netto };
+      }
+    }
+    const maerkte = new Set();
+    for (const f of a.flotte) {
+      const e = rg.linien[f.id];
+      if (!f.linie || !e || e.auslastung < 0.90 || e.gewinn <= 0) continue;
+      const markt = paar(f.linie.a, f.linie.b);
+      for (const typ of KI_TYPEN) {
+        if (TYPEN[typ].sitze > TYPEN[f.typ].sitze && !tauschGrund(st, aid, f.id, typ)) {
+          bewerten(tauschPlan(a, f, typ), tauschPreis(f, typ), "tausch");
+        }
+        if (maerkte.has(markt) || TYPEN[typ].preis > budget) continue;
+        const plan = {...f.linie, typ};
+        if (f.linie.sitze) plan.sitze = tauschPlan(a, f, typ).sitze;
+        for (const [ort, seite] of [[plan.a,"pa"], [plan.b,"pb"]]) {
+          if (!frei(st,ort,plan[seite],aid)) plan[seite] = plan[seite] === "gate" ? "vorfeld" : "gate";
+        }
+        if (!pruefen(st, aid, plan)) bewerten(plan, TYPEN[typ].preis, "frequenz");
+      }
+      maerkte.add(markt);
+    }
+    return beste;
+  }
   function kiPflegen(st, aid, tag) {
     const a = st.airlines[aid], C = charakter(a), g = GEGNER[st.gegner];
     let rg = rechnung(st);
@@ -4492,6 +4527,12 @@
     }
     const schnitt = wochenSchnitt(a);
     ki.laune = schnitt < 0 ? "schlecht" : a.geld > kiReserve(a) * 2 + 2000000 ? "gut" : "normal";
+    if (a.kernprofil && tag >= (ki.kapazitaetAb || 7)) {
+      ki.kapazitaetAb = tag + 7;
+      const wahl = kernInvestition(st, aid);
+      if (wahl?.art === "tausch") flugzeugTauschen(st, aid, wahl.plan.fid, wahl.plan.typ);
+      else if (wahl) linieAnlegen(st, aid, wahl.plan);
+    }
     // 1. Erst die eigenen Linien pflegen.
     kiPflegen(st, aid, tag);
     if (a.geld < 0) return;
