@@ -19,7 +19,7 @@ function botZug(st, opt) {
   const p = st.airlines[P];
   const tag = L.tagVon(st);
   if (p.hq && p.flotte.length >= L.flottenGrenze(st, P).max) L.hqAusbauen(st, P);
-  if (p.hq && !L.frei(st, p.basis, "gate", P) && p.geld > 1500000) L.gateAnbauen(st, P);
+  if (p.basis && p.hq && !L.frei(st, p.basis, "gate", P) && p.geld > 1500000) L.gateAnbauen(st, P);
   const betrieb = L.betriebsAusbau(st, P);
   if (!betrieb && p.hq && p.geld > 1500000) {
     for (const id of ["analyse","finanzen","business","eco","kueche","schulung","first"]) {
@@ -77,7 +77,7 @@ function botZug(st, opt) {
     }
   }
   // Ziel 4: Anteile an der kleinsten Airline kaufen, bei der die Mehrheit zu haben ist.
-  if ((zid === "uebernahme" || (hinter("uebernahme") && p.geld > 6000000 && zufall() < 0.5)) && !sparen) {
+  if (opt.strategie !== "Organisch" && (zid === "uebernahme" || (hinter("uebernahme") && p.geld > 6000000 && zufall() < 0.5)) && !sparen) {
     const ziele = st.reihenfolge.filter((x) => x !== P && !st.airlines[x].weg && L.anteil(st, P, x) + L.aktienKaufbar(st, P, x) >= L.REGELN.mehrheit);
     ziele.sort((x, y) => (L.anteil(st, P, y) > 0) - (L.anteil(st, P, x) > 0) || L.kurs(st, x) - L.kurs(st, y));
     const z = ziele[0];
