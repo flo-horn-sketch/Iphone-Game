@@ -1302,7 +1302,10 @@
       el("small", { text: klein }), el("b", { text: wert }));
     const oben = el("div", { class: "pl-oben" },
       chip(z.von ? "Ab · ändern" : "Ab", z.abWahl ? "antippen" : z.von ? name(z.von) : "antippen", { an: z.abWahl || !z.von, klasse: "pl-ab", onclick: z.von ? () => { z.abWahl = !z.abWahl; z.edit = null; heatCache = null; planungZeichnen(); karteZeichnen(); } : null }),
-      chip("Nach", z.ziel ? name(z.ziel) : "Ziel antippen", { an: !!z.von && !z.abWahl && !z.ziel }),
+      // Ziel ändern (Florian, 2026-12-04): Antippen setzt das Ziel zurück, dann gibt es wieder „Reiseziele ansehen“.
+      // Ein anderes Ziel auf der Karte antippen geht jederzeit direkt.
+      chip(z.ziel ? "Nach · ändern" : "Nach", z.ziel ? name(z.ziel) : "Ziel antippen", { an: !!z.von && !z.abWahl && !z.ziel, klasse: z.ziel ? "pl-ab" : "",
+        onclick: z.ziel ? () => { z.ziel = null; z.edit = null; z.sitze = null; z.ticketpreis = null; z.fertig = null; planungZeichnen(); karteZeichnen(); } : null }),
       chip("Mit", t ? t.kurz + (z.fid ? " · deins" : "") : "Flugzeug wählen", { an: !!z.ziel && !t }),
       el("div", { class: "pl-luecke" }),
       el("div", { class: "kachel pl-geld" }, el("small", { text: "Dein Geld" }), el("b", { class: "zahl", text: geld(p.geld) })),
@@ -1427,7 +1430,8 @@
     }
     const km = L.entfernung(z.von, z.ziel);
     const kopf = el("div", { class: "pl-kopf" },
-      el("div", {}, el("b", { text: name(z.von) + " → " + name(z.ziel) }), el("small", { class: "blass", text: km.toLocaleString("de-DE") + " km" + (s.sitze ? " · " + anzahl(s.fluege) + " Flüge am Tag" : "") })),
+      el("div", {}, el("b", { text: name(z.von) + " → " + name(z.ziel) }), el("small", { class: "blass", text: km.toLocaleString("de-DE") + " km" + (s.sitze ? " · " + anzahl(s.fluege) + " Flüge am Tag" : "") }),
+        el("small", { class: "blass", text: "Anderes Ziel: einfach auf der Karte antippen." })),
       s.sitze && (!s.fehler || s.fehler === "geld") ? el("span", { class: "pl-urteil", style: { "--farbe": URTEIL[urteilVon(s.fuellung)].farbe }, text: URTEIL[urteilVon(s.fuellung)].wort }) : null);
     if (!s.sitze) return [kopf, ...planEinschaetzung(z, s), gaesteBlock(s, false),
       el("small", { class: "blass", text: "Wähle unten ein Flugzeug, dann siehst du, wie voll es wird und wer bei dir mitfliegt." })];
