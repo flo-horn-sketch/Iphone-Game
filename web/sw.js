@@ -21,9 +21,13 @@ self.addEventListener("fetch", (e) => {
     if (url.searchParams.has("laden")) return;                          // der Ladebildschirm holt frisch vom Server
     if (rel === "" || rel.endsWith("/")) rel += "index.html";
     e.respondWith((async () => {
-      const cache = await caches.open(CACHE);
-      const treffer = await cache.match(new URL(rel, basis).href, { ignoreSearch: true });
-      if (treffer) return treffer;
+      // Klappt der Speicher nicht (Android räumt ihn manchmal auf), geht es übers Netz weiter statt mit einem leeren Bildschirm.
+      try {
+        const cache = await caches.open(CACHE);
+        const treffer = await cache.match(new URL(rel, basis).href, { ignoreSearch: true });
+        // Chrome verweigert beim Öffnen einer Seite Antworten, die umgeleitet wurden: dann frisch holen.
+        if (treffer && !(req.mode === "navigate" && treffer.redirected)) return treffer;
+      } catch (err) { /* weiter übers Netz */ }
       return fetch(req);
     })());
     return;

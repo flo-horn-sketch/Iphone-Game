@@ -36,12 +36,59 @@
   window.luftlinieLackLaden = () => Promise.resolve();
 
   // Wie im Spiel: Geladen wird nur in der App vom Home-Bildschirm (im Browser kommt die Installationsanleitung).
+  // Android: Der Start vom Symbol öffnet "airline/?quelle=app" (start_url im Manifest). Das zählt immer als App,
+  // auch wenn ein Browser den Anzeigemodus falsch meldet oder nur eine Verknüpfung angelegt hat. Gemerkt für die
+  // Neustarts danach (?v=…, ?u=…), die den Zusatz nicht mehr tragen.
+  const APP_KEY = "luftlinie-als-app";
+  try { if (new URLSearchParams(location.search).get("quelle") === "app") sessionStorage.setItem(APP_KEY, "1"); } catch (e) { /* egal */ }
   function alsApp() {
     if (window.navigator.standalone === true) return true;
-    if (window.matchMedia && (matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches)) return true;
+    if (window.matchMedia && ["standalone", "fullscreen", "minimal-ui"].some((m) => matchMedia("(display-mode: " + m + ")").matches)) return true;
+    if (/^android-app:/.test(document.referrer || "")) return true;
+    try { if (sessionStorage.getItem(APP_KEY) === "1") return true; } catch (e) { /* egal */ }
     try { if (localStorage.getItem("luftlinie-entwickler") === "1") return true; } catch (e) { /* egal */ }
     return false;
   }
+  window.luftlinieAlsApp = alsApp;
+
+  // ---------- Rettung, falls der Start hängt ----------
+  // Statt eines schwarzen Bildschirms: Fehlertext zeigen und Knöpfe zum Neuladen anbieten (Spielstände bleiben).
+  const fehlerLog = [];
+  window.addEventListener("error", (e) => { fehlerLog.push((e.message || "Fehler") + (e.filename ? " (" + e.filename.split("/").pop().split("?")[0] + ":" + e.lineno + ")" : "")); });
+  window.addEventListener("unhandledrejection", (e) => { const r = e.reason; fehlerLog.push(String((r && (r.message || r.name)) || r)); });
+  let laeuft = false, rettungDa = null;
+  window.luftlinieLaeuft = () => { laeuft = true; if (rettungDa) { rettungDa.remove(); rettungDa = null; } };
+  window.luftlinieFehler = (text) => { fehlerLog.push(text); rettungZeigen(); };
+  async function speicherLeeren() {
+    try { localStorage.removeItem(STAND); } catch (e) { /* egal */ }
+    try { await caches.delete(CACHE); } catch (e) { /* egal */ }
+    try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch (e) { /* egal */ }
+  }
+  function rettungZeigen() {
+    if (rettungDa || laeuft) return;
+    weg();
+    rettungDa = document.createElement("div");
+    rettungDa.className = "laden";
+    rettungDa.style.zIndex = 150;
+    const zeile = (tag, text, stil) => { const e = document.createElement(tag); e.textContent = text; if (stil) e.style.cssText = stil; rettungDa.appendChild(e); return e; };
+    zeile("h1", "Airlines startet nicht richtig");
+    zeile("div", "Deine Spielstände sind nicht betroffen. Versuch es nochmal, sonst lade die Grafiken neu.", "font-size:13px;color:#9FB3C3;max-width:420px");
+    if (fehlerLog.length) zeile("div", "Fehler: " + fehlerLog.slice(0, 3).join(" · "), "font-size:11px;color:#F87171;max-width:520px;-webkit-user-select:text;user-select:text");
+    const reihe = zeile("div", "", "display:flex;gap:10px;flex-wrap:wrap;justify-content:center");
+    const knopfDazu = (text, neben, wenn) => { const b = document.createElement("button"); b.textContent = text; if (neben) b.className = "neben"; b.onclick = wenn; reihe.appendChild(b); };
+    knopfDazu("Nochmal versuchen", false, () => location.replace(location.pathname + "?r=" + Date.now()));
+    knopfDazu("Grafiken neu laden", true, async () => { await speicherLeeren(); location.replace(location.pathname + "?r=" + Date.now()); });
+    const dazu = () => { stilDazu(); document.body.appendChild(rettungDa); };
+    if (document.body) dazu(); else document.addEventListener("DOMContentLoaded", dazu);
+  }
+  // Nach 20 Sekunden nachsehen. Läuft gerade ein Download oder wartet der Ladebildschirm auf einen Tipp, später nochmal.
+  function wachhund() {
+    if (laeuft || rettungDa || sperrSchirm) return;
+    if (schirm) { setTimeout(wachhund, 10000); return; }
+    rettungZeigen();
+  }
+  setTimeout(wachhund, 20000);
+
   // ---------- Sperre "Gerade im Umbau" ----------
   // Schalter: web/sperre.json ("gesperrt": true oder false). Kommt immer frisch aus dem Netz.
   // Ohne Netz gilt der zuletzt bekannte Zustand (gemerkt in "luftlinie-sperre"), so bleibt die Sperre auch offline.
@@ -111,8 +158,10 @@
 
   // ---------- Bildschirm ----------
   let schirm = null, balken = null, zeile = null, titel = null, knoepfe = null;
-  function zeigen() {
-    if (schirm) return;
+  let stilDa = false;
+  function stilDazu() {
+    if (stilDa) return;
+    stilDa = true;
     const css = document.createElement("style");
     css.textContent = `
 .laden { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
@@ -126,6 +175,10 @@
 .laden button { font: inherit; font-weight: 800; border: 0; border-radius: 10px; padding: 9px 18px; background: #F2C14E; color: #1a1205; }
 .laden button.neben { background: rgba(255,255,255,.12); color: #EAF2F8; }`;
     document.head.appendChild(css);
+  }
+  function zeigen() {
+    if (schirm) return;
+    stilDazu();
     schirm = document.createElement("div");
     schirm.className = "laden";
     schirm.innerHTML = '<img src="../app-icon-180.png" alt=""><h1>Airlines wird vorbereitet</h1><div class="leiste"><i></i></div><div class="zeile">Prüfe Grafiken …</div><div class="knoepfe"></div>';
