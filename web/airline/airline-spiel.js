@@ -3600,6 +3600,7 @@
 
   // Spielen nur als App vom Home-Bildschirm (Florians Wunsch). Im Browser kommt eine Anleitung.
   function alsAppGestartet() {
+    if (window.luftlinieAlsApp) return window.luftlinieAlsApp();   // gemeinsame Erkennung in airline-laden.js
     if (window.navigator.standalone === true) return true;
     if (window.matchMedia && (matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches)) return true;
     try { if (localStorage.getItem("luftlinie-entwickler") === "1") return true; } catch (e) {}
@@ -3653,18 +3654,31 @@
     return fetch("../grafiken/lack.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
   }).then((lacke) => {
     for (const n of lacke) lack.add(n);
-    if (!alsAppGestartet()) { anleitungZeigen(); return; }
-    const alt = lesen(SPEICHER, null);
-    st = alt ? L.laden(alt) : null;
-    if (st && st.version !== 6) st = null;
+    const bereit = () => { if (window.luftlinieLaeuft) window.luftlinieLaeuft(); };
+    if (!alsAppGestartet()) { anleitungZeigen(); bereit(); return; }
     try {
-      altHinweis = !st && SPEICHER_ALT.some((k) => !!localStorage.getItem(k));
-      for (const k of SPEICHER_ALT) localStorage.removeItem(k);
-    } catch (e) { /* egal */ }
-    if (st && !st.ende) { spielStarten(); lackMerken(); }
-    else startSeite();
+      const alt = lesen(SPEICHER, null);
+      st = alt ? L.laden(alt) : null;
+      if (st && st.version !== 6) st = null;
+      try {
+        altHinweis = !st && SPEICHER_ALT.some((k) => !!localStorage.getItem(k));
+        for (const k of SPEICHER_ALT) localStorage.removeItem(k);
+      } catch (e) { /* egal */ }
+      if (st && !st.ende) { spielStarten(); lackMerken(); }
+      else startSeite();
+    } catch (e) {
+      // Ein Spielstand, der sich nicht laden lässt, darf das Spiel nicht für immer blockieren:
+      // Er wird beiseitegelegt (nicht gelöscht), dann geht es mit der Startseite weiter.
+      try { const roh = localStorage.getItem(SPEICHER); if (roh) { localStorage.setItem(SPEICHER + "-defekt", roh); localStorage.removeItem(SPEICHER); } } catch (e2) { /* egal */ }
+      st = null;
+      leeren();
+      try { startSeite(); meldung("Dein letzter Spielstand ließ sich nicht öffnen und wurde beiseitegelegt."); }
+      catch (e3) { if (window.luftlinieFehler) window.luftlinieFehler(String(e3 && e3.message || e3)); return; }
+      if (window.console) console.error(e);
+    }
+    bereit();
     requestAnimationFrame(schleife);
-  });
+  }).catch((e) => { if (window.luftlinieFehler) window.luftlinieFehler(String(e && e.message || e)); });
 
   // Für Tests im Browser.
   window.luftlinie = { get st() { return st; }, set st(x) { st = x; }, ui, tempo, zeigeRang, verleihungFenster, zeigeBoerse, zeigeFlotte, zeigeFlughafen, zeigeReiseziele, zeigeLinie, linieFenster, plaetzeFenster, platzWechseln, get platz() { return platz; }, meineAirline, statistikZeigen, berichtZeigen, hqFenster, kaufFenster, assistenzFenster, homebaseWahl, auktionPruefen, spielStarten, airlineWahl, zielWahlStarten, zielGetippt, zoomAuf: (id) => { kameraPassend(gegend(id)); kameraSetzen(); } };
