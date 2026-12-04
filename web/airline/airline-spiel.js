@@ -38,7 +38,20 @@
     fenster: null, modal: false, letzterAbschluss: null, letzteMeldung: 0, letzterBericht: 0,
   };
   // ---------- Kleinkram ----------
+  // iPhone-Homescreen-App: iOS meldet beim Öffnen im Querformat manchmal einen zu niedrigen Bildschirm
+  // (gut 60 Punkte fehlen, unten bleibt ein dunkler Streifen) und korrigiert das nie. Die App läuft dort
+  // immer im Vollbild, also nehmen wir die echte Bildschirmgröße statt der gemeldeten.
+  function rahmenAnBildschirm() {
+    if (window.navigator.standalone !== true || !window.screen) return;
+    const lang = Math.max(screen.width, screen.height), kurz = Math.min(screen.width, screen.height);
+    const quer = innerWidth > innerHeight;
+    const b = quer ? lang : kurz, h = quer ? kurz : lang;
+    // Nur wenn die Breite zum Vollbild passt (sonst z. B. iPad-Teilbildschirm: dann nichts erzwingen).
+    if (Math.abs(innerWidth - b) <= 2 && innerHeight < h) { rahmen.style.boxSizing = "border-box"; rahmen.style.width = b + "px"; rahmen.style.height = h + "px"; }
+    else { rahmen.style.width = ""; rahmen.style.height = ""; }
+  }
   function skalieren() {
+    rahmenAnBildschirm();
     const cs = getComputedStyle(rahmen);
     const pl = parseFloat(cs.paddingLeft) || 0, pr = parseFloat(cs.paddingRight) || 0;
     const pt = parseFloat(cs.paddingTop) || 0, pb = parseFloat(cs.paddingBottom) || 0;
@@ -3454,7 +3467,7 @@
   let masse = "";
   function masseHolen() {
     const cs = getComputedStyle(rahmen);
-    return [rahmen.clientWidth, rahmen.clientHeight, cs.paddingLeft, cs.paddingRight, cs.paddingTop, cs.paddingBottom].join("|");
+    return [innerWidth, innerHeight, rahmen.clientWidth, rahmen.clientHeight, cs.paddingLeft, cs.paddingRight, cs.paddingTop, cs.paddingBottom].join("|");
   }
   function skalierenWennNoetig() {
     const neu = masseHolen();
