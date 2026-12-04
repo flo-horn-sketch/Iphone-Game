@@ -11,13 +11,13 @@
   const P = L.SPIELER;
   // Drei Spielstände (Florian, 2026-11-29). Platz 1 nutzt den alten Schlüssel, so läuft ein bestehendes Spiel einfach weiter.
   const PLAETZE = 3;
-  const PLATZ_KEY = "luftlinie-platz", INFO_KEY = "luftlinie-plaetze-v6";
-  const speicherName = (n) => (n === 1 ? "luftlinie-v6" : "luftlinie-v6-" + n);
+  const PLATZ_KEY = "luftlinie-platz", INFO_KEY = "luftlinie-plaetze-v7";
+  const speicherName = (n) => (n === 1 ? "luftlinie-v7" : "luftlinie-v7-" + n);
   let platz = 1;
   try { const n = +localStorage.getItem(PLATZ_KEY); if (n >= 1 && n <= PLAETZE) platz = n; } catch (e) { /* egal */ }
   let SPEICHER = speicherName(platz);
-  // Mit dem Homebase-System beginnen alle neu (Florian, 2026-11-30): Stände aus früheren Fassungen werden gelöscht.
-  const SPEICHER_ALT = ["luftlinie-v5", "luftlinie-v5-2", "luftlinie-v5-3", "luftlinie-plaetze-v5", "luftlinie-v4","luftlinie-v4-2","luftlinie-v4-3","luftlinie-v3", "luftlinie-v2"];
+  // Mit der Weltliga beginnen alle neu (Florian, 2026-12-04): Stände aus früheren Fassungen werden gelöscht.
+  const SPEICHER_ALT = ["luftlinie-v6", "luftlinie-v6-2", "luftlinie-v6-3", "luftlinie-plaetze-v6", "luftlinie-v5", "luftlinie-v5-2", "luftlinie-v5-3", "luftlinie-plaetze-v5", "luftlinie-v4","luftlinie-v4-2","luftlinie-v4-3","luftlinie-v3", "luftlinie-v2"];
   const EINFUEHRUNG = "luftlinie-einfuehrung-v4";
   let FELD_B = 844, FELD_H = 390;    // wächst mit dem Bildschirm; die Bedienung bleibt im sicheren Bereich 844 × 390
   const SEK_PRO_TAG = 20;              // ein Tag dauert bei normalem Tempo 20 Sekunden
@@ -3022,31 +3022,20 @@
         bild("air-start") ? el("img", { class: "bg", src: bild("air-start"), alt: "" }) : null,
         el("h1", {}, "Airlines", el("small", { text: "Fang klein an. Wer wird die größte Airline der Welt?" })),
         altHinweis ? el("div", { class: "neu-hinweis" },
-          el("b", { text: "Airlines hat jetzt eine Homebase" }),
-          el("div", { class: "neu-zeile" }, el("span", { class: "gross-icon", text: "🏢" }), "Du wählst einen Heimatflughafen mit Hauptquartier und eigenem Flugsteig."),
-          el("div", { class: "neu-zeile" }, el("span", { class: "gross-icon", text: "💺" }), "Sitze, Küche, Wartung und Analyse baust du Stufe für Stufe aus."),
-          el("div", { class: "neu-zeile" }, el("span", { class: "gross-icon", text: "💶" }), "Ticketpreis und Sitzverteilung stellst du je Linie selbst ein."),
-          el("small", { class: "blass", text: "Alle beginnen neu: Frühere Spielstände passen nicht mehr und wurden gelöscht. Dein Manager-Profil bleibt." })) : null,
+          el("b", { text: "Willkommen in der Weltliga" }),
+          el("small", { class: "blass", text: "Alle beginnen neu: Frühere Spielstände wurden gelöscht. Dein Manager-Profil bleibt." })) : null,
         el("div", { class: "gegnerwahl" },
           el("b", { text: "Wie gut sollen die Rivalen spielen?" }),
           el("div", { class: "gegner-reihe" }, Object.entries(L.GEGNER).map(([id, g], i) =>
             el("button", { class: "gegner" + (gegnerWahl === id ? " an" : ""), onclick: () => { gegnerWahl = id; try { localStorage.setItem(GEGNER_KEY, id); } catch (e) { /* egal */ } zeichnen(); } },
               el("span", { class: "gegner-stufe" }, [0, 1, 2].map((n) => el("i", { class: n <= i ? "voll" : "" }))),
               el("b", { text: g.name }), el("small", { text: g.text }))))),
+        // Nur noch die Weltliga, man wählt bloß den Schwierigkeitsgrad (Florian, 2026-12-04).
         el("button", { class: "hauptknopf", text: "Neues Spiel starten ▶", onclick: () => {
-          startWahl.gruendermarkt = startWahl.kernnetz = false;
-          altHinweis = false;
-          try { for (const k of SPEICHER_ALT) localStorage.removeItem(k); } catch (e) { /* egal */ }
-          profilSeite(() => airlineWahl(), startSeite, "Weiter ▶");
-        } }),
-        el("button", { class: "nebenknopf", text: "Gründermarkt · Alle starten bei null", onclick: () => {
-          startWahl.kernnetz = false;
-          startWahl.gruendermarkt = true;
-          profilSeite(airlineWahl, startSeite, "Weiter ▶");
-        } }),
-        el("button", { class: "nebenknopf", text: "Weltliga · Eigene Airline gründen", onclick: () => {
           startWahl.kernnetz = true;
           startWahl.gruendermarkt = false;
+          altHinweis = false;
+          try { for (const k of SPEICHER_ALT) localStorage.removeItem(k); } catch (e) { /* egal */ }
           profilSeite(airlineWahl, startSeite, "Weiter ▶");
         } }),
         andereSpiele() ? el("button", { class: "nebenknopf", onclick: plaetzeSeite }, "💾 Gespeicherte Spiele (" + andereSpiele() + ")") : null].filter(Boolean));
