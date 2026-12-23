@@ -92,7 +92,7 @@ input[type=range]{width:100%;max-width:170px;height:44px;accent-color:var(--deep
 .zone{position:absolute;top:0;bottom:0;width:50%;touch-action:none}#Z1{left:0}#Z2{right:0}
 .pad{position:absolute;display:flex;gap:6px;pointer-events:none}
 .k{flex:1;border-radius:16px;background:rgba(0,50,75,.62);border:2px solid rgba(255,255,255,.8);display:grid;place-items:center}
-.k svg{width:min(38px,70%);fill:#fff}.k.on{background:var(--sun);border-color:var(--sun)}.k.on svg{fill:#00202f}
+.k svg{width:min(44px,72%);fill:#fff}.k.on{background:var(--sun);border-color:var(--sun)}.k.on svg{fill:#00202f}
 #gas{flex:1.35}#gas.on{background:#2fbf3a;border-color:#2fbf3a}#brk.on{background:var(--red);border-color:var(--red)}#brk.on svg,#gas.on svg{fill:#fff}
 #bar{position:absolute;display:flex;gap:8px}
 #bar button{min-height:44px;padding:0 13px;font-size:14px;background:rgba(0,50,75,.7);border:1px solid rgba(255,255,255,.5)}
@@ -178,9 +178,11 @@ function layout() {
   const g = $("game"); sw = g.clientWidth || innerWidth; sh = g.clientHeight || innerHeight; dpr = Math.min(2.5, devicePixelRatio || 1); cv.width = Math.round(sw * dpr); cv.height = Math.round(sh * dpr); cv.style.width = sw + "px"; cv.style.height = sh + "px"; dirty = true;
   const c = getComputedStyle(probe), q = k => parseFloat(c[k]) || 0; inset = { t: q("paddingTop"), r: q("paddingRight"), b: q("paddingBottom"), l: q("paddingLeft") };
   const el = Math.max(10, Math.min(34, inset.l)), er = Math.max(10, Math.min(34, inset.r)), z = Math.min(sh / 438, (sw - el - er - 2 * 112) / 624), side = (sw - 624 * z) / 2; geo = { z, x: (sw - 640 * z) / 2, y: Math.max(0, (sh - 438 * z) / 2), l: el, r: er, cl: side - el - 6, cr: side - er - 6 };
-  const ph = Math.min(128, Math.max(92, sh * .32)), pb = Math.max(12, inset.b * .6), put = (i, right) => Object.assign($(i).style, { left: right ? "" : el + "px", right: right ? er + "px" : "", bottom: pb + "px", width: (right ? geo.cr : geo.cl) + "px", height: ph + "px" });
-  put("L", S.swap); put("R", !S.swap); $("R").style.flexDirection = S.swap ? "row-reverse" : ""; $("gas").hidden = S.auto; $("Z1").dataset.r = S.swap ? "R" : "L"; $("Z2").dataset.r = S.swap ? "L" : "R";
-  Object.assign($("bar").style, { right: er + "px", left: "", top: Math.max(6, inset.t) + "px" }); $("esc").style.width = cur ? geo.cr + "px" : ""; $("hint").style.top = sh - 64 + "px";
+  const ph = Math.min(176, Math.max(110, sh * .42)), pe = 8, pb = Math.max(12, inset.b * .6), put = (i, right) => Object.assign($(i).style, { left: right ? "" : pe + "px", right: right ? pe + "px" : "", bottom: pb + "px", width: side - pe - 4 + "px", height: ph + "px" });
+  const two = S.swap === "b", sw2 = S.swap === true; put("L", sw2); put("R", !sw2); $("R").style.flexDirection = sw2 ? "row-reverse" : ""; $("gas").hidden = S.auto || two; $("brk").hidden = two; $("Z1").dataset.r = sw2 ? "R" : "L"; $("Z2").dataset.r = sw2 ? "L" : "R";
+  // steering with both thumbs: one arrow on each side, both together brake
+  if (two) $("R").append($("rt")); else $("L").append($("rt"));
+Object.assign($("bar").style, { right: er + "px", left: "", top: Math.max(6, inset.t) + "px" }); $("esc").style.width = cur ? geo.cr + "px" : ""; $("hint").style.top = sh - 64 + "px";
 }
 // iPhones report a rotation before the new size is in place, above all when started from the home screen: compare on every frame
 const fits = () => { const g = $("game"); return g.clientWidth === sw && g.clientHeight === sh; };
@@ -224,7 +226,7 @@ let escAt = 0, cur = null, ended = 0, busy = false, abort = false;
 function quit(t) { stop = true; saveOpts(); M = null; cur = null; held.clear(); keys(); if (ac) ac.suspend(); $("pau").hidden = $("game").hidden = true; ready(); if (t) { page("pO"); omsg(t); } }
 function tick(now) {
   if (stop) return; requestAnimationFrame(tick); if (!fits()) layout(); if (!$("box").hidden || !$("pau").hidden || upright()) { t0 = now - M.vt; if (upright()) { held.clear(); keys(); } return; }
-  try { if (now - t0 - M.vt > 100) t0 = now - M.vt - 17; if (cur) { M.hookDraw(); if (S.auto) M.u8[M.keys + 273] = M.state >= 1 && M.state <= 3 && !down.has("brk") ? 1 : 0; }
+  try { if (now - t0 - M.vt > 100) t0 = now - M.vt - 17; if (cur) { M.hookDraw(); if (autoGas()) M.u8[M.keys + 273] = M.state >= 1 && M.state <= 3 && !down.has("brk") ? 1 : 0; }
     M.vt = Math.max(M.vt, now - t0); M.wait = null; if (!M.run()) return quit(); { const w = M.wait; if (w && w.box) { show(w.box); return; } race = !(w && w.ms > 1); if (cur) { if (race) ended = 0; else if (++ended > 15 && M.atMenu()) return quit(); } }
     if (M.flips !== fc) { fc = M.flips; lastFlip = now; } else if (!race) lastFlip = now; if (race && M.flips && now - lastFlip < 50 && now > escAt + 400) menuOpen = false;
     $("hint").hidden = !waiting(); if (cur && !race && !menuOpen) return; draw(now); sound(); if (now - (tick.s || 0) > 1500) { tick.s = now; saveOpts(); }
@@ -289,18 +291,22 @@ const pickr = (box, k, t, L) => { const d = document.createElement("label"); d.c
 const slide = (k, t) => { const d = document.createElement("label"); d.className = "ln"; d.innerHTML = `<span>${t}</span><input type="range" min="0" max="100" step="10" value="${S[k]}"><output style="min-width:52px;text-align:right">${S[k]} %</output>`; d.querySelector("input").oninput = e => { S[k] = +e.target.value; d.querySelector("output").textContent = S[k] + " %"; keep(); }; $("sl").append(d); };
 step("rows", "laps", "Runden", 1, 99); step("rows", "riv", "Gegner", 0, 5); pickr("rows", "lvl", "Stärke", [[0, "Anfänger"], [1, "Mittel"], [2, "Stark"], [3, "Profi"]]); pickr("rows", "mix", "Autos der Gegner", [[false, "Wie meins"], [true, "Gemischt"]]); pickr("rows", "front", "Startplatz", [[false, "Hinten"], [true, "Vorne"]]);
 slide("wear", "Reifenverschleiß"); slide("fuel", "Verbrauch"); slide("damage", "Schaden");  pickr("opts", "snd", "Klang", [["Default", "Standard"], ["Funny", "Lustig"]]); pickr("opts", "res", "Bildschärfe", [["s", "Scharf"], ["m", "Maximal"], ["k", "Klassisch"]]);
-for (const b of ["ctl", "pset"]) { pickr(b, "auto", "Gas", [[false, "Selbst drücken"], [true, "Automatisch"]]); pickr(b, "zoom", "Große Strecken", [[true, "Vergrößern"], [false, "Ganz zeigen"]]); }
-pickr("ctl", "swap", "Lenken mit", [[false, "Linker Hand"], [true, "Rechter Hand"]]); cars();
+for (const b of ["ctl", "pset"]) { pickr(b, "swap", "Lenken mit", [[false, "Linkem Daumen"], [true, "Rechtem Daumen"], ["b", "Beiden Daumen"]]); pickr(b, "auto", "Gas", [[false, "Selbst drücken"], [true, "Automatisch"]]); pickr(b, "zoom", "Große Strecken", [[true, "Vergrößern"], [false, "Ganz zeigen"]]); }
+ cars();
 
 /* touch: left half steers, right half drives; the thumbs rest on the buttons in the side strips */
+const autoGas = () => S.auto || S.swap === "b";
 const held = new Map(), K = { lt: 276, rt: 275, gas: 273, brk: 274 }, down = new Set();
-function keys() { const s = new Set(held.values()); for (const k in K) { const on = s.has(k); if (on !== down.has(k)) { on ? down.add(k) : down.delete(k); $(k).classList.toggle("on", on); if (M && !(S.auto && k === "gas")) M.key(K[k], on); } } }
+function keys() { const s = new Set(held.values()); if (S.swap === "b" && s.has("lt") && s.has("rt")) { s.clear(); s.add("brk"); } for (const k in K) { const on = s.has(k); if (on !== down.has(k)) { on ? down.add(k) : down.delete(k); $(k).classList.toggle("on", on); if (M && !(autoGas() && k === "gas")) M.key(K[k], on); } } }
 for (const z of [$("Z1"), $("Z2")]) {
-  const pick = e => { const [a, b] = z.dataset.r === "L" ? ["lt", "rt"] : S.auto ? ["brk", "brk"] : ["brk", "gas"], r = $(z.dataset.r).getBoundingClientRect(), edge = z.dataset.r === "L" ? r.left + r.width / 2 : S.swap ? r.left + r.width * .57 : r.left + r.width * .43; return (e.clientX < edge) !== (S.swap && z.dataset.r === "R") ? a : b; };
+  const steers = () => z.dataset.r === "L" && S.swap !== "b", pick = e => { if (S.swap === "b") return z.id === "Z1" ? "lt" : "rt"; const [a, b] = z.dataset.r === "L" ? ["lt", "rt"] : S.auto ? ["brk", "brk"] : S.swap ? ["gas", "brk"] : ["brk", "gas"], q = $(z.dataset.r).getBoundingClientRect(); return e.clientX < q.left + q.width * (z.dataset.r === "L" ? .5 : S.swap ? .57 : .43) ? a : b; };
+  // Nobody can feel the edge between the arrows. A thumb that is down changes direction as soon as it moves clearly the
+  // other way, wherever it is; crossing the line between the buttons is not needed.
+  const far = new Map(), turn = e => { const x = e.clientX, id = e.pointerId; let f = far.get(id); if (!f) return; const G = 16; if (f.d === "lt") { f.x = Math.min(f.x, x); if (x > f.x + G) { f = { d: "rt", x }; far.set(id, f); } } else { f.x = Math.max(f.x, x); if (x < f.x - G) { f = { d: "lt", x }; far.set(id, f); } } held.set(id, f.d); };
   z.onpointerdown = e => { e.preventDefault(); wake(); try { z.setPointerCapture(e.pointerId); } catch (q) {} if (!M) return; if (!cur || menuOpen) return cv.onpointerdown(e); if (waiting()) return tap(13, 13);
-    held.set(e.pointerId, pick(e)); keys(); };
-  z.onpointermove = e => { if (held.has(e.pointerId)) { held.set(e.pointerId, pick(e)); keys(); } else if (M && (!cur || menuOpen)) cv.onpointermove(e); };
-  z.onpointerup = z.onpointercancel = e => { held.delete(e.pointerId); keys(); if (!cur || menuOpen) cv.onpointerup(e); };
+    { const d = pick(e); held.set(e.pointerId, d); if (steers()) far.set(e.pointerId, { d, x: e.clientX }); keys(); } };
+  z.onpointermove = e => { if (held.has(e.pointerId)) { if (far.has(e.pointerId)) turn(e); else held.set(e.pointerId, pick(e)); keys(); } else if (M && (!cur || menuOpen)) cv.onpointermove(e); };
+  z.onpointerup = z.onpointercancel = e => { held.delete(e.pointerId); far.delete(e.pointerId); keys(); if (!cur || menuOpen) cv.onpointerup(e); };
 }
 $("game").addEventListener("touchstart", e => { if (!e.target.closest("button,input")) e.preventDefault(); }, { passive: false }); $("game").addEventListener("touchmove", e => e.preventDefault(), { passive: false });
 const tap = (k, u = 0) => { if (!M) return; const m = M; m.key(k, true, u); setTimeout(() => { if (M === m) m.key(k, false); }, 70); };
