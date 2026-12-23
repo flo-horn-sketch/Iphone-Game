@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8">
 <title>GeneRally am Handy</title>
-<meta name="claude:search" content="Spielt das Windows-Rennspiel GeneRally 1.2d im Browser, auch auf dem iPhone. Das unveränderte Originalprogramm läuft direkt im Browser, mit Wischlenkung oder Pfeiltasten und einer Kamera, die dem Auto folgt. Eigenes Handy-Menü mit Vorschaubildern aller Strecken, Auto, Farben, Gegnern, Runden und Optionen auf himmelblauem Grund.">
+<meta name="claude:search" content="Spielt das Windows-Rennspiel GeneRally 1.2d im Browser, auch auf dem iPhone. Das unveränderte Originalprogramm läuft direkt im Browser, im Querformat mit Pfeiltasten neben der Strecke. Eigenes Handy-Menü mit Vorschaubildern aller Strecken, Auto, Farben, Gegnern, Runden und Optionen auf himmelblauem Grund.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="theme-color" content="#006496"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="GeneRally">
 <link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
@@ -81,7 +81,7 @@ input[type=range]{width:100%;max-width:170px;height:44px;accent-color:var(--deep
  <div style="min-height:0">
   <section class="pg" id="pT"><div class="chips" id="fold"></div><div id="grid"></div></section>
   <section class="pg" id="pD" hidden><div class="card"><h2>Ihr Auto</h2><div id="cars"></div></div><div class="two"><div class="card"><h2>Fahrer</h2><div class="ln"><span>Name</span><input type="text" id="name" maxlength="12" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Name"></div><div class="ln"><span>Lackierung</span><div class="sw" id="c1"></div></div><div class="ln"><span>Zweitfarbe</span><div class="sw" id="c2"></div></div></div><div class="card"><h2>Rennen</h2><div id="rows"></div></div></div></section>
-  <section class="pg" id="pO" hidden><div class="two"><div class="card"><h2>Steuerung und Kamera</h2><div id="ctl"></div></div><div class="card"><h2>Fahrverhalten</h2><div id="sl"></div></div><div class="card"><h2>Bild und Ton</h2><div id="opts"></div></div><div class="card"><h2>Dateien</h2><div class="ln"><span>Weitere Strecken (.trk oder .zip)</span><label class="file txt"><span>Hinzufügen</span><input type="file" id="trks" multiple aria-label="Strecken hinzufügen"></label></div><div class="ln"><span>Menü des Originals</span><button class="txt" id="orig">Öffnen</button></div><p id="omsg" role="status" style="margin:8px 0 0"></p></div></div></section>
+  <section class="pg" id="pO" hidden><div class="two"><div class="card"><h2>Steuerung</h2><div id="ctl"></div></div><div class="card"><h2>Fahrverhalten</h2><div id="sl"></div></div><div class="card"><h2>Bild und Ton</h2><div id="opts"></div></div><div class="card"><h2>Dateien</h2><div class="ln"><span>Weitere Strecken (.trk oder .zip)</span><label class="file txt"><span>Hinzufügen</span><input type="file" id="trks" multiple aria-label="Strecken hinzufügen"></label></div><div class="ln"><span>Ohne Internet spielen</span><b id="offl">Wird gespeichert …</b></div><div class="ln"><span>Menü des Originals</span><button class="txt" id="orig">Öffnen</button></div><p id="omsg" role="status" style="margin:8px 0 0"></p></div></div></section>
  </div>
  <footer><div id="sum"></div><button class="go" id="play">Rennen starten</button></footer>
 </main>
@@ -90,25 +90,21 @@ input[type=range]{width:100%;max-width:170px;height:44px;accent-color:var(--deep
 #game{position:fixed;inset:0;background:var(--sea);touch-action:none}
 #cv{position:absolute;left:0;top:0;display:block}
 .zone{position:absolute;top:0;bottom:0;width:50%;touch-action:none}#Z1{left:0}#Z2{right:0}
-.pad{position:absolute;display:flex;gap:12px;pointer-events:none}
-.k{width:88px;height:88px;border-radius:50%;background:rgba(0,50,75,.5);border:2px solid rgba(255,255,255,.75);display:grid;place-items:center}
-.k svg{width:38px;height:38px;fill:#fff}.k.on{background:var(--sun);border-color:var(--sun)}.k.on svg{fill:#00202f}
-#gas{width:104px;height:104px}@media(orientation:portrait) and (max-width:520px){.pad{gap:8px}.k{width:74px;height:74px}#gas{width:88px;height:88px}#whl{scale:.86}}#gas.on{background:#2fbf3a;border-color:#2fbf3a}#brk{align-self:end}#brk.on{background:var(--red);border-color:var(--red)}#brk.on svg,#gas.on svg{fill:#fff}
-#whl{position:absolute;width:190px;height:72px;margin:-36px 0 0 -95px;border-radius:36px;background:rgba(0,50,75,.45);border:2px solid rgba(255,255,255,.6);pointer-events:none;opacity:.75}#whl.on{opacity:1}
-#whl svg{position:absolute;top:24px;width:20px;height:20px;fill:#fff}#whl svg:first-child{left:12px}#whl svg:nth-child(2){right:12px}
-#knb{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:#fff;opacity:.85}#whl.on #knb{background:var(--sun);opacity:1}
+.pad{position:absolute;display:flex;gap:6px;pointer-events:none}
+.k{flex:1;border-radius:16px;background:rgba(0,50,75,.62);border:2px solid rgba(255,255,255,.8);display:grid;place-items:center}
+.k svg{width:min(38px,70%);fill:#fff}.k.on{background:var(--sun);border-color:var(--sun)}.k.on svg{fill:#00202f}
+#gas{flex:1.35}#gas.on{background:#2fbf3a;border-color:#2fbf3a}#brk.on{background:var(--red);border-color:var(--red)}#brk.on svg,#gas.on svg{fill:#fff}
 #bar{position:absolute;display:flex;gap:8px}
 #bar button{min-height:44px;padding:0 13px;font-size:14px;background:rgba(0,50,75,.7);border:1px solid rgba(255,255,255,.5)}
 #box{position:absolute;inset:0;background:rgba(0,30,46,.8);display:grid;place-items:center;padding:20px}
 #box div{background:var(--paper);color:var(--navy);padding:22px;border-radius:12px;max-width:440px}#box p{margin:0 0 16px;-webkit-user-select:text;user-select:text;overflow-wrap:anywhere}
 #hint{position:absolute;left:50%;transform:translateX(-50%);background:var(--sun);color:#00202f;font-weight:700;padding:10px 20px;border-radius:24px;pointer-events:none;white-space:nowrap}
-#pau{position:absolute;inset:0;background:rgba(0,32,48,.72);display:grid;place-items:center}#pau{overflow:auto;padding:12px}#pau>div{display:grid;gap:8px;width:min(340px,90vw)}@media(orientation:landscape){#pau>div{width:min(720px,90vw);grid-template-columns:1fr 1.2fr}#pset{grid-column:2;grid-row:1/5}}#pau .card{padding:4px 14px}
+#pau{position:absolute;inset:0;background:rgba(0,32,48,.72);display:grid;place-items:center}#pau{overflow:auto;padding:12px}#pau>div{display:grid;gap:8px;width:min(340px,90vw)}@media(orientation:landscape){#pau>div{width:min(560px,80vw);grid-template-columns:1fr 1fr}#pset{grid-column:1/3}}#pau .card{padding:4px 14px}
 #kb{position:absolute;left:0;top:0;width:1px;height:1px;opacity:.01;border:0;padding:0;font-size:16px}
 </style>
 <section id="game" hidden aria-label="Spiel">
  <canvas id="cv"></canvas><input id="kb" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Texteingabe" tabindex="-1">
  <div class="zone" id="Z1"></div><div class="zone" id="Z2"></div>
- <div id="whl"><svg viewBox="0 0 24 24"><path d="M16 4v16L5 12z"/></svg><svg viewBox="0 0 24 24"><path d="M8 4v16l11-8z"/></svg><div id="knb"></div></div>
  <div class="pad" id="L"><div class="k" id="lt"><svg viewBox="0 0 24 24"><path d="M16 4v16L5 12z"/></svg></div><div class="k" id="rt"><svg viewBox="0 0 24 24"><path d="M8 4v16l11-8z"/></svg></div></div>
  <div class="pad" id="R"><div class="k" id="brk"><svg viewBox="0 0 24 24"><path d="M4 8h16L12 19z"/></svg></div><div class="k" id="gas"><svg viewBox="0 0 24 24"><path d="M4 16h16L12 5z"/></svg></div></div>
  <div id="bar"><button id="ok" hidden>Weiter</button><button id="abc" hidden>Tastatur</button><button id="esc">Pause</button></div><div id="hint" hidden>Zum Fortfahren tippen</div>
@@ -116,6 +112,14 @@ input[type=range]{width:100%;max-width:170px;height:44px;accent-color:var(--deep
  <div id="box" hidden><div><p id="bt"></p><button class="alt" id="bk" style="color:#fff">OK</button></div></div>
 </section>
 
+<style>
+#rot{display:none;position:fixed;inset:0;z-index:9;background:var(--sea);color:#00202f;place-content:center;justify-items:center;gap:22px;text-align:center;padding:30px}#rot b{font-size:26px;line-height:1.15}
+#rot i{width:92px;height:168px;border:6px solid #00324b;border-radius:18px;background:linear-gradient(#69a83a,#69a83a);display:block;animation:turn 2.6s ease-in-out infinite}@keyframes turn{0%,25%{transform:none}60%,100%{transform:rotate(-90deg)}}
+@media(orientation:portrait) and (max-width:700px){#rot{display:grid}}
+/* the menu always has a low, wide screen */
+@media(orientation:landscape) and (max-height:560px){#menu{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr)}#menu>div{grid-column:1/3;grid-row:2}#menu header{padding-right:6px;justify-content:start;align-items:center}#menu header button{flex:0 1 auto;padding:0 16px}#menu footer{grid-row:1;grid-column:2;background:var(--deep);padding:8px calc(12px + env(safe-area-inset-right)) 8px 0}#sum{max-width:230px;font-size:13px;text-align:right;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#sum b{font-size:15px}#grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}}
+</style>
+<div id="rot" role="alert"><i></i><b>Bitte quer halten</b></div>
 <script src="x86.js"></script><script src="runtime.js"></script><script src="launch.js"></script>
 <script>
 {
@@ -142,52 +146,49 @@ const omsg = t => { $("omsg").textContent = t; };
 $("trks").onchange = async ev => { let c = 0; try { for (const f of ev.target.files) { const b = await f.arrayBuffer(), L = /\.zip$/i.test(f.name) ? await unzip(b) : [[f.name, new Uint8Array(b)]]; for (const [n, d] of L) if (/\.trk$/i.test(n)) { await put("tracks/Eigene/" + n.split("/").pop(), d); c++; } } omsg(c ? `${c} Strecke${c > 1 ? "n" : ""} hinzugefügt, zu finden unter „Eigene“.` : "Keine .trk-Datei gefunden."); if (c) menu(); } catch (e) { omsg(e.message); } ev.target.value = ""; };
 async function fetchGame() { const q = await fetch("GeneRally_12d.zip"); if (!q.ok) throw new Error("Spieldatei nicht gefunden"); const n = 1764020, rd = q.body.getReader(), P = []; let g = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; P.push(value); g += value.length; $("bari").style.width = Math.min(92, 4 + g / n * 88) + "%"; } await setup(await new Blob(P).arrayBuffer()); }
 async function setup(buf) { const L = await unzip(buf), x = L.find(([n]) => /(^|\/)generally\.exe$/i.test(n)); if (!x) throw new Error("In dieser ZIP-Datei steckt kein GeneRally.exe."); if (x[1].length !== 728576) throw new Error("Diese Fassung kenne ich nicht. Gebraucht wird GeneRally 1.2d."); const root = x[0].slice(0, -13); for (const [n, d] of L) if (n.startsWith(root)) { const k = /generally\.exe$/i.test(n) ? "GeneRally.exe" : n.slice(root.length); if (!mem.has(k)) await put(k, d); } $("bari").style.width = "100%"; }
-if ("serviceWorker" in navigator && isSecureContext) navigator.serviceWorker.register("sw.js").catch(() => {});
-loadAll().then(async () => { if (!has()) { $("start").hidden = false; try { await fetchGame(); } catch (e) { console.warn(e); msg("Laden hat nicht geklappt. Bitte Seite neu laden oder die ZIP-Datei von GeneRally 1.2d selbst wählen.", true); $("pick").hidden = false; return; } } ready(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); });
+/* offline: the service worker keeps a full copy; an update that arrives while the menu is open is taken over at once */
+const offState = async () => { let t = "Hier nicht möglich"; if ("serviceWorker" in navigator && window.caches) try { const k = (await caches.keys()).filter(n => n.startsWith("rennen-")); let ok = false; for (const n of k) if (await (await caches.open(n)).match("GeneRally_12d.zip") && await (await caches.open(n)).match("./")) ok = true; t = ok && navigator.serviceWorker.controller ? "Bereit ✓" : "Wird gespeichert …"; } catch (e) {} $("offl").textContent = t; };
+if ("serviceWorker" in navigator && isSecureContext) { const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => r.update().catch(() => {})).catch(() => { $("offl").textContent = "Hier nicht möglich"; }); navigator.serviceWorker.addEventListener("controllerchange", () => { if (had && stop && !$("play").disabled) location.reload(); else offState(); }); }
+loadAll().then(async () => { if (!has()) { $("start").hidden = false; try { await fetchGame(); } catch (e) { console.warn(e); msg("Laden hat nicht geklappt. Bitte Seite neu laden oder die ZIP-Datei von GeneRally 1.2d selbst wählen.", true); $("pick").hidden = false; return; } } ready(); offState(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); });
 
 /* screen: the game draws the whole track in high resolution, the camera shows a part of it */
 const cv = $("cv"), cx = cv.getContext("2d", { alpha: false }), off = document.createElement("canvas"), ox = off.getContext("2d", { alpha: false }); let M, img, px, lut = new Uint32Array(256), W = 0, H = 0, dirty = false, box = { x: 0, y: 0, w: 1, h: 1 };
-let sw = 1, sh = 1, dpr = 1, inset = { t: 0, r: 0, b: 0, l: 0 }; const view = { x: 0, y: 0, w: 640, h: 480, ok: false }, car = { x: 0, y: 0, vx: 0, vy: 0 };
+let sw = 1, sh = 1, dpr = 1, inset = { t: 0, r: 0, b: 0, l: 0 }, geo = { z: 1, x: 0, y: 0, c: 120, l: 0, r: 0 };
 const probe = document.createElement("div"); probe.style.cssText = "position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)"; document.body.append(probe);
-const wantMode = () => S.res === "m" ? [2560, 1920] : S.res === "k" ? [640, 480] : [1920, 1440];
+const upright = () => innerHeight > innerWidth && innerWidth <= 700;
+// the game renders as wide as the screen, so there is scenery behind the buttons and not a bar
+const wantMode = () => { const a = Math.max(innerWidth, innerHeight), b = Math.min(innerWidth, innerHeight), k = { k: 1, m: 3 }[S.res] || 2; return [Math.max(640, Math.min(1200, Math.ceil(a / b * 480 / 8) * 8)) * k, 480 * k]; };
+/* The track (640 x 438 units) sits in the middle, as high as the screen. Thumbs, times and pause stay in the
+   strips beside it; on short screens the track gives up a few percent so that the strips are wide enough. */
 function layout() {
-  const g = $("game"); sw = g.clientWidth || innerWidth; sh = g.clientHeight || innerHeight; dpr = Math.min(2.5, devicePixelRatio || 1); cv.width = Math.round(sw * dpr); cv.height = Math.round(sh * dpr); cv.style.width = sw + "px"; cv.style.height = sh + "px"; view.ok = false; dirty = true;
-  const c = getComputedStyle(probe); inset = { t: parseFloat(c.paddingTop) || 0, r: parseFloat(c.paddingRight) || 0, b: parseFloat(c.paddingBottom) || 0, l: parseFloat(c.paddingLeft) || 0 };
-  const port = sh > sw, b = Math.max(18, inset.b + 8) + (port ? 40 : 0), m = sw < 520 && port ? 12 : 18, side = (el, right) => { el.style.left = right ? "" : Math.max(m, inset.l + 6) + "px"; el.style.right = right ? Math.max(m, inset.r + 6) + "px" : ""; el.style.bottom = b + "px"; };
-  side($("L"), S.swap); side($("R"), !S.swap); $("R").style.flexDirection = S.swap ? "row-reverse" : ""; $("L").hidden = S.steer !== "p"; $("whl").hidden = S.steer === "p"; $("gas").hidden = S.auto; $("Z1").dataset.r = S.swap ? "R" : "L"; $("Z2").dataset.r = S.swap ? "L" : "R"; restWheel();
-  const hh = hudBox(); Object.assign($("bar").style, { right: Math.max(10, inset.r + 4) + "px", left: "", top: (port ? hh.y + hh.h : inset.t) + 10 + "px" }); $("hint").style.top = sh * (port ? .74 : .82) + "px";
+  const g = $("game"); sw = g.clientWidth || innerWidth; sh = g.clientHeight || innerHeight; dpr = Math.min(2.5, devicePixelRatio || 1); cv.width = Math.round(sw * dpr); cv.height = Math.round(sh * dpr); cv.style.width = sw + "px"; cv.style.height = sh + "px"; dirty = true;
+  const c = getComputedStyle(probe), q = k => parseFloat(c[k]) || 0; inset = { t: q("paddingTop"), r: q("paddingRight"), b: q("paddingBottom"), l: q("paddingLeft") };
+  const el = Math.max(10, Math.min(34, inset.l)), er = Math.max(10, Math.min(34, inset.r)), z = Math.min(sh / 438, (sw - el - er - 2 * 112) / 624), side = (sw - 624 * z) / 2; geo = { z, x: (sw - 640 * z) / 2, y: Math.max(0, (sh - 438 * z) / 2), l: el, r: er, cl: side - el - 6, cr: side - er - 6 };
+  const ph = Math.min(128, Math.max(92, sh * .32)), pb = Math.max(12, inset.b * .6), put = (i, right) => Object.assign($(i).style, { left: right ? "" : el + "px", right: right ? er + "px" : "", bottom: pb + "px", width: (right ? geo.cr : geo.cl) + "px", height: ph + "px" });
+  put("L", S.swap); put("R", !S.swap); $("R").style.flexDirection = S.swap ? "row-reverse" : ""; $("gas").hidden = S.auto; $("Z1").dataset.r = S.swap ? "R" : "L"; $("Z2").dataset.r = S.swap ? "L" : "R";
+  Object.assign($("bar").style, { right: er + "px", left: "", top: Math.max(6, inset.t) + "px" }); $("esc").style.width = cur ? geo.cr + "px" : ""; $("hint").style.top = sh - 64 + "px";
 }
-const restWheel = () => { const w = $("whl").style, q = Math.max(18, inset.l + 6) + (sh > sw && sw < 520 ? 74 : 95); w.left = (S.swap ? sw - q : q) + "px"; w.top = sh - Math.max(18, inset.b + 8) - (sh > sw ? 40 : 0) - 44 + "px"; $("knb").style.transform = ""; $("whl").classList.remove("on"); };
 // iPhones report a rotation before the new size is in place, above all when started from the home screen: compare on every frame
 const fits = () => { const g = $("game"); return g.clientWidth === sw && g.clientHeight === sh; };
 for (const n of ["resize", "orientationchange"]) addEventListener(n, () => { if (!stop) layout(); });
 const host = { modes: [], mode(w, h) { W = w; H = h; off.width = w; off.height = h; img = ox.createImageData(w, h); px = new Uint32Array(img.data.buffer); }, present() { dirty = true; },
   fileChanged(n, f) { let k = n.replace(/\\/g, "/"); if (cur) { const m = /^tracks\/\[Default Tracks\]\/(.+)\.trk$/i.exec(k); if (!m) return; k = cur.get(m[1]); if (!k) return; } put(k, f.data.slice(0, f.len)); }, fileRemoved(n) { if (cur) return; const k = n.replace(/\\/g, "/").toLowerCase(); for (const q of [...mem.keys()]) if (q.toLowerCase() === k) del(q); } };
-// all rectangles below are in the 640 x 480 units of the original
-const hudBox = () => { const port = sh > sw, x = inset.l, y = inset.t; if (port) { const w = sw - inset.l - inset.r; return { x, y, w, h: w / 322 * 42 * 2, two: true }; } const w = Math.min(sw * .74 - inset.l, 640); return { x, y, w, h: w / 640 * 42 }; };
-function part(x, y, w, h) { const k = W / 640, a = Math.max(0, Math.floor(x * k)), b = Math.max(0, Math.floor(y * k)), c = Math.min(W, Math.ceil((x + w) * k)), d = Math.min(H, Math.ceil((y + h) * k)), s = M.surfInfo(M.screen), u = M.u8; if (c <= a || d <= b) return; for (let j = b; j < d; j++) { const p = s.px + j * s.p; let o = j * W + a; for (let i = p + a, e = p + c; i < e; i++) px[o++] = lut[u[i]]; } ox.putImageData(img, 0, 0, a, b, c - a, d - b); }
-function blit(x, y, w, h, dx, dy, dw, dh) { const k = W / 640; cx.drawImage(off, x * k, y * k, w * k, h * k, dx * dpr, dy * dpr, dw * dpr, dh * dpr); }
-function draw(dt) {
-  if (!M.screen) return; const st = M.state, racing = cur && race && !menuOpen && st >= 1 && st <= 4, follow = racing && S.cam !== "g"; if (!dirty && !follow) return; dirty = false;
-  const P = M.palOf(M.screen) >> 2; for (let i = 0; i < 256; i++) lut[i] = M.i32[P + i] | 0xFF000000; cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = "medium";
-  const port = sh > sw, asp = sh / sw; let t;
-  if (follow) {
-    const i = M.me(), p = i >= 0 && M.carOnScreen(i), k = W / 640; if (p) { const x = p[0] / k, y = p[1] / k, f = Math.min(1, dt / 16) * .12; if (view.ok) { car.vx += ((x - car.x) / dt - car.vx) * f; car.vy += ((y - car.y) / dt - car.vy) * f; } car.x = x; car.y = y; }
-    const A = S.cam === "n" ? 52000 : 88000; let w = Math.sqrt(A / asp), h = w * asp; if (h > 438) { h = 438; w = h / asp; } if (w > 640) { w = 640; h = w * asp; }
-    if (st === 1) { const z = Math.min(1.25, 640 / w, 438 / h); w *= z; h *= z; }
-    t = { w, h, x: car.x + car.vx * 420 - w / 2, y: car.y + car.vy * 420 - h * (port ? .46 : .5) }; t.x = Math.max(0, Math.min(640 - w, t.x)); t.y = Math.max(0, Math.min(438 - h, t.y));
-  } else t = null;
-  if (t) {
-    if (!view.ok) Object.assign(view, t, { ok: true }); else { const f = 1 - Math.exp(-dt / 130); for (const q of ["x", "y", "w", "h"]) view[q] += (t[q] - view[q]) * f; }
-    part(view.x - 1, view.y - 1, view.w + 2, view.h + 2); blit(view.x, view.y, view.w, view.h, 0, 0, sw, sh); hud(st);
-  } else {
-    // whole picture, or the middle of it when a table is shown on an upright phone
-    view.ok = false; cx.fillStyle = racing || cur ? "#3d9bfb" : "#dce6ee"; cx.fillRect(0, 0, cv.width, cv.height); let q = { x: 0, y: 0, w: 640, h: racing ? 438 : 480 }; if (cur && port && !racing) q = { x: 132, y: 60, w: 376, h: 340 };
-    const top = racing ? hudBox().y + (port ? hudBox().h : 0) : inset.t, z = Math.min(sw / q.w, (sh - top) / q.h), w = q.w * z, h = q.h * z, x = (sw - w) / 2, y = port ? top + (sh - top - h) * .3 : top + (sh - top - h) / 2; box = { x: x - q.x * z, y: y - q.y * z, w: 640 * z, h: 480 * z };
-    part(q.x, q.y, q.w, q.h); blit(q.x, q.y, q.w, q.h, x, y, w, h); if (racing) hud(st);
-  }
+// rectangles are in units of the original, 480 to the height of its picture
+function part(x, y, w, h) { const k = H / 480, a = Math.max(0, Math.floor(x * k)), b = Math.max(0, Math.floor(y * k)), c = Math.min(W, Math.ceil((x + w) * k)), d = Math.min(H, Math.ceil((y + h) * k)), s = M.surfInfo(M.screen), u = M.u8; if (c <= a || d <= b) return; for (let j = b; j < d; j++) { const p = s.px + j * s.p; let o = j * W + a; for (let i = p + a, e = p + c; i < e; i++) px[o++] = lut[u[i]]; } ox.putImageData(img, 0, 0, a, b, c - a, d - b); }
+function blit(x, y, w, h, dx, dy, dw, dh) { const k = H / 480; cx.drawImage(off, x * k, y * k, w * k, h * k, dx * dpr, dy * dpr, dw * dpr, dh * dpr); }
+function draw(now) {
+  if (!M.screen || !dirty) return; dirty = false; const P = M.palOf(M.screen) >> 2, LW = W * 480 / H; for (let i = 0; i < 256; i++) lut[i] = M.i32[P + i] | 0xFF000000; cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = "medium";
+  if (!cur || (menuOpen && !race)) { const z = Math.min(sw / 640, sh / 480), x = (sw - LW * z) / 2, y = (sh - 480 * z) / 2; cx.fillStyle = "#dce6ee"; cx.fillRect(0, 0, cv.width, cv.height); box = { x, y, w: LW * z, h: 480 * z }; part(0, 0, LW, 480); blit(0, 0, LW, 480, x, y, LW * z, 480 * z); return; }
+  const { z, y } = geo, x = (sw - LW * z) / 2; box = { x, y, w: LW * z, h: 480 * z }; if (x > 0 || y > 0) { cx.fillStyle = "#3d9bfb"; cx.fillRect(0, 0, cv.width, cv.height); }
+  part(0, 0, LW, 480); blit(0, 0, LW, 438, x, y, LW * z, 438 * z);
+  if (M.state === 1) { cx.fillStyle = "#3d9bfb"; cx.fillRect(x * dpr, y * dpr, 129 * z * dpr, 33 * z * dpr); const w = 168; blit(0, 0, 128, 32, (sw - w) / 2, y + 6, w, w / 4); } // the lights move from the corner to the middle
+  // times: the strip at the bottom of the original is cut into its boxes, track and lap first, then up to six drivers
+  const n = Math.min(6, M.dv.getUint32(0x4A4DC0, true)), st = LW / 8;
+  let a = Math.max(6, inset.t), b = a + 48; const info = geo.cl, u = info / 120, hi = 20 * u; cx.fillStyle = "#006496"; cx.fillRect(geo.l * dpr, a * dpr, info * dpr, hi * 2 * dpr); blit(0, 440, 112, 20, geo.l, a, 112 * u, hi); blit(0, 460, 86, 20, geo.l, a + hi, 86 * u, hi); blit(LW / 4 - 34, 460, 32, 20, geo.l + 87 * u, a + hi, 32 * u, hi); a += hi * 2 + 5;
+  const ls = Math.ceil(n / 2), roomL = sh - a - parseFloat($("L").style.height) - 24, roomR = sh - b - parseFloat($("R").style.height) - 24;
+  for (let i = 0; i < n; i++) { const right = i >= ls, c = right ? n - ls : ls, room = right ? roomR : roomL, w = Math.min(right ? geo.cr : geo.cl, (room / c - 4) / 41 * 78, 118), top = right ? b : a; blit(LW / 4 + i * st, 439, 78, 41, right ? sw - geo.r - w : geo.l, top, w, w * 41 / 78); if (right) b += w * 41 / 78 + 4; else a += w * 41 / 78 + 4; }
+  if (M.state <= 1) { const i = M.me(), p = i >= 0 && M.carOnScreen(i), k = H / 480; if (p) { const mx = (x + p[0] / k * z) * dpr, my = (y + p[1] / k * z - 13) * dpr, g = 9 * dpr; cx.fillStyle = "#ffe11e"; cx.strokeStyle = "#00202f"; cx.lineWidth = 2 * dpr; cx.beginPath(); cx.moveTo(mx, my); cx.lineTo(mx - g, my - g * 1.5); cx.lineTo(mx + g, my - g * 1.5); cx.closePath(); cx.stroke(); cx.fill(); } }
 }
-function hud(st) { const b = hudBox(); part(0, 438, 640, 42); if (b.two) { blit(0, 438, 322, 42, b.x, b.y, b.w, b.h / 2); blit(322, 438, 318, 42, b.x, b.y + b.h / 2, b.w * 318 / 322, b.h / 2); cx.fillStyle = "#006496"; cx.fillRect((b.x + b.w * 318 / 322) * dpr, (b.y + b.h / 2) * dpr, b.w * dpr, b.h / 2 * dpr); if (b.y) cx.fillRect(0, 0, cv.width, b.y * dpr); } else blit(0, 438, 640, 42, b.x, b.y, b.w, b.h); if (st === 1 && S.cam !== "g") { const w = Math.min(sw * .42, 230); part(0, 0, 128, 32); blit(0, 0, 128, 32, (sw - w) / 2, b.y + b.h + 14, w, w / 4); } }
 
 /* options live in memory until the original program exits, so keep a copy whenever they change */
 const OA = 0x4A4D48; let optLast = "";
@@ -202,20 +203,20 @@ function sound() { if (!ac || ac.state !== "running" || !M.audio) return; const 
 let t0 = 0, race = false, lastFlip = 0, fc = 0, menuOpen = false, stop = true;
 function show(t, f) { $("bt").textContent = t; $("box").hidden = false; $("bk").onclick = () => { $("box").hidden = true; f && f(); }; }
 let escAt = 0, cur = null, ended = 0, busy = false, abort = false;
-function quit(t) { stop = true; saveOpts(); M = null; cur = null; held.clear(); keys(); steer = 0; if (ac) ac.suspend(); $("pau").hidden = $("game").hidden = true; ready(); if (t) { page("pO"); omsg(t); } }
+function quit(t) { stop = true; saveOpts(); M = null; cur = null; held.clear(); keys(); if (ac) ac.suspend(); $("pau").hidden = $("game").hidden = true; ready(); if (t) { page("pO"); omsg(t); } }
 function tick(now) {
-  if (stop) return; requestAnimationFrame(tick); if (!fits()) layout(); if (!$("box").hidden || !$("pau").hidden) { t0 = now - M.vt; return; }
+  if (stop) return; requestAnimationFrame(tick); if (!fits()) layout(); if (!$("box").hidden || !$("pau").hidden || upright()) { t0 = now - M.vt; if (upright()) { held.clear(); keys(); } return; }
   try { let target = now - t0; if (target - M.vt > 150) { t0 = now - M.vt - 30; target = M.vt + 30; } const lim = performance.now() + 40;
-    if (cur) { M.plugWheel(); M.steer = steer; if (S.auto) M.u8[M.keys + 273] = M.state >= 1 && M.state <= 3 && !down.has("brk") ? 1 : 0; }
+    if (cur) { if (S.auto) M.u8[M.keys + 273] = M.state >= 1 && M.state <= 3 && !down.has("brk") ? 1 : 0; }
     while (M.vt < target) { M.wait = null; if (!M.run()) return quit(); const w = M.wait; if (w && w.box) { show(w.box); return; } const ms = w && w.ms ? w.ms : 1; race = ms === 1; if (cur) { if (race) ended = 0; else if (++ended > 25 && M.atMenu()) return quit(); } M.vt += ms; if (performance.now() > lim) { t0 = now - M.vt; break; } }
     if (M.flips !== fc) { fc = M.flips; lastFlip = now; } else if (!race) lastFlip = now; if (race && M.flips && now - lastFlip < 50 && now > escAt + 400) menuOpen = false;
-    $("hint").hidden = !waiting(); if (cur && !race && !menuOpen) return; draw(Math.max(1, Math.min(60, now - (tick.d || now)))); tick.d = now; sound(); if (now - (tick.s || 0) > 1500) { tick.s = now; saveOpts(); }
+    $("hint").hidden = !waiting(); if (cur && !race && !menuOpen) return; draw(now); sound(); if (now - (tick.s || 0) > 1500) { tick.s = now; saveOpts(); }
   } catch (e) { if (e.exit) quit(); else { console.error(e); quit("Das Spiel ist stehen geblieben: " + e.message); } } }
 // phases of a race: 0 track info, 1 lights, 2 and 3 driving, 5 result, 7 points, 9 ceremony; the odd ones out wait for a key
 const waiting = () => cur ? race && !menuOpen && [0, 5, 7, 9].includes(M.state) : race && !menuOpen && performance.now() - lastFlip > 400;
 const baseFiles = () => [...mem].filter(([k]) => !/^(tracks|drivers|saves|\.bild)\//i.test(k) && k !== "options.set");
 const idle = async () => { abort = true; while (busy) await new Promise(r => setTimeout(r, 20)); abort = false; };
-function go() { fc = M.flips; lastFlip = performance.now() - 300; menuOpen = false; ended = 0; stop = false; dirty = true; $("menu").hidden = true; $("game").hidden = false; $("ok").hidden = $("abc").hidden = !!cur; for (const i of ["L", "R", "whl"]) $(i).style.visibility = cur ? "" : "hidden"; layout(); t0 = performance.now() - M.vt; requestAnimationFrame(tick); }
+function go() { fc = M.flips; lastFlip = performance.now() - 300; menuOpen = false; ended = 0; stop = false; dirty = true; $("menu").hidden = true; $("game").hidden = false; $("ok").hidden = $("abc").hidden = !!cur; for (const i of ["L", "R"]) $(i).style.visibility = cur ? "" : "hidden"; layout(); t0 = performance.now() - M.vt; requestAnimationFrame(tick); }
 async function start() {
   if (!S.sel.length) return; wake(); const pb = $("play"); pb.disabled = true; pb.textContent = "Lädt …"; await idle(); await new Promise(r => setTimeout(r, 30));
   try { const [w, h] = wantMode(), T = S.sel.filter(k => mem.has(k)), used = new Set(), names = new Map(); for (const k of T) { let n = tname(k); while (used.has(n.toLowerCase())) n += "+"; used.add(n.toLowerCase()); names.set(n, k); }
@@ -231,7 +232,7 @@ $("p1").onclick = () => { $("pau").hidden = true; wake(); }; $("p2").onclick = (
 /* own menu */
 const COL = ["#d21e1e", "#ff8c00", "#ffe11e", "#2fa52f", "#1e5ad2", "#7a2fb0", "#ffffff", "#1c1c1e"], CARS = ["General", "Formula", "Go-Kart", "Mini", "Truck", "McTurbo", "Triangle", "Yankee", "Onewheeler", "MonsterTruck", "Sidamob", "Rallycar"];
 const RIV = [{ name: "Blau", c1: "#1e5ad2", c2: "#ffffff" }, { name: "Gelb", c1: "#ffe11e", c2: "#1c1c1e" }, { name: "Orange", c1: "#ff8c00", c2: "#0083b4" }, { name: "Violett", c1: "#7a2fb0", c2: "#ffffff" }, { name: "Weiss", c1: "#e6e6e6", c2: "#d21e1e" }];
-var S = { sel: [], fold: "", name: "Florian", car: 11, c1: COL[0], c2: COL[6], riv: 4, lvl: 1, mix: false, front: false, laps: 5, wear: 30, fuel: 30, damage: 30, snd: "Default", res: "s", swap: false, steer: "w", sens: "m", cam: "n", auto: false };
+var S = { sel: [], fold: "", name: "Florian", car: 11, c1: COL[0], c2: COL[6], riv: 4, lvl: 1, mix: false, front: false, laps: 5, wear: 30, fuel: 30, damage: 30, snd: "Default", res: "s", swap: false, auto: false };
 S.name = "Fahrer"; try { Object.assign(S, JSON.parse(localStorage.getItem("rennmenue") || "{}")); } catch (e) {}
 const keep = () => { try { localStorage.setItem("rennmenue", JSON.stringify(S)); } catch (e) {} };
 const esc = t => String(t).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";"), tname = k => k.split("/").pop().replace(/\.trk$/i, ""), tfold = k => { const p = k.split("/"); return p.length > 2 ? p[1] : ""; };
@@ -271,20 +272,18 @@ const pickr = (box, k, t, L) => { const d = document.createElement("label"); d.c
 const slide = (k, t) => { const d = document.createElement("label"); d.className = "ln"; d.innerHTML = `<span>${t}</span><input type="range" min="0" max="100" step="10" value="${S[k]}"><output style="min-width:52px;text-align:right">${S[k]} %</output>`; d.querySelector("input").oninput = e => { S[k] = +e.target.value; d.querySelector("output").textContent = S[k] + " %"; keep(); }; $("sl").append(d); };
 step("rows", "laps", "Runden", 1, 99); step("rows", "riv", "Gegner", 0, 5); pickr("rows", "lvl", "Stärke", [[0, "Anfänger"], [1, "Mittel"], [2, "Stark"], [3, "Profi"]]); pickr("rows", "mix", "Autos der Gegner", [[false, "Wie meins"], [true, "Gemischt"]]); pickr("rows", "front", "Startplatz", [[false, "Hinten"], [true, "Vorne"]]);
 slide("wear", "Reifenverschleiß"); slide("fuel", "Verbrauch"); slide("damage", "Schaden");  pickr("opts", "snd", "Klang", [["Default", "Standard"], ["Funny", "Lustig"]]); pickr("opts", "res", "Bildschärfe", [["s", "Scharf"], ["m", "Maximal"], ["k", "Klassisch"]]);
-for (const b of ["ctl", "pset"]) { pickr(b, "steer", "Lenkung", [["w", "Wischen"], ["p", "Zwei Pfeile"]]); pickr(b, "cam", "Kamera", [["n", "Nah am Auto"], ["m", "Mittel"], ["g", "Ganze Strecke"]]); pickr(b, "auto", "Gas", [[false, "Selbst drücken"], [true, "Automatisch"]]); }
-pickr("ctl", "sens", "Wischweg", [["s", "Lang"], ["m", "Mittel"], ["h", "Kurz"]]); pickr("ctl", "swap", "Lenken mit", [[false, "Linker Hand"], [true, "Rechter Hand"]]); cars();
+for (const b of ["ctl", "pset"]) pickr(b, "auto", "Gas", [[false, "Selbst drücken"], [true, "Automatisch"]]);
+pickr("ctl", "swap", "Lenken mit", [[false, "Linker Hand"], [true, "Rechter Hand"]]); cars();
 
-/* touch: one half of the glass steers, the other half drives */
-const held = new Map(), K = { lt: 276, rt: 275, gas: 273, brk: 274 }, down = new Set(); let steer = 0; const wf = { id: null, x: 0 };
+/* touch: left half steers, right half drives; the thumbs rest on the buttons in the side strips */
+const held = new Map(), K = { lt: 276, rt: 275, gas: 273, brk: 274 }, down = new Set();
 function keys() { const s = new Set(held.values()); for (const k in K) { const on = s.has(k); if (on !== down.has(k)) { on ? down.add(k) : down.delete(k); $(k).classList.toggle("on", on); if (M && !(S.auto && k === "gas")) M.key(K[k], on); } } }
-const mid = i => { const r = $(i).getBoundingClientRect(); return r.left + r.width / 2; };
 for (const z of [$("Z1"), $("Z2")]) {
-  const pick = e => { const [a, b] = z.dataset.r === "L" ? ["lt", "rt"] : S.auto ? ["brk", "brk"] : ["brk", "gas"]; return Math.abs(e.clientX - mid(a)) < Math.abs(e.clientX - mid(b)) ? a : b; }, swipe = () => z.dataset.r === "L" && S.steer !== "p";
-  const wheel = e => { const R = { s: 95, m: 65, h: 42 }[S.sens] || 65; let d = e.clientX - wf.x; if (d > R) { wf.x = e.clientX - R; d = R; } if (d < -R) { wf.x = e.clientX + R; d = -R; } const v = d / R; steer = Math.abs(v) < .06 ? 0 : Math.sign(v) * Math.pow(Math.abs(v), 1.25); $("whl").style.left = wf.x + "px"; $("knb").style.transform = `translateX(${v * 62}px)`; };
+  const pick = e => { const [a, b] = z.dataset.r === "L" ? ["lt", "rt"] : S.auto ? ["brk", "brk"] : ["brk", "gas"], r = $(z.dataset.r).getBoundingClientRect(), edge = z.dataset.r === "L" ? r.left + r.width / 2 : S.swap ? r.left + r.width * .57 : r.left + r.width * .43; return (e.clientX < edge) !== (S.swap && z.dataset.r === "R") ? a : b; };
   z.onpointerdown = e => { e.preventDefault(); wake(); try { z.setPointerCapture(e.pointerId); } catch (q) {} if (!M) return; if (!cur || menuOpen) return cv.onpointerdown(e); if (waiting()) return tap(13, 13);
-    if (swipe()) { if (wf.id !== null) return; wf.id = e.pointerId; wf.x = e.clientX; $("whl").classList.add("on"); $("whl").style.top = Math.min(sh - 40, e.clientY) + "px"; wheel(e); } else { held.set(e.pointerId, pick(e)); keys(); } };
-  z.onpointermove = e => { if (wf.id === e.pointerId) wheel(e); else if (held.has(e.pointerId)) { held.set(e.pointerId, pick(e)); keys(); } else if (M && (!cur || menuOpen)) cv.onpointermove(e); };
-  z.onpointerup = z.onpointercancel = e => { if (wf.id === e.pointerId) { wf.id = null; steer = 0; restWheel(); } held.delete(e.pointerId); keys(); if (!cur || menuOpen) cv.onpointerup(e); };
+    held.set(e.pointerId, pick(e)); keys(); };
+  z.onpointermove = e => { if (held.has(e.pointerId)) { held.set(e.pointerId, pick(e)); keys(); } else if (M && (!cur || menuOpen)) cv.onpointermove(e); };
+  z.onpointerup = z.onpointercancel = e => { held.delete(e.pointerId); keys(); if (!cur || menuOpen) cv.onpointerup(e); };
 }
 $("game").addEventListener("touchstart", e => { if (!e.target.closest("button,input")) e.preventDefault(); }, { passive: false }); $("game").addEventListener("touchmove", e => e.preventDefault(), { passive: false });
 const tap = (k, u = 0) => { if (!M) return; const m = M; m.key(k, true, u); setTimeout(() => { if (M === m) m.key(k, false); }, 70); };
