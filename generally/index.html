@@ -100,6 +100,7 @@ input[type=range]{width:100%;max-width:170px;height:44px;accent-color:var(--deep
 #box div{background:var(--paper);color:var(--navy);padding:22px;border-radius:12px;max-width:440px}#box p{margin:0 0 16px;-webkit-user-select:text;user-select:text;overflow-wrap:anywhere}
 #hint{position:absolute;left:50%;transform:translateX(-50%);background:var(--sun);color:#00202f;font-weight:700;padding:10px 20px;border-radius:24px;pointer-events:none;white-space:nowrap}
 #pau{position:absolute;inset:0;background:rgba(0,32,48,.72);display:grid;place-items:center}#pau{overflow:auto;padding:12px}#pau>div{display:grid;gap:8px;width:min(340px,90vw)}@media(orientation:landscape){#pau>div{width:min(560px,80vw);grid-template-columns:1fr 1fr}#pset{grid-column:1/3}}#pau .card{padding:4px 14px}
+#mk{position:absolute;left:-11px;top:-18px;width:22px;height:18px;fill:#ffe11e;stroke:#00202f;stroke-width:2.5;pointer-events:none}
 #kb{position:absolute;left:0;top:0;width:1px;height:1px;opacity:.01;border:0;padding:0;font-size:16px}
 </style>
 <section id="game" hidden aria-label="Spiel">
@@ -107,7 +108,7 @@ input[type=range]{width:100%;max-width:170px;height:44px;accent-color:var(--deep
  <div class="zone" id="Z1"></div><div class="zone" id="Z2"></div>
  <div class="pad" id="L"><div class="k" id="lt"><svg viewBox="0 0 24 24"><path d="M16 4v16L5 12z"/></svg></div><div class="k" id="rt"><svg viewBox="0 0 24 24"><path d="M8 4v16l11-8z"/></svg></div></div>
  <div class="pad" id="R"><div class="k" id="brk"><svg viewBox="0 0 24 24"><path d="M4 8h16L12 19z"/></svg></div><div class="k" id="gas"><svg viewBox="0 0 24 24"><path d="M4 16h16L12 5z"/></svg></div></div>
- <div id="bar"><button id="ok" hidden>Weiter</button><button id="abc" hidden>Tastatur</button><button id="esc">Pause</button></div><div id="hint" hidden>Zum Fortfahren tippen</div>
+ <div id="bar"><button id="ok" hidden>Weiter</button><button id="abc" hidden>Tastatur</button><button id="esc">Pause</button></div><svg id="mk" hidden viewBox="0 0 24 20"><path d="M2 2h20L12 18z"/></svg><div id="hint" hidden>Zum Fortfahren tippen</div>
  <div id="pau" hidden><div><button class="go" id="p1">Weiterfahren</button><button class="alt" id="p2">Neu starten</button><button class="alt" id="p3">Spielmenü des Originals</button><button class="alt" id="p4">Zurück zur Auswahl</button><div class="card" id="pset" style="margin:0"></div></div></div>
  <div id="box" hidden><div><p id="bt"></p><button class="alt" id="bk" style="color:#fff">OK</button></div></div>
 </section>
@@ -152,7 +153,20 @@ if ("serviceWorker" in navigator && isSecureContext) { const had = !!navigator.s
 loadAll().then(async () => { if (!has()) { $("start").hidden = false; try { await fetchGame(); } catch (e) { console.warn(e); msg("Laden hat nicht geklappt. Bitte Seite neu laden oder die ZIP-Datei von GeneRally 1.2d selbst wählen.", true); $("pick").hidden = false; return; } } ready(); offState(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); });
 
 /* screen: the game draws the whole track in high resolution, the camera shows a part of it */
-const cv = $("cv"), cx = cv.getContext("2d", { alpha: false }), off = document.createElement("canvas"), ox = off.getContext("2d", { alpha: false }); let M, img, px, lut = new Uint32Array(256), W = 0, H = 0, dirty = false, box = { x: 0, y: 0, w: 1, h: 1 };
+const cv = $("cv"); let M, W = 0, H = 0, dirty = false, box = { x: 0, y: 0, w: 1, h: 1 };
+/* The game paints with 256 colours. Its picture goes to the graphics chip as it is; colours and scaling happen there. */
+let gl, uni, texI, texP, texW = 0; const palB = new Uint8Array(1024);
+function initGL() {
+  gl = cv.getContext("webgl2", { alpha: false, antialias: false, depth: false, powerPreference: "high-performance" }); if (!gl) throw new Error("WebGL 2 fehlt, bitte iOS aktualisieren");
+  const sh = (t, c) => { const q = gl.createShader(t); gl.shaderSource(q, "#version 300 es\nprecision highp float;precision highp int;precision highp sampler2D;precision highp usampler2D;" + c); gl.compileShader(q); if (!gl.getShaderParameter(q, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(q)); return q; }, p = gl.createProgram();
+  gl.attachShader(p, sh(gl.VERTEX_SHADER, "uniform vec4 d,s;out vec2 t;void main(){vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1);t=s.xy+q*s.zw;vec2 a=d.xy+q*d.zw;gl_Position=vec4(a.x*2.-1.,1.-a.y*2.,0,1);}"));
+  gl.attachShader(p, sh(gl.FRAGMENT_SHADER, "uniform usampler2D i;uniform sampler2D c;in vec2 t;out vec4 o;ivec2 m;vec3 g(ivec2 p){return texelFetch(c,ivec2(int(texelFetch(i,clamp(p,ivec2(0),m),0).r),0),0).rgb;}void main(){m=textureSize(i,0)-1;vec2 q=t-.5,f=fract(q);ivec2 a=ivec2(floor(q));o=vec4(mix(mix(g(a),g(a+ivec2(1,0)),f.x),mix(g(a+ivec2(0,1)),g(a+ivec2(1,1)),f.x),f.y),1);}"));
+  gl.linkProgram(p); gl.useProgram(p); uni = { d: gl.getUniformLocation(p, "d"), s: gl.getUniformLocation(p, "s") }; gl.uniform1i(gl.getUniformLocation(p, "i"), 0); gl.uniform1i(gl.getUniformLocation(p, "c"), 1); gl.bindVertexArray(gl.createVertexArray()); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  const tex = u => { const x = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, x); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); return x; }; texP = tex(1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); texI = tex(0); texW = 0;
+}
+cv.addEventListener("webglcontextlost", e => { e.preventDefault(); gl = null; }); cv.addEventListener("webglcontextrestored", () => { try { initGL(); dirty = true; } catch (e) { console.error(e); } });
+function upload() { const s = M.surfInfo(M.screen), P = M.palOf(M.screen); palB.set(M.u8.subarray(P, P + 1024)); gl.activeTexture(gl.TEXTURE1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 1, gl.RGBA, gl.UNSIGNED_BYTE, palB); gl.activeTexture(gl.TEXTURE0); if (texW !== W * 1e5 + H) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, W, H, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, null); texW = W * 1e5 + H; } gl.pixelStorei(gl.UNPACK_ROW_LENGTH, s.p); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RED_INTEGER, gl.UNSIGNED_BYTE, M.u8, s.px); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.viewport(0, 0, cv.width, cv.height); }
+const fill = (c, x, y, w, h) => { const q = parseInt(c.slice(1), 16); gl.enable(gl.SCISSOR_TEST); gl.scissor(Math.round(x * dpr), Math.round(cv.height - (y + h) * dpr), Math.max(0, Math.round(w * dpr)), Math.max(0, Math.round(h * dpr))); gl.clearColor((q >> 16) / 255, (q >> 8 & 255) / 255, (q & 255) / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.SCISSOR_TEST); };
 let sw = 1, sh = 1, dpr = 1, inset = { t: 0, r: 0, b: 0, l: 0 }, geo = { z: 1, x: 0, y: 0, c: 120, l: 0, r: 0 };
 const probe = document.createElement("div"); probe.style.cssText = "position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)"; document.body.append(probe);
 const upright = () => innerHeight > innerWidth && innerWidth <= 700;
@@ -171,23 +185,27 @@ function layout() {
 // iPhones report a rotation before the new size is in place, above all when started from the home screen: compare on every frame
 const fits = () => { const g = $("game"); return g.clientWidth === sw && g.clientHeight === sh; };
 for (const n of ["resize", "orientationchange"]) addEventListener(n, () => { if (!stop) layout(); });
-const host = { modes: [], mode(w, h) { W = w; H = h; off.width = w; off.height = h; img = ox.createImageData(w, h); px = new Uint32Array(img.data.buffer); }, present() { dirty = true; },
+const host = { modes: [], mode(w, h) { W = w; H = h; }, present() { dirty = true; },
   fileChanged(n, f) { let k = n.replace(/\\/g, "/"); if (cur) { const m = /^tracks\/\[Default Tracks\]\/(.+)\.trk$/i.exec(k); if (!m) return; k = cur.get(m[1]); if (!k) return; } put(k, f.data.slice(0, f.len)); }, fileRemoved(n) { if (cur) return; const k = n.replace(/\\/g, "/").toLowerCase(); for (const q of [...mem.keys()]) if (q.toLowerCase() === k) del(q); } };
+const AGARI = 4.171, view = { x: .5, y: .5, z: 1, t: 0, ok: false };
 // rectangles are in units of the original, 480 to the height of its picture
-function part(x, y, w, h) { const k = H / 480, a = Math.max(0, Math.floor(x * k)), b = Math.max(0, Math.floor(y * k)), c = Math.min(W, Math.ceil((x + w) * k)), d = Math.min(H, Math.ceil((y + h) * k)), s = M.surfInfo(M.screen), u = M.u8; if (c <= a || d <= b) return; for (let j = b; j < d; j++) { const p = s.px + j * s.p; let o = j * W + a; for (let i = p + a, e = p + c; i < e; i++) px[o++] = lut[u[i]]; } ox.putImageData(img, 0, 0, a, b, c - a, d - b); }
-function blit(x, y, w, h, dx, dy, dw, dh) { const k = H / 480; cx.drawImage(off, x * k, y * k, w * k, h * k, dx * dpr, dy * dpr, dw * dpr, dh * dpr); }
+function blit(x, y, w, h, dx, dy, dw, dh) { const k = H / 480; gl.uniform4f(uni.d, dx / sw, dy / sh, dw / sw, dh / sh); gl.uniform4f(uni.s, x * k, y * k, w * k, h * k); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
 function draw(now) {
-  if (!M.screen || !dirty) return; dirty = false; const P = M.palOf(M.screen) >> 2, LW = W * 480 / H; for (let i = 0; i < 256; i++) lut[i] = M.i32[P + i] | 0xFF000000; cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = "medium";
-  if (!cur || (menuOpen && !race)) { const z = Math.min(sw / 640, sh / 480), x = (sw - LW * z) / 2, y = (sh - 480 * z) / 2; cx.fillStyle = "#dce6ee"; cx.fillRect(0, 0, cv.width, cv.height); box = { x, y, w: LW * z, h: 480 * z }; part(0, 0, LW, 480); blit(0, 0, LW, 480, x, y, LW * z, 480 * z); return; }
-  const { z, y } = geo, x = (sw - LW * z) / 2; box = { x, y, w: LW * z, h: 480 * z }; if (x > 0 || y > 0) { cx.fillStyle = "#3d9bfb"; cx.fillRect(0, 0, cv.width, cv.height); }
-  part(0, 0, LW, 480); blit(0, 0, LW, 438, x, y, LW * z, 438 * z);
-  if (M.state === 1) { cx.fillStyle = "#3d9bfb"; cx.fillRect(x * dpr, y * dpr, 129 * z * dpr, 33 * z * dpr); const w = 168; blit(0, 0, 128, 32, (sw - w) / 2, y + 6, w, w / 4); } // the lights move from the corner to the middle
+  if (!M.screen || !dirty || !gl) return; dirty = false; const LW = W * 480 / H; upload(); $("mk").hidden = true;
+  if (!cur || (menuOpen && !race)) { const z = Math.min(sw / 640, sh / 480), x = (sw - LW * z) / 2, y = (sh - 480 * z) / 2; fill("#dce6ee", 0, 0, sw, sh); box = { x, y, w: LW * z, h: 480 * z }; blit(0, 0, LW, 480, x, y, LW * z, 480 * z); return; }
+  // Large tracks have tiny cars. They are enlarged until a car is as big as on Agari; the part shown glides along with the
+  // car: at the left end of the track it is at the left end of the middle, so it never gets under the thumbs.
+  const cs = M.carScale(H), want = S.zoom && M.state >= 1 && M.state <= 4 && cs > 0 && AGARI / cs > 1.04 ? Math.min(2.2, AGARI / cs) : 1, dt = Math.min(80, now - (view.t || now)), me = M.me(), pc = me >= 0 && (M.shown || M.carOnScreen(me)), lim = (v, a, b) => Math.max(a, Math.min(b, v)); view.t = now;
+  view.z += (want - view.z) * (1 - Math.exp(-dt / 350)); if (Math.abs(view.z - want) < .002) view.z = want; const fx = pc ? lim((pc[0] * 480 / H - LW / 2 + 312) / 624, 0, 1) : .5, fy = pc ? lim(pc[1] * 480 / H / 438, 0, 1) : .5, ease = view.ok ? 1 - Math.exp(-dt / 160) : 1; view.x += (fx - view.x) * ease; view.y += (fy - view.y) * ease; view.ok = !!pc;
+  const z = geo.z * view.z, tw = 624 * geo.z, th = 438 * geo.z, x = (sw - tw) / 2 - (view.z - 1) * tw * view.x - (LW - 624) / 2 * z, y = geo.y - (view.z - 1) * th * view.y; box = { x, y, w: LW * z, h: 480 * z }; if (x > 0 || y > 0 || x + LW * z < sw || y + 438 * z < sh) fill("#3d9bfb", 0, 0, sw, sh);
+  const vx = Math.max(0, -x / z), vy = Math.max(0, -y / z), vw = Math.min(LW, (sw - x) / z) - vx, vh = Math.min(438, (sh - y) / z) - vy; blit(vx, vy, vw, vh, x + vx * z, y + vy * z, vw * z, vh * z);
+  if (M.state === 1) { if (x + 128 * z > 0 && y + 32 * z > 0) fill("#3d9bfb", x, y, 129 * z, 33 * z); const w = 168; blit(0, 0, 128, 32, (sw - w) / 2, geo.y + 6, w, w / 4); } // the lights move from the corner to the middle
   // times: the strip at the bottom of the original is cut into its boxes, track and lap first, then up to six drivers
   const n = Math.min(6, M.dv.getUint32(0x4A4DC0, true)), st = LW / 8;
-  let a = Math.max(6, inset.t), b = a + 48; const info = geo.cl, u = info / 120, hi = 20 * u; cx.fillStyle = "#006496"; cx.fillRect(geo.l * dpr, a * dpr, info * dpr, hi * 2 * dpr); blit(0, 440, 112, 20, geo.l, a, 112 * u, hi); blit(0, 460, 86, 20, geo.l, a + hi, 86 * u, hi); blit(LW / 4 - 34, 460, 32, 20, geo.l + 87 * u, a + hi, 32 * u, hi); a += hi * 2 + 5;
+  let a = Math.max(6, inset.t), b = a + 48; const info = geo.cl, u = info / 120, hi = 20 * u; fill("#006496", geo.l, a, info, hi * 2); blit(0, 440, 112, 20, geo.l, a, 112 * u, hi); blit(0, 460, 86, 20, geo.l, a + hi, 86 * u, hi); blit(LW / 4 - 34, 460, 32, 20, geo.l + 87 * u, a + hi, 32 * u, hi); a += hi * 2 + 5;
   const ls = Math.ceil(n / 2), roomL = sh - a - parseFloat($("L").style.height) - 24, roomR = sh - b - parseFloat($("R").style.height) - 24;
   for (let i = 0; i < n; i++) { const right = i >= ls, c = right ? n - ls : ls, room = right ? roomR : roomL, w = Math.min(right ? geo.cr : geo.cl, (room / c - 4) / 41 * 78, 118), top = right ? b : a; blit(LW / 4 + i * st, 439, 78, 41, right ? sw - geo.r - w : geo.l, top, w, w * 41 / 78); if (right) b += w * 41 / 78 + 4; else a += w * 41 / 78 + 4; }
-  if (M.state <= 1) { const i = M.me(), p = i >= 0 && M.carOnScreen(i), k = H / 480; if (p) { const mx = (x + p[0] / k * z) * dpr, my = (y + p[1] / k * z - 13) * dpr, g = 9 * dpr; cx.fillStyle = "#ffe11e"; cx.strokeStyle = "#00202f"; cx.lineWidth = 2 * dpr; cx.beginPath(); cx.moveTo(mx, my); cx.lineTo(mx - g, my - g * 1.5); cx.lineTo(mx + g, my - g * 1.5); cx.closePath(); cx.stroke(); cx.fill(); } }
+  if (M.state <= 1 && pc) { const k = H / 480; $("mk").hidden = false; $("mk").style.transform = `translate(${x + pc[0] / k * z}px,${y + pc[1] / k * z - 12}px)`; }
 }
 
 /* options live in memory until the original program exits, so keep a copy whenever they change */
@@ -206,9 +224,8 @@ let escAt = 0, cur = null, ended = 0, busy = false, abort = false;
 function quit(t) { stop = true; saveOpts(); M = null; cur = null; held.clear(); keys(); if (ac) ac.suspend(); $("pau").hidden = $("game").hidden = true; ready(); if (t) { page("pO"); omsg(t); } }
 function tick(now) {
   if (stop) return; requestAnimationFrame(tick); if (!fits()) layout(); if (!$("box").hidden || !$("pau").hidden || upright()) { t0 = now - M.vt; if (upright()) { held.clear(); keys(); } return; }
-  try { let target = now - t0; if (target - M.vt > 150) { t0 = now - M.vt - 30; target = M.vt + 30; } const lim = performance.now() + 40;
-    if (cur) { if (S.auto) M.u8[M.keys + 273] = M.state >= 1 && M.state <= 3 && !down.has("brk") ? 1 : 0; }
-    while (M.vt < target) { M.wait = null; if (!M.run()) return quit(); const w = M.wait; if (w && w.box) { show(w.box); return; } const ms = w && w.ms ? w.ms : 1; race = ms === 1; if (cur) { if (race) ended = 0; else if (++ended > 25 && M.atMenu()) return quit(); } M.vt += ms; if (performance.now() > lim) { t0 = now - M.vt; break; } }
+  try { if (now - t0 - M.vt > 100) t0 = now - M.vt - 17; if (cur) { M.hookDraw(); if (S.auto) M.u8[M.keys + 273] = M.state >= 1 && M.state <= 3 && !down.has("brk") ? 1 : 0; }
+    M.vt = Math.max(M.vt, now - t0); M.wait = null; if (!M.run()) return quit(); { const w = M.wait; if (w && w.box) { show(w.box); return; } race = !(w && w.ms > 1); if (cur) { if (race) ended = 0; else if (++ended > 15 && M.atMenu()) return quit(); } }
     if (M.flips !== fc) { fc = M.flips; lastFlip = now; } else if (!race) lastFlip = now; if (race && M.flips && now - lastFlip < 50 && now > escAt + 400) menuOpen = false;
     $("hint").hidden = !waiting(); if (cur && !race && !menuOpen) return; draw(now); sound(); if (now - (tick.s || 0) > 1500) { tick.s = now; saveOpts(); }
   } catch (e) { if (e.exit) quit(); else { console.error(e); quit("Das Spiel ist stehen geblieben: " + e.message); } } }
@@ -216,7 +233,7 @@ function tick(now) {
 const waiting = () => cur ? race && !menuOpen && [0, 5, 7, 9].includes(M.state) : race && !menuOpen && performance.now() - lastFlip > 400;
 const baseFiles = () => [...mem].filter(([k]) => !/^(tracks|drivers|saves|\.bild)\//i.test(k) && k !== "options.set");
 const idle = async () => { abort = true; while (busy) await new Promise(r => setTimeout(r, 20)); abort = false; };
-function go() { fc = M.flips; lastFlip = performance.now() - 300; menuOpen = false; ended = 0; stop = false; dirty = true; $("menu").hidden = true; $("game").hidden = false; $("ok").hidden = $("abc").hidden = !!cur; for (const i of ["L", "R"]) $(i).style.visibility = cur ? "" : "hidden"; layout(); t0 = performance.now() - M.vt; requestAnimationFrame(tick); }
+function go() { if (!gl) initGL(); fc = M.flips; lastFlip = performance.now() - 300; menuOpen = false; ended = 0; Object.assign(view, { z: 1, t: 0, ok: false }); stop = false; dirty = true; $("menu").hidden = true; $("game").hidden = false; $("ok").hidden = $("abc").hidden = !!cur; for (const i of ["L", "R"]) $(i).style.visibility = cur ? "" : "hidden"; layout(); t0 = performance.now() - M.vt; requestAnimationFrame(tick); }
 async function start() {
   if (!S.sel.length) return; wake(); const pb = $("play"); pb.disabled = true; pb.textContent = "Lädt …"; await idle(); await new Promise(r => setTimeout(r, 30));
   try { const [w, h] = wantMode(), T = S.sel.filter(k => mem.has(k)), used = new Set(), names = new Map(); for (const k of T) { let n = tname(k); while (used.has(n.toLowerCase())) n += "+"; used.add(n.toLowerCase()); names.set(n, k); }
@@ -232,7 +249,7 @@ $("p1").onclick = () => { $("pau").hidden = true; wake(); }; $("p2").onclick = (
 /* own menu */
 const COL = ["#d21e1e", "#ff8c00", "#ffe11e", "#2fa52f", "#1e5ad2", "#7a2fb0", "#ffffff", "#1c1c1e"], CARS = ["General", "Formula", "Go-Kart", "Mini", "Truck", "McTurbo", "Triangle", "Yankee", "Onewheeler", "MonsterTruck", "Sidamob", "Rallycar"];
 const RIV = [{ name: "Blau", c1: "#1e5ad2", c2: "#ffffff" }, { name: "Gelb", c1: "#ffe11e", c2: "#1c1c1e" }, { name: "Orange", c1: "#ff8c00", c2: "#0083b4" }, { name: "Violett", c1: "#7a2fb0", c2: "#ffffff" }, { name: "Weiss", c1: "#e6e6e6", c2: "#d21e1e" }];
-var S = { sel: [], fold: "", name: "Florian", car: 11, c1: COL[0], c2: COL[6], riv: 4, lvl: 1, mix: false, front: false, laps: 5, wear: 30, fuel: 30, damage: 30, snd: "Default", res: "s", swap: false, auto: false };
+var S = { sel: [], fold: "", name: "Florian", car: 11, c1: COL[0], c2: COL[6], riv: 4, lvl: 1, mix: false, front: false, laps: 5, wear: 30, fuel: 30, damage: 30, snd: "Default", res: "s", swap: false, auto: false, zoom: true };
 S.name = "Fahrer"; try { Object.assign(S, JSON.parse(localStorage.getItem("rennmenue") || "{}")); } catch (e) {}
 const keep = () => { try { localStorage.setItem("rennmenue", JSON.stringify(S)); } catch (e) {} };
 const esc = t => String(t).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";"), tname = k => k.split("/").pop().replace(/\.trk$/i, ""), tfold = k => { const p = k.split("/"); return p.length > 2 ? p[1] : ""; };
@@ -272,7 +289,7 @@ const pickr = (box, k, t, L) => { const d = document.createElement("label"); d.c
 const slide = (k, t) => { const d = document.createElement("label"); d.className = "ln"; d.innerHTML = `<span>${t}</span><input type="range" min="0" max="100" step="10" value="${S[k]}"><output style="min-width:52px;text-align:right">${S[k]} %</output>`; d.querySelector("input").oninput = e => { S[k] = +e.target.value; d.querySelector("output").textContent = S[k] + " %"; keep(); }; $("sl").append(d); };
 step("rows", "laps", "Runden", 1, 99); step("rows", "riv", "Gegner", 0, 5); pickr("rows", "lvl", "Stärke", [[0, "Anfänger"], [1, "Mittel"], [2, "Stark"], [3, "Profi"]]); pickr("rows", "mix", "Autos der Gegner", [[false, "Wie meins"], [true, "Gemischt"]]); pickr("rows", "front", "Startplatz", [[false, "Hinten"], [true, "Vorne"]]);
 slide("wear", "Reifenverschleiß"); slide("fuel", "Verbrauch"); slide("damage", "Schaden");  pickr("opts", "snd", "Klang", [["Default", "Standard"], ["Funny", "Lustig"]]); pickr("opts", "res", "Bildschärfe", [["s", "Scharf"], ["m", "Maximal"], ["k", "Klassisch"]]);
-for (const b of ["ctl", "pset"]) pickr(b, "auto", "Gas", [[false, "Selbst drücken"], [true, "Automatisch"]]);
+for (const b of ["ctl", "pset"]) { pickr(b, "auto", "Gas", [[false, "Selbst drücken"], [true, "Automatisch"]]); pickr(b, "zoom", "Große Strecken", [[true, "Vergrößern"], [false, "Ganz zeigen"]]); }
 pickr("ctl", "swap", "Lenken mit", [[false, "Linker Hand"], [true, "Rechter Hand"]]); cars();
 
 /* touch: left half steers, right half drives; the thumbs rest on the buttons in the side strips */
