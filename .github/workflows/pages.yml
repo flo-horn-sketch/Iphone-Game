@@ -46,6 +46,9 @@ jobs:
           sed -i "s|__STAND__|$STAND|g; s|__PR__|$PR|g" _site/airline/index.html
           # Liste aller Dateien mit Prüfsumme: Die App lädt beim Start nur Neues oder Geändertes und speichert es offline.
           python3 .github/scripts/dateiliste.py _site "$VERSION"
+      - name: GeneRally dazulegen
+        # Eigenes Spiel unter /generally/. Kommt erst nach der Dateiliste dazu, damit Airlines es nicht mitlädt.
+        run: rsync -a generally/ _site/generally/
       - name: GitHub-Pages-Paket hochladen
         uses: actions/upload-pages-artifact@v4
         with:
