@@ -88,7 +88,7 @@ input[type=range]{width:100%;max-width:170px;height:44px;accent-color:var(--deep
 
 <style>
 #game{position:fixed;inset:0;background:var(--sea);touch-action:none}
-#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+#cv{position:absolute;left:0;top:0;display:block}
 .zone{position:absolute;top:0;bottom:0;width:50%;touch-action:none}#Z1{left:0}#Z2{right:0}
 .pad{position:absolute;display:flex;gap:12px;pointer-events:none}
 .k{width:88px;height:88px;border-radius:50%;background:rgba(0,50,75,.5);border:2px solid rgba(255,255,255,.75);display:grid;place-items:center}
@@ -151,14 +151,16 @@ let sw = 1, sh = 1, dpr = 1, inset = { t: 0, r: 0, b: 0, l: 0 }; const view = { 
 const probe = document.createElement("div"); probe.style.cssText = "position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)"; document.body.append(probe);
 const wantMode = () => S.res === "m" ? [2560, 1920] : S.res === "k" ? [640, 480] : [1920, 1440];
 function layout() {
-  const g = $("game"); sw = g.clientWidth || innerWidth; sh = g.clientHeight || innerHeight; dpr = Math.min(2.5, devicePixelRatio || 1); cv.width = Math.round(sw * dpr); cv.height = Math.round(sh * dpr); view.ok = false; dirty = true;
+  const g = $("game"); sw = g.clientWidth || innerWidth; sh = g.clientHeight || innerHeight; dpr = Math.min(2.5, devicePixelRatio || 1); cv.width = Math.round(sw * dpr); cv.height = Math.round(sh * dpr); cv.style.width = sw + "px"; cv.style.height = sh + "px"; view.ok = false; dirty = true;
   const c = getComputedStyle(probe); inset = { t: parseFloat(c.paddingTop) || 0, r: parseFloat(c.paddingRight) || 0, b: parseFloat(c.paddingBottom) || 0, l: parseFloat(c.paddingLeft) || 0 };
   const port = sh > sw, b = Math.max(18, inset.b + 8) + (port ? 40 : 0), m = sw < 520 && port ? 12 : 18, side = (el, right) => { el.style.left = right ? "" : Math.max(m, inset.l + 6) + "px"; el.style.right = right ? Math.max(m, inset.r + 6) + "px" : ""; el.style.bottom = b + "px"; };
   side($("L"), S.swap); side($("R"), !S.swap); $("R").style.flexDirection = S.swap ? "row-reverse" : ""; $("L").hidden = S.steer !== "p"; $("whl").hidden = S.steer === "p"; $("gas").hidden = S.auto; $("Z1").dataset.r = S.swap ? "R" : "L"; $("Z2").dataset.r = S.swap ? "L" : "R"; restWheel();
   const hh = hudBox(); Object.assign($("bar").style, { right: Math.max(10, inset.r + 4) + "px", left: "", top: (port ? hh.y + hh.h : inset.t) + 10 + "px" }); $("hint").style.top = sh * (port ? .74 : .82) + "px";
 }
 const restWheel = () => { const w = $("whl").style, q = Math.max(18, inset.l + 6) + (sh > sw && sw < 520 ? 74 : 95); w.left = (S.swap ? sw - q : q) + "px"; w.top = sh - Math.max(18, inset.b + 8) - (sh > sw ? 40 : 0) - 44 + "px"; $("knb").style.transform = ""; $("whl").classList.remove("on"); };
-addEventListener("resize", () => { if (!stop) layout(); });
+// iPhones report a rotation before the new size is in place, above all when started from the home screen: compare on every frame
+const fits = () => { const g = $("game"); return g.clientWidth === sw && g.clientHeight === sh; };
+for (const n of ["resize", "orientationchange"]) addEventListener(n, () => { if (!stop) layout(); });
 const host = { modes: [], mode(w, h) { W = w; H = h; off.width = w; off.height = h; img = ox.createImageData(w, h); px = new Uint32Array(img.data.buffer); }, present() { dirty = true; },
   fileChanged(n, f) { let k = n.replace(/\\/g, "/"); if (cur) { const m = /^tracks\/\[Default Tracks\]\/(.+)\.trk$/i.exec(k); if (!m) return; k = cur.get(m[1]); if (!k) return; } put(k, f.data.slice(0, f.len)); }, fileRemoved(n) { if (cur) return; const k = n.replace(/\\/g, "/").toLowerCase(); for (const q of [...mem.keys()]) if (q.toLowerCase() === k) del(q); } };
 // all rectangles below are in the 640 x 480 units of the original
@@ -202,7 +204,7 @@ function show(t, f) { $("bt").textContent = t; $("box").hidden = false; $("bk").
 let escAt = 0, cur = null, ended = 0, busy = false, abort = false;
 function quit(t) { stop = true; saveOpts(); M = null; cur = null; held.clear(); keys(); steer = 0; if (ac) ac.suspend(); $("pau").hidden = $("game").hidden = true; ready(); if (t) { page("pO"); omsg(t); } }
 function tick(now) {
-  if (stop) return; requestAnimationFrame(tick); if (!$("box").hidden || !$("pau").hidden) { t0 = now - M.vt; return; }
+  if (stop) return; requestAnimationFrame(tick); if (!fits()) layout(); if (!$("box").hidden || !$("pau").hidden) { t0 = now - M.vt; return; }
   try { let target = now - t0; if (target - M.vt > 150) { t0 = now - M.vt - 30; target = M.vt + 30; } const lim = performance.now() + 40;
     if (cur) { M.plugWheel(); M.steer = steer; if (S.auto) M.u8[M.keys + 273] = M.state >= 1 && M.state <= 3 && !down.has("brk") ? 1 : 0; }
     while (M.vt < target) { M.wait = null; if (!M.run()) return quit(); const w = M.wait; if (w && w.box) { show(w.box); return; } const ms = w && w.ms ? w.ms : 1; race = ms === 1; if (cur) { if (race) ended = 0; else if (++ended > 25 && M.atMenu()) return quit(); } M.vt += ms; if (performance.now() > lim) { t0 = now - M.vt; break; } }
