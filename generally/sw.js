@@ -1,6 +1,6 @@
 // Everything needed to play lives on the device and is served from there first. A new release brings a new
 // version line, loads its complete set of files in the background and takes over once all of them are here.
-const C = "rennen-eb2fec68be", F = ["./", "index.html", "x86.js", "dmath.js", "runtime.js", "launch.js", "net.js", "hd.js", "bilder.bin", "manifest.json", "icon.png", "icon-192.png", "icon-mask.png", "GeneRally_12d.zip"];
+const C = "rennen-85f14ce3b8", F = ["./", "index.html", "x86.js", "dmath.js", "runtime.js", "launch.js", "net.js", "hd.js", "bilder.bin", "tex.bin", "manifest.json", "icon.png", "icon-192.png", "icon-mask.png", "GeneRally_12d.zip"];
 self.addEventListener("install", e => {
   // Chrome on Android otherwise asks the network in parallel on every cold start, which has left installed apps blank
   try { if (e.addRoutes) e.waitUntil(e.addRoutes({ condition: { urlPattern: new URLPattern({}) }, source: "fetch-event" }).catch(() => {})); } catch (x) {}
