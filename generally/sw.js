@@ -1,6 +1,6 @@
 // Everything needed to play lives on the device and is served from there first. A new release brings a new
 // version line, loads its complete set of files in the background and takes over once all of them are here.
-const C = "rennen-24a852ecb2", F = ["./", "index.html", "x86.js", "dmath.js", "runtime.js", "launch.js", "net.js", "hd.js", "bilder.bin", "manifest.json", "icon.png", "icon-192.png", "icon-mask.png", "GeneRally_12d.zip"];
+const C = "rennen-4d1e47d3a6", F = ["./", "index.html", "x86.js", "dmath.js", "runtime.js", "launch.js", "net.js", "hd.js", "bilder.bin", "manifest.json", "icon.png", "icon-192.png", "icon-mask.png", "GeneRally_12d.zip"];
 self.addEventListener("install", e => e.waitUntil(caches.open(C).then(c => Promise.all(F.map(u => fetch(new Request(u, { cache: "reload" })).then(r => { if (!r.ok) throw new Error(u); return c.put(u, r); })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith("rennen-") && n !== C).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", e => {
