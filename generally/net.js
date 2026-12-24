@@ -87,15 +87,17 @@ class Race {
     const a = v.getUint32(25 + this.me * 5), lead = v.getInt8(29 + this.me * 5); if (a > this.ack[s]) this.ack[s] = a; this.lead[s] = lead; this.seen[s] = true; const q = v.getUint32(12); if (q) this.check(q, v.getUint32(16), s); }
   mark(step, h) { this.sum = [step, h]; this.sums.set(step, h); if (this.sums.size > 60) this.sums.delete(this.sums.keys().next().value); }
   check(step, h, s) { const m = this.sums.get(step); if (m !== undefined && m !== h && !this.bad) { this.bad = step; this.on.split(step, s); } }
-  tend() { if (this.over && Date.now() > this.over) return this.end(); const now = Date.now(); if (now - (this.beat || now) > 2500) { this.heard.fill(now); this.asked.clear(); } this.beat = now; this.room.tend(); // after a sleep of this phone nobody is taken for lost at once
+  tend() { if (this.over && Date.now() > this.over) return this.end(); const now = Date.now(); if (now - (this.beat || now) > 2500) { this.heard = this.heard.map(h => Math.max(h, now)); this.asked.clear(); } this.beat = now; this.room.tend(); // after a sleep of this phone nobody is taken for lost at once
     if (now - this.last > 45) this.flush(now);
     // somebody is gone: the first driver still here asks everybody for his last buttons, then the computer takes his car from the same step on all phones
     const gone = s => this.live(s) && s !== this.me && now - this.heard[s] > (this.left && this.left.has(s) ? 400 : 9000); if (this.over) return; let boss = 0; while (boss < this.n && (!this.live(boss) || (boss !== this.me && gone(boss)))) boss++; if (boss !== this.me) return;
     for (let s = 0; s < this.n; s++) if (gone(s) && !this.asked.has(s)) { const q = { at: now, from: this.got[s], b: [], need: new Set(this.ids.filter((_, i) => i !== this.me && i !== s && this.live(i) && !gone(i))) }; this.asked.set(s, q); this.room.say({ t: "have", s, k: q.from, tag: this.tag }); }
     for (const [s, q] of this.asked) if (!q.sent && (!q.need.size || now - q.at > 2500)) { q.sent = true; q.b.forEach((x, i) => this.put(s, q.from + i, x)); const T = this.got[s], f = Math.max(0, T - 400); this.room.say({ t: "cut", s, T, f, b: [...this.in[s].subarray(f, T)], tag: this.tag }); this.gone(s, T); } }
   gone(s, T) { if (!this.live(s)) return; this.cut[s] = T; this.on.gone(s); }
+  // painting a track can keep a phone busy for a moment: the others are told, so that nobody is taken for lost
+  hold() { this.room.say({ t: "hold", tag: this.tag }); }
   leave(id) { const s = this.ids.indexOf(id); if (s >= 0) (this.left = this.left || new Set()).add(s); }
-  msg(m) { if (m.tag !== this.tag) return; const at = this.ids.indexOf(m.from); if (m.t === "bye") this.leave(m.from); else if (m.t === "have") this.room.say({ t: "had", s: m.s, k: m.k, b: [...this.in[m.s].subarray(m.k, Math.max(m.k, this.got[m.s]))], tag: this.tag }, m.from); else if (m.t === "had") { const q = this.asked.get(m.s); if (q && !q.sent) { if (m.b.length > q.b.length) q.b = m.b; q.need.delete(at); } } else if (m.t === "cut") { if (m.s === this.me) return this.on.lost(); m.b.forEach((x, i) => this.put(m.s, m.f + i, x)); if (this.got[m.s] >= m.T) this.gone(m.s, m.T); } }
+  msg(m) { if (m.tag !== this.tag) return; const at = this.ids.indexOf(m.from); if (m.t === "hold" && at >= 0) this.heard[at] = Date.now() + 25000; else if (m.t === "bye") this.leave(m.from); else if (m.t === "have") this.room.say({ t: "had", s: m.s, k: m.k, b: [...this.in[m.s].subarray(m.k, Math.max(m.k, this.got[m.s]))], tag: this.tag }, m.from); else if (m.t === "had") { const q = this.asked.get(m.s); if (q && !q.sent) { if (m.b.length > q.b.length) q.b = m.b; q.need.delete(at); } } else if (m.t === "cut") { if (m.s === this.me) return this.on.lost(); m.b.forEach((x, i) => this.put(m.s, m.f + i, x)); if (this.got[m.s] >= m.T) this.gone(m.s, m.T); } }
   end() { clearInterval(this.pump); }
 }
 return { Room, Race, Voice, mu, MU, VER, STEP, newCode, hash, wait };
