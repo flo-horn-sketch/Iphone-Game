@@ -2,6 +2,7 @@
 "use strict";
 const Machine = (() => {
 const X = typeof X86 !== "undefined" ? X86 : require("./x86.js");
+const DM = typeof DMath !== "undefined" ? DMath : require("./dmath.js");
 const TEB = 0x10000, FRAMES = 0x20000, MAP = 0x40000, STACK = 0x3FF000, HEAP = 0x600000, PAGES = 1024; // 64 MB
 const dec = new TextDecoder("windows-1252");
 const enc = s => { const r = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) r[i] = s.charCodeAt(i); return r; };
@@ -31,6 +32,9 @@ class Machine {
     for (let i = 0; i < ns; i++) { const s = oh + os + i * 40, va = ed.getUint32(s + 12, true), rs = ed.getUint32(s + 16, true), rp = ed.getUint32(s + 20, true), vs = ed.getUint32(s + 8, true); u8.set(exe.subarray(rp, rp + rs), base + va); if (ed.getUint32(s + 36, true) & 0x20) { lo = base + va; hi = lo + vs; } }
     const dir = i => [ed.getUint32(oh + 96 + i * 8, true), ed.getUint32(oh + 100 + i * 8, true)];
     const relocs = new Set(); { let [p, sz] = dir(5); p += base; const e = p + sz; while (p < e) { const pg = dv.getUint32(p, true), bs = dv.getUint32(p + 4, true); if (!bs) break; for (let q = p + 8; q < p + bs; q += 2) { const w = dv.getUint16(q, true); if (w >> 12 === 3) relocs.add(base + pg + (w & 4095)); } p += bs; } }
+    // Painting the track, smoke and tyre marks takes a number per pixel from the same table of random numbers as tyres and drivers. Depending on
+    // the screen the race would go differently, so these painters (and only they) count for themselves.
+    for (const a of relocs) if (dv.getUint32(a, true) === 0x4A475C && ((a > 0x40EF10 && a < 0x40F7AF) || (a > 0x419840 && a < 0x41C41E) || (a > 0x4486C0 && a < 0x451000))) dv.setUint32(a, 0x1FF00, true);
     const hle = [], ids = new Map(), iat = new Map(), HA = hi + 16; this.hleAddr = i => HA + i * 4;
     const slotOf = nm => { if (!ids.has(nm)) { ids.set(nm, hle.length); hle.push(nm); } return ids.get(nm); }; this.fnptr = nm => this.hleAddr(slotOf(nm));
     const DATA = { "?_BADOFF@std@@3_JB": 0, "?id@?$codecvt@DDU_Mbstatet@@@std@@2V0locale@2@A": 1 };
@@ -47,7 +51,7 @@ class Machine {
     const table = hle.map(n => H[n] || (() => { throw new Error("Nicht unterstützt: " + n); }));
     hle.forEach(n => { if (!H[n] && !mathHle.has(ids.get(n)) && wasmHle[ids.get(n)] === undefined) this.missing.add(n); });
     if (!C.mod) { C.mod = await WebAssembly.compile(R.wasm); C.R = R; }
-    const inst = { instance: await WebAssembly.instantiate(C.mod, { e: { mem, h: this.trace ? i => { this.last = hle[i]; this.trace(hle[i]); table[i](); } : i => table[i](), bad: a => { throw new Error("Haltepunkt bei " + (a >>> 0).toString(16)); }, sin: Math.sin, cos: Math.cos, log10: Math.log10, pow: Math.pow } }) };
+    const inst = { instance: await WebAssembly.instantiate(C.mod, { e: { mem, h: this.trace ? i => { this.last = hle[i]; this.trace(hle[i]); table[i](); } : i => table[i](), bad: a => { throw new Error("Haltepunkt bei " + (a >>> 0).toString(16)); }, sin: DM.sin, cos: DM.cos, log10: DM.log10, pow: DM.pow } }) };
     const g = this.g = inst.instance.exports; this.tab = g.tab; this.lo = lo;
     dv.setUint32(TEB, 0xFFFFFFFF, true); dv.setUint32(TEB + 0x18, TEB, true); dv.setUint32(TEB + 0x2C, TEB + 0x100, true); dv.setUint32(TEB + 0x100, TEB + 0x200, true);
     { const [tl] = dir(9); if (tl) dv.setUint32(dv.getUint32(base + tl + 8, true), 0, true); }
@@ -70,16 +74,23 @@ class Machine {
     [g.ecx.value, , g.ebx.value, g.ebp.value, g.esi.value, g.edi.value] = sv; return g.eax.value; }
   str(a) { const u = this.u8; let e = a; while (u[e]) e++; return dec.decode(u.subarray(a, e)); }
   wstr(a, s, max = 1e9) { const b = enc(s.slice(0, max - 1)); this.u8.set(b, a); this.u8[a + b.length] = 0; return b.length; }
-  malloc(n) { n = Math.max(16, (n + 15) & ~15); if (n > 4096) n = (n + 4095) & ~4095; const l = this.free.get(n); let a; if (l && l.length) a = l.pop(); else { a = this.brk + 16; this.brk = a + n; if (this.C && this.brk > this.C.top) this.C.top = this.brk; if (this.brk > this.u8.length) throw new Error("Speicher voll"); } this.dv.setUint32(a - 16, n, true); return a; }
+  malloc(n) { n = Math.max(16, (n + 15) & ~15); if (n > 4096) n = (n + 4095) & ~4095; const l = this.free.get(n); let a; if (l && l.length) a = l.pop(); else { a = this.brk + 16; this.brk = a + n; if (this.C && this.brk > this.C.top) this.C.top = this.brk; if (this.brk > this.u8.length) throw new Error("Speicher voll"); } this.dv.setUint32(a - 16, n, true); this.u8.fill(0, a, a + n); return a; }
   mfree(a) { if (!a) return; const n = this.dv.getUint32(a - 16, true); let l = this.free.get(n); if (!l) this.free.set(n, l = []); l.push(a); }
-  ticks() { this.vt += 0.02; return this.vt | 0; } // game clock; the host advances it, a polling loop nudges it
+  ticks() { if (this.net) return this.vt; this.vt += 0.02; return this.vt | 0; } // game clock; the host advances it, a polling loop nudges it
   event(e) { this.events.push(e); if (this.events.length > 200) this.events.shift(); }
   mouse(x, y) { const s = this.screen; if (!s) return; this.event({ t: 4, x, y, dx: x - (this.mx | 0), dy: y - (this.my | 0) }); this.mx = x; this.my = y; }
   button(b, down) { this.mb = down ? 1 << (b - 1) : 0; this.event({ t: down ? 5 : 6, b, x: this.mx | 0, y: this.my | 0 }); }
   key(sym, down, uni = 0) { if (this.keys) this.u8[this.keys + sym] = down ? 1 : 0; this.event({ t: down ? 2 : 3, sym, uni: down ? uni : 0 }); }
   TICK = 0.01;
   // places inside GeneRally 1.2d: cars start at 0x4A5210, 0x194 bytes each
-  me() { for (let i = 0; i < 6; i++) if (this.i32[(0x4A5258 + i * 0x194) >> 2] === 273) return i; return -1; }
+  mine = 273; frac = 1; fixed = 0; net = false; noDraw = false; // online: key code of the own car, clock of the shared race
+  me() { return this.carOf(this.mine); }
+  carOf(k) { for (let i = 0; i < 6; i++) if (this.i32[(0x4A5258 + i * 0x194) >> 2] === k) return i; return -1; }
+  step() { this.vt += 10; this.wait = null; return this.run(); } // 10 ms of an online race
+  // all phones begin the shared race with the same clock and the same random numbers
+  sync(seed, mine) { this.hookDraw(); this.net = true; this.mine = mine; this.vt = 1e6; this.i32[0x4A47D8 >> 2] = 1e6; this.u8[0x4A475C] = 0; let q = seed | 0; const t = this.i32[0x4A47E4 >> 2] >> 2; for (let i = 0; i < 256; i++) { q = Math.imul(q, 1103515245) + 12345 | 0; this.f32[t + i] = (q >>> 8 & 0xFFFF) / 65536; } this.seed = seed | 0; }
+  // fingerprint of everything that decides the race: phase, random numbers, all cars (4 to 7 and 0xE8 to 0x18F are only shadows and tyre marks)
+  print() { let h = this.seed ^ this.state; const n = Math.min(6, this.i32[0x4A4DC0 >> 2]) * 0x194 >> 2, a = 0x4A5210 >> 2; for (let i = 0; i < n; i++) if (i % 101 !== 1 && i % 101 < 58 || i % 101 > 99) h = Math.imul(h ^ this.i32[a + i], 0x01000193) + (h >>> 15) | 0; return h >>> 0; }
   plugWheel() { const i = this.me(); if (i < 0) return; for (const [o, d] of [[0x30, 0x10000], [0x3C, 0]]) { const p = (0x4A5210 + i * 0x194 + o) >> 2; if (this.i32[p] !== 0 || this.i32[p + 2] !== d) { this.i32[p] = 0; this.i32[p + 1] = 0; this.i32[p + 2] = d; } } }
   get state() { return this.u8[0x4A47E3]; }
   carOnScreen(i) { const f = a => this.dv.getFloat32(a, true), p = 0x4A5268 + i * 0x194, x = f(p) - f(0x4AB010), y = f(p + 4) - f(0x4AB014), z = f(p + 8) - f(0x4AB018), w = x * f(0x4AB004) + y * f(0x4AB008) + z * f(0x4AB00C), s = f(0x4A4768); if (!(w > .01)) return null; return [((x * f(0x4AB01C) + y * f(0x4AB020) + z * f(0x4AB024)) / w + .5) * s, ((x * f(0x4AAFF8) + y * f(0x4AAFFC) + z * f(0x4AB000)) / w + f(0x4A4750) * .5) * s]; }
@@ -118,8 +129,8 @@ function makeApi(M) {
   const sFull = stat(64); def("GetCommandLineA", 0, () => { const a = sFull(); M.wstr(a, '"' + ROOT + '\\GeneRally.exe"'); return a; });
   const init = ck => () => { for (let a = uarg(0), e = uarg(1); a < e; a += 4) { const f = ru(a); if (f) { const r = M.call(f, 0); if (ck && r) return r; } } return 0; }; cd("_initterm", init(false)); cd("_initterm_e", init(true));
   const die = n => cd(n, () => { M.exited = n; throw Object.assign(new Error("Programmende: " + n), { exit: n === "exit" || n === "_exit" }); }); ["exit", "_exit", "terminate", "_invalid_parameter_noinfo_noreturn", "__std_terminate"].forEach(die);
-  cd("_time64", () => { const t = Math.floor(Date.now() / 1000), p = uarg(0); if (p) { w32(p, t); w32(p + 4, 0); } M.g.edx.value = 0; return t; });
-  let seed = 1; cd("srand", () => { seed = arg(0); }); cd("rand", () => { seed = (Math.imul(seed, 214013) + 2531011) | 0; return (seed >>> 16) & 0x7FFF; });
+  cd("_time64", () => { const t = M.fixed ? M.fixed + Math.floor(M.vt / 1000) : Math.floor(Date.now() / 1000), p = uarg(0); if (p) { w32(p, t); w32(p + 4, 0); } M.g.edx.value = 0; return t; });
+  M.seed = 1; cd("srand", () => { M.seed = arg(0); }); cd("rand", () => { M.seed = (Math.imul(M.seed, 214013) + 2531011) | 0; return (M.seed >>> 16) & 0x7FFF; });
   cd("atoi", () => parseInt(M.str(uarg(0)), 10) || 0); cd("atof", () => { f64(parseFloat(M.str(uarg(0))) || 0); }); cd("floor", () => { f64(Math.floor(dv.getFloat64(M.g.esp.value + 4, true))); });
   cd("tolower", () => { const c = arg(0); return c >= 65 && c <= 90 ? c + 32 : c; });
   const cmp = (a, b, n, ci) => { for (let i = 0; i < n; i++) { let x = u8[a + i], y = u8[b + i]; if (ci) { if (x >= 65 && x <= 90) x += 32; if (y >= 65 && y <= 90) y += 32; } if (x !== y) return x - y; if (!x) return 0; } return 0; };
@@ -178,7 +189,7 @@ function makeApi(M) {
   def("EnumDisplaySettingsA", 3, () => { const n = arg(1), a = uarg(2), m = M.host.modes[n]; if (!m) return 0; w32(a + 0x68, 32); w32(a + 0x6C, m[0]); w32(a + 0x70, m[1]); w32(a + 0x78, 60); return 1; });
   // The original moves in steps of 10 ms, the screen shows a picture every 16.7 ms. Just for drawing, every car is put back
   // by the part of a step that has not passed yet, so it glides instead of taking one or two steps per picture.
-  cd("$draw", () => { const st = M.u8[0x4A47E3], n = M.smooth && st >= 1 && st <= 4 ? Math.min(6, ru(0x4A4DC0)) : 0, back = (1 - Math.min(1, r32(0x4A4788) / 10)) * M.TICK, sv = [], F = M.f32; for (let c = 0; c < n; c++) { const o = 0x4A5210 + c * 0x194 >> 2, v = [F[o + 25] * back, F[o + 26] * back, F[o + 27] * back]; if (Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]) > 3) continue; const at = [o + 22]; for (let w = 0; w < 4; w++) at.push(o + 58 + w * 3); for (const a of at) for (let k = 0; k < 3; k++) { sv.push([a + k, F[a + k]]); F[a + k] -= v[k]; } } M.shown = M.carOnScreen(Math.max(0, M.me())); M.call(M.drawFn, 0); for (const [a, x] of sv) F[a] = x; });
+  cd("$draw", () => { if (M.noDraw) return; const st = M.u8[0x4A47E3], n = M.smooth && st >= 1 && st <= 4 ? Math.min(6, ru(0x4A4DC0)) : 0, back = (1 - (M.net ? M.frac : Math.min(1, r32(0x4A4788) / 10))) * M.TICK, sv = [], F = M.f32; for (let c = 0; c < n; c++) { const o = 0x4A5210 + c * 0x194 >> 2, v = [F[o + 25] * back, F[o + 26] * back, F[o + 27] * back]; if (Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]) > 3) continue; const at = [o + 22]; for (let w = 0; w < 4; w++) at.push(o + 58 + w * 3); for (const a of at) for (let k = 0; k < 3; k++) { sv.push([a + k, F[a + k]]); F[a + k] -= v[k]; } } M.shown = M.carOnScreen(Math.max(0, M.me())); M.call(M.drawFn, 0); for (const [a, x] of sv) F[a] = x; });
   noop("$ret0 $zero", 0, 0); noop("$ret0_4", 1, 0);
   cd("$setw", () => { w32(uarg(0) + 0x20, arg(1)); w32(uarg(0) + 0x24, 0); return arg(0); });
   /* --- C++ streams (VS2015 layout) --- */

@@ -30,7 +30,7 @@ async function load(base, tracks, drivers, game, opt, host) { host.modes = [[opt
 async function race(base, tracks, drivers, opt, host) {
   host.modes = [[opt.w, opt.h], [640, 480]];
   const files = base.concat(tracks.map(([n, d]) => ["tracks/[Default Tracks]/" + n + ".trk", d.slice()]), drivers.map(drv), [["options.set", options(opt)]]);
-  const M = new VM(files, host); await M.load(base.find(f => f[0] === "GeneRally.exe")[1]);
+  const M = new VM(files, host); M.fixed = opt.fixed || 0; await M.load(base.find(f => f[0] === "GeneRally.exe")[1]);
   const st = n => { for (let i = 0; i < n; i++) { M.wait = null; if (!M.run()) throw new Error("Das Spiel wurde beendet"); const w = M.wait; if (w && w.box) throw new Error(w.box); M.vt += w && w.ms || 1; M.last = w && w.ms; } };
   st(12); const s = M.surfInfo(M.screen), k = Math.max(1, Math.min(Math.floor(s.w / 640), Math.floor(s.h / 480))), ox = (s.w - 640 * k) / 2 | 0, oy = (s.h - 480 * k) / 2 | 0;
   const click = (x, y) => { M.mouse(ox + x * k, oy + y * k); st(1); M.button(1, true); st(1); M.button(1, false); st(2); };
