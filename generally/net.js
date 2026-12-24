@@ -2,7 +2,7 @@
 // A step of 20 ms is calculated once the buttons of all drivers for it are known, so everyone sees exactly the same race.
 "use strict";
 const Net = (() => {
-const VER = 2, STEP = 20, ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
+const VER = 3, STEP = 20, AHEAD = 30, ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
 const rid = () => { const a = new Uint8Array(8); crypto.getRandomValues(a); return [...a].map(x => (x % 36).toString(36)).join(""); };
 const newCode = () => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ", a = new Uint8Array(4); crypto.getRandomValues(a); return [...a].map(x => A[x % 24]).join(""); };
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -56,29 +56,32 @@ class Voice {
 
 /* the race: buttons of all drivers, step by step. ids: one per place, in the same order on every phone */
 class Race {
-  constructor(room, ids, on) { this.room = room; this.ids = ids; this.on = on; this.n = ids.length; this.me = ids.indexOf(room.id); this.in = ids.map(() => new Uint8Array(65536)); this.got = ids.map(() => 0); this.ack = ids.map(() => 0); this.cut = ids.map(() => -1); this.heard = ids.map(() => Date.now()); this.gap = ids.map(() => 0); this.lead = ids.map(() => 0); this.done = 0; this.t = 0; this.D = 4; this.low = 99; this.lowT = 0; this.stall = 0; this.sums = new Map(); this.bad = 0; this.over = false; this.asked = new Map();
+  constructor(room, ids, on) { this.room = room; this.ids = ids; this.on = on; this.n = ids.length; this.me = ids.indexOf(room.id); this.in = ids.map(() => new Uint8Array(65536)); this.got = ids.map(() => 0); this.ack = ids.map(() => 0); this.cut = ids.map(() => -1); this.heard = ids.map(() => Date.now()); this.gap = ids.map(() => 0); this.lead = ids.map(() => 0); this.seen = ids.map(() => false); this.done = 0; this.t = 0; this.D = 1; this.stall = 0; this.sums = new Map(); this.bad = 0; this.over = false; this.asked = new Map();
     this.last = 0; this.pump = setInterval(() => { this.tend(); }, 60); for (let i = 0; i < this.D; i++) this.put(this.me, i, 0); }
   put(s, i, v) { if (i !== this.got[s]) return; if (i >= this.in[s].length) { const q = new Uint8Array(this.in[s].length * 2); q.set(this.in[s]); this.in[s] = q; } this.in[s][i] = v; this.got[s]++; }
   live(s) { return this.cut[s] < 0; }
-  // time to play: how many steps may be calculated now
-  clock(dt) { const lag = []; for (let s = 0; s < this.n; s++) if (s !== this.me && this.live(s)) lag.push(((this.got[s] - this.done) - this.lead[s]) / 2); const off = lag.length ? lag.reduce((a, b) => a + b) / lag.length : 0; // above zero: this phone is behind the others
-    this.t += Math.min(dt, 100) * (1 + Math.max(-.08, Math.min(.5, Math.abs(off) < .6 ? 0 : off * .04))); if (this.t < (this.done - 1) * STEP) this.t = this.done * STEP; }
+  // The clock of the race runs on every phone by itself. What the others have not sent yet is assumed, and corrected once it is there;
+  // only a longer gap makes the race wait. Clocks that drift apart find together again.
+  get now() { return Math.floor(this.t / STEP); }
+  clock(dt) { dt = Math.min(dt, 100); const at = Math.floor((this.t + dt) / STEP), lag = []; for (let s = 0; s < this.n; s++) if (s !== this.me && this.live(s) && this.seen[s]) lag.push(((this.got[s] - at) - this.lead[s]) / 2); const off = lag.length ? lag.reduce((a, b) => a + b) / lag.length : 0; // above zero: this phone is behind the others
+    this.off = this.off === undefined ? off : this.off + (off - this.off) * .08; const o = this.off; this.t += dt * (1 + Math.max(-.12, Math.min(.5, Math.abs(o) < .7 ? 0 : (o - Math.sign(o) * .5) * .05))); if (this.t < this.done * STEP) this.t = this.done * STEP; const top = (this.done + AHEAD) * STEP; this.held = this.t > top; if (this.held) this.t = top; }
   ready(at = this.done) { for (let s = 0; s < this.n; s++) if (this.got[s] <= at && !(this.cut[s] >= 0 && at >= this.cut[s])) return false; return true; }
   // the buttons pressed now count from D steps later; the waiting time follows the quality of the connection
-  mine(bits) { while (this.got[this.me] < this.done + this.D) this.put(this.me, this.got[this.me], bits); }
+  mine(bits) { while (this.got[this.me] <= this.now + this.D) this.put(this.me, this.got[this.me], bits); }
+  // for looking ahead: the button bits of a step, or the last ones known
+  guess(s, i) { if (this.cut[s] >= 0 && i >= this.cut[s]) return 0; const g = this.got[s]; return (i < g ? this.in[s][i] : g ? this.in[s][g - 1] : 0) & 15; }
   bits(s) { return this.cut[s] >= 0 && this.done >= this.cut[s] ? 0 : this.in[s][this.done]; }
   took() { this.done++; }
   blame() { return this.ids.map((_, s) => s).filter(s => this.live(s) && s !== this.me && this.got[s] <= this.done); }
   flush(now) { // everything the others have not confirmed yet goes along again, so a lost packet does no harm
     let from = this.got[this.me]; for (let s = 0; s < this.n; s++) if (s !== this.me && this.live(s)) from = Math.min(from, this.ack[s]); const c = Math.min(250, this.got[this.me] - from), b = new Uint8Array(25 + this.n * 5 + c), v = new DataView(b.buffer); b[0] = 7; b[1] = this.me; b[2] = this.n; b[3] = c; v.setUint32(4, from); v.setUint32(8, this.done); const h = this.sum || [0, 0]; v.setUint32(12, h[0]); v.setUint32(16, h[1]); v.setUint32(20, this.tag); this.cut.forEach((x, i) => { if (x >= 0) b[24] |= 1 << i; });
-    for (let s = 0; s < this.n; s++) { v.setUint32(25 + s * 5, this.got[s]); v.setInt8(29 + s * 5, Math.max(-100, Math.min(100, this.got[s] - this.done))); } b.set(this.in[this.me].subarray(from, from + c), 25 + this.n * 5); this.room.send(b); this.last = now; }
+    for (let s = 0; s < this.n; s++) { v.setUint32(25 + s * 5, this.got[s]); v.setInt8(29 + s * 5, Math.max(-100, Math.min(100, this.got[s] - this.now))); } b.set(this.in[this.me].subarray(from, from + c), 25 + this.n * 5); this.room.send(b); this.last = now; }
   data(b) { if (b[0] !== 7 || b.length < 25) return; const s = b[1], n = b[2], c = b[3], v = new DataView(b.buffer, b.byteOffset, b.length); if (s >= this.n || n !== this.n || s === this.me || v.getUint32(20) !== this.tag || b.length < 25 + n * 5 + c) return; if (b[24] >> this.me & 1) return this.on.lost(); this.heard[s] = Date.now(); const from = v.getUint32(4), o = 25 + n * 5; if (this.live(s)) for (let i = Math.max(0, this.got[s] - from); i < c; i++) this.put(s, from + i, b[o + i]);
-    const a = v.getUint32(25 + this.me * 5), lead = v.getInt8(29 + this.me * 5); if (a > this.ack[s]) this.ack[s] = a; this.lead[s] = lead; if (lead < this.low) this.low = lead; const q = v.getUint32(12); if (q) this.check(q, v.getUint32(16), s); }
-  adapt(now) { if (now - this.lowT < 1000) return; this.lowT = now; if (this.low < 99) { if (this.low <= 0 && this.D < 14) { this.D++; this.good = 0; } else if (this.low >= 3) { if ((this.good = (this.good || 0) + 1) >= 4 && this.D > 2) { this.D--; this.good = 0; } } else this.good = 0; } this.low = 99; }
+    const a = v.getUint32(25 + this.me * 5), lead = v.getInt8(29 + this.me * 5); if (a > this.ack[s]) this.ack[s] = a; this.lead[s] = lead; this.seen[s] = true; const q = v.getUint32(12); if (q) this.check(q, v.getUint32(16), s); }
   mark(step, h) { this.sum = [step, h]; this.sums.set(step, h); if (this.sums.size > 60) this.sums.delete(this.sums.keys().next().value); }
   check(step, h, s) { const m = this.sums.get(step); if (m !== undefined && m !== h && !this.bad) { this.bad = step; this.on.split(step, s); } }
   tend() { if (this.over && Date.now() > this.over) return this.end(); const now = Date.now(); if (now - (this.beat || now) > 2500) { this.heard.fill(now); this.asked.clear(); } this.beat = now; this.room.tend(); // after a sleep of this phone nobody is taken for lost at once
-    if (now - this.last > 55) this.flush(now); this.adapt(now);
+    if (now - this.last > 45) this.flush(now);
     // somebody is gone: the first driver still here asks everybody for his last buttons, then the computer takes his car from the same step on all phones
     const gone = s => this.live(s) && s !== this.me && now - this.heard[s] > (this.left && this.left.has(s) ? 400 : 9000); if (this.over) return; let boss = 0; while (boss < this.n && (!this.live(boss) || (boss !== this.me && gone(boss)))) boss++; if (boss !== this.me) return;
     for (let s = 0; s < this.n; s++) if (gone(s) && !this.asked.has(s)) { const q = { at: now, from: this.got[s], b: [], need: new Set(this.ids.filter((_, i) => i !== this.me && i !== s && this.live(i) && !gone(i))) }; this.asked.set(s, q); this.room.say({ t: "have", s, k: q.from, tag: this.tag }); }

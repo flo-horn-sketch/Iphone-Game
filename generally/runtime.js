@@ -8,6 +8,7 @@ const dec = new TextDecoder("windows-1252");
 const enc = s => { const r = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) r[i] = s.charCodeAt(i); return r; };
 const ROOT = "C:\\GR";
 
+const REG = ["eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi"];
 class Machine {
   constructor(files, host) {
     this.host = host; this.files = new Map(); this.dirs = new Set([ROOT.toLowerCase()]); this.dirNames = new Map();
@@ -35,7 +36,7 @@ class Machine {
     // Painting the track, smoke and tyre marks takes a number per pixel from the same table of random numbers as tyres and drivers. Depending on
     // the screen the race would go differently, so these painters (and only they) count for themselves.
     for (const a of relocs) if (dv.getUint32(a, true) === 0x4A475C && ((a > 0x40EF10 && a < 0x40F7AF) || (a > 0x419840 && a < 0x41C41E) || (a > 0x4486C0 && a < 0x451000))) dv.setUint32(a, 0x1FF00, true);
-    hi = Math.max(hi, 0x49AD00); // room for the detours below
+    hi = Math.max(hi, 0x49AD80); // room for the detours below
     const hle = [], ids = new Map(), iat = new Map(), HA = hi + 16; this.hleAddr = i => HA + i * 4;
     const slotOf = nm => { if (!ids.has(nm)) { ids.set(nm, hle.length); hle.push(nm); } return ids.get(nm); }; this.fnptr = nm => this.hleAddr(slotOf(nm));
     const DATA = { "?_BADOFF@std@@3_JB": 0, "?id@?$codecvt@DDU_Mbstatet@@@std@@2V0locale@2@A": 1 };
@@ -47,14 +48,14 @@ class Machine {
     { let at = 0x49AC10, cell = 0x1FE00; const sites = (fn, to, ...rg) => { for (let i = 0; i < rg.length; i += 2) for (let a = rg[i]; a < rg[i + 1]; a++) if (u8[a] === 0xE8 && a + 5 + dv.getInt32(a + 1, true) === fn) dv.setInt32(a + 1, to - (a + 5), true); };
       const stub = (nm, fn, skip) => { const s0 = at, put = (...b) => { u8.set(b, at); at += b.length; }; iat.set(cell, slotOf(nm)); if (skip) { put(0xF3, 0x0F, 0x11, 0x1D, 0x40, 0xFE, 1, 0); put(0xF3, 0x0F, 0x11, 0x0D, 0x44, 0xFE, 1, 0); } put(0xFF, 0x15, cell & 255, cell >> 8 & 255, cell >> 16, 0); if (skip) put(0x85, 0xC0, 0x75, 0x01, 0xC3); put(0xE9, 0, 0, 0, 0); dv.setInt32(at - 4, fn - at, true); at = at + 15 & -16; cell += 4; return s0; };
       sites(0x4486C0, stub("$pic", 0x4486C0), 0x43BA10, 0x443000); sites(0x44E120, stub("$tri", 0x44E120), 0x4486C0, 0x46C000); const car = [0x40F7F0, 0x4180F0];
-      sites(0x4180F0, stub("$car", 0x4180F0, 1), ...car); sites(0x419560, stub("$dot", 0x419560, 1), ...car, 0x419840, 0x41C41E); const none = nm => fn => sites(fn, stub(nm, fn, 1), ...car); none("$shad")(0x418FD0); sites(0x484CF0, stub("$text", 0x484CF0, 1), 0x406000, 0x4486C0); none("$shad")(0x4196D0); }
+      sites(0x4180F0, stub("$car", 0x4180F0, 1), ...car); sites(0x419560, stub("$dot", 0x419560, 1), ...car, 0x419840, 0x41C41E); const none = nm => fn => sites(fn, stub(nm, fn, 1), ...car); for (const fn of [0x40EF10, 0x40F2F0]) sites(fn, stub("$mark", fn, 1), 0x401000, 0x410000); none("$shad")(0x418FD0); sites(0x484CF0, stub("$text", 0x484CF0, 1), 0x406000, 0x4486C0); none("$shad")(0x4196D0); }
     for (const nm of ["$draw", "$setw", "$ret0", "$ret0_4", "$zero"]) slotOf(nm);
     for (const [t, id] of iat) dv.setUint32(t, this.hleAddr(id), true);
     const short = this.names = hle.map(n => n), H = makeApi(this);
     const mathHle = new Map(), wasmHle = {}; hle.forEach((n, i) => { const m = /^_libm_sse2_(\w+?)_precise$/.exec(n); if (m) mathHle.set(i, m[1]); if (n === "memcpy" || n === "memmove") wasmHle[i] = "copy"; if (n === "memset") wasmHle[i] = "fill"; });
     const yieldHle = new Set(hle.map((n, i) => ["SDL_Delay", "SDL_Flip", "MessageBoxA"].includes(n) ? i : -1).filter(i => i >= 0));
     const t = performance.now();
-    const R = this.tr = C.R || X.translate(null, { also: [0x4486C0, 0x44E120, 0x4180F0, 0x419560, 0x418FD0, 0x4196D0, 0x484CF0], mem: u8, base, textLo: lo, textHi: hi, relocs, iat, entry, FRAMES, TEB, MAP, hle, hleAddr: this.hleAddr, mathHle, wasmHle, yieldHle, pages: PAGES });
+    const R = this.tr = C.R || X.translate(null, { also: [0x4486C0, 0x44E120, 0x4180F0, 0x419560, 0x418FD0, 0x4196D0, 0x484CF0, 0x40EF10, 0x40F2F0], mem: u8, base, textLo: lo, textHi: hi, relocs, iat, entry, FRAMES, TEB, MAP, hle, hleAddr: this.hleAddr, mathHle, wasmHle, yieldHle, pages: PAGES });
     this.tms = performance.now() - t; for (const [a, s] of R.slots) dv.setUint16(MAP + (a - lo) * 2, s, true);
     const table = hle.map(n => H[n] || (() => { throw new Error("Nicht unterstützt: " + n); }));
     hle.forEach(n => { if (!H[n] && !mathHle.has(ids.get(n)) && wasmHle[ids.get(n)] === undefined) this.missing.add(n); });
@@ -82,8 +83,9 @@ class Machine {
     [g.ecx.value, , g.ebx.value, g.ebp.value, g.esi.value, g.edi.value] = sv; return g.eax.value; }
   str(a) { const u = this.u8; let e = a; while (u[e]) e++; return dec.decode(u.subarray(a, e)); }
   wstr(a, s, max = 1e9) { const b = enc(s.slice(0, max - 1)); this.u8.set(b, a); this.u8[a + b.length] = 0; return b.length; }
-  malloc(n) { n = Math.max(16, (n + 15) & ~15); if (n > 4096) n = (n + 4095) & ~4095; const l = this.free.get(n); let a; if (l && l.length) a = l.pop(); else { a = this.brk + 16; this.brk = a + n; if (this.C && this.brk > this.C.top) this.C.top = this.brk; if (this.brk > this.u8.length) throw new Error("Speicher voll"); } this.dv.setUint32(a - 16, n, true); this.u8.fill(0, a, a + n); return a; }
-  mfree(a) { if (!a) return; const n = this.dv.getUint32(a - 16, true); let l = this.free.get(n); if (!l) this.free.set(n, l = []); l.push(a); }
+  keepFree() { if (this.sv && !this.sv.free) { this.sv.free = new Map([...this.free].map(([k, l]) => [k, l.slice()])); this.sv.brk = this.brk; } }
+  malloc(n) { if (this.ghost) this.keepFree(); n = Math.max(16, (n + 15) & ~15); if (n > 4096) n = (n + 4095) & ~4095; const l = this.free.get(n); let a; if (l && l.length) a = l.pop(); else { a = this.brk + 16; this.brk = a + n; if (this.C && this.brk > this.C.top) this.C.top = this.brk; if (this.brk > this.u8.length) throw new Error("Speicher voll"); } this.dv.setUint32(a - 16, n, true); this.u8.fill(0, a, a + n); return a; }
+  mfree(a) { if (!a) return; if (this.ghost) this.keepFree(); const n = this.dv.getUint32(a - 16, true); let l = this.free.get(n); if (!l) this.free.set(n, l = []); l.push(a); }
   ticks() { if (this.net) return this.vt; this.vt += 0.02; return this.vt | 0; } // game clock; the host advances it, a polling loop nudges it
   event(e) { this.events.push(e); if (this.events.length > 200) this.events.shift(); }
   mouse(x, y) { const s = this.screen; if (!s) return; this.event({ t: 4, x, y, dx: x - (this.mx | 0), dy: y - (this.my | 0) }); this.mx = x; this.my = y; }
@@ -95,6 +97,14 @@ class Machine {
   me() { return this.carOf(this.mine); }
   carOf(k) { for (let i = 0; i < 6; i++) if (this.i32[(0x4A5258 + i * 0x194) >> 2] === k) return i; return -1; }
   step() { this.vt += 10; this.wait = null; return this.run(); } // 10 ms of an online race
+  /* Looking ahead: the phone calculates the race on with the buttons known so far, shows that, and goes back to the certain state before
+     it goes on. All that a race changes is copied: variables, stack, small memory blocks, map of the ground; not the pictures, not the sound. */
+  ranges() { if (this.rgA === this.brk) return this.rg; const out = [[0x1F000, 0x21000], [0x3FB000, 0x400000], [0x4A4000, 0x4AC000]], keep = this.dv.getUint32(0x4A4764, true) - 16, au = this.audio ? this.audio.buf - 16 : 0; for (let p = HEAP; p < this.brk;) { const n = this.dv.getUint32(p, true), e = p + 16 + n; if ((n < 65536 || p === keep) && p !== au) { const l = out[out.length - 1]; if (l[1] === p) l[1] = e; else out.push([p, e]); } p = e; } this.rgA = this.brk; this.rg = out; this.cop = new Uint8Array(out.reduce((a, q) => a + q[1] - q[0], 0)); return out; }
+  look() { const u = this.u8, g = this.g; let o = 0; for (const [a, b] of this.ranges()) { this.cop.set(u.subarray(a, b), o); if (a === 0x4A4000) this.aud = o + 0x7060; o += b - a; } this.sv = { r: REG.map(k => g[k].value), p: this.pending.slice(), vt: this.vt, ev: this.events.slice(), w: this.wait, fl: this.flips, idf: this.idleFlips }; this.ghost = true; }
+  // the sound goes on by itself and must not be set back
+  hush() { this.u8.set(this.cop.subarray(this.aud, this.aud + 0xD0), 0x4AB060); }
+  unlook() { if (!this.sv) return; const u = this.u8, g = this.g, s = this.sv, au = u.slice(0x4AB060, 0x4AB130); let o = 0; for (const [a, b] of this.rg) { u.set(this.cop.subarray(o, o + b - a), a); o += b - a; } u.set(au, 0x4AB060); REG.forEach((k, i) => { g[k].value = s.r[i]; }); g.unw.value = 0; g.nfr.value = 0; this.pending = s.p; this.vt = s.vt; this.events = s.ev; this.wait = s.w; this.flips = s.fl; this.idleFlips = s.idf; if (s.free) { this.free = s.free; this.brk = s.brk; } this.sv = null; this.ghost = false; }
+  off = []; // what a corrected car still lacks to its new place, shrinks to nothing within a moment
   // all phones begin the shared race with the same clock and the same random numbers
   sync(seed, mine) { this.hookDraw(); this.net = true; this.mine = mine; this.vt = 1e6; this.i32[0x4A47D8 >> 2] = 1e6; this.u8[0x4A475C] = 0; let q = seed | 0; const t = this.i32[0x4A47E4 >> 2] >> 2; for (let i = 0; i < 256; i++) { q = Math.imul(q, 1103515245) + 12345 | 0; this.f32[t + i] = (q >>> 8 & 0xFFFF) / 65536; } this.seed = seed | 0; }
   // fingerprint of everything that decides the race: phase, random numbers, all cars (4 to 7 and 0xE8 to 0x18F are only shadows and tyre marks)
@@ -161,7 +171,7 @@ function makeApi(M) {
   const save = f => { if (M.host.fileChanged) M.host.fileChanged(f.name.slice(ROOT.length + 1), f); };
   const FO = a => M.handles.get(a);
   const grow = (f, n) => { if (n > f.data.length) { const d = new Uint8Array(Math.max(n, f.data.length * 2, 256)); d.set(f.data.subarray(0, f.len)); f.data = d; } if (n > f.len) f.len = n; };
-  cd("?_Fiopen@std@@YAPAU_iobuf@@PBDHH@Z", () => { const p = M.path(M.str(uarg(0))), md = arg(1), k = p.toLowerCase(); let f = M.files.get(k); const wr = md & (2 | 8 | 16);
+  cd("?_Fiopen@std@@YAPAU_iobuf@@PBDHH@Z", () => { if (M.ghost) throw new Error("Vorausschau"); const p = M.path(M.str(uarg(0))), md = arg(1), k = p.toLowerCase(); let f = M.files.get(k); const wr = md & (2 | 8 | 16);
     if (M.dirs.has(k)) return 0; if (!f) { if (md & 0x40 || !wr || ((md & 3) === 3 && !(md & 24))) { M.nofile = p; return 0; } const dn = p.slice(0, p.lastIndexOf("\\")).toLowerCase(); if (!M.dirs.has(dn)) return 0; f = { name: p, data: new Uint8Array(256), len: 0 }; M.files.set(k, f); }
     if (md & 16 || (md & 2 && !(md & 1) && !(md & 8))) f.len = 0; const h = M.malloc(32); M.handles.set(h, { f, pos: md & 4 ? f.len : 0, app: md & 8, text: !(md & 32), wr, un: -1 }); return h; });
   const rd = o => { if (o.un >= 0) { const c = o.un; o.un = -1; return c; } const f = o.f; if (o.pos >= f.len) return -1; let c = f.data[o.pos++]; if (o.text && c === 13 && f.data[o.pos] === 10 && o.pos < f.len) c = f.data[o.pos++]; else if (o.text && c === 26) { o.pos--; return -1; } return c; };
@@ -202,15 +212,18 @@ function makeApi(M) {
     A.$tri = () => { const g = M.g, sp = g.esp.value >> 2, S = M.scene; if (S) { S.at.push(M.i32[sp + 1]); S.c.push(g.ecx.value & 255); S.k.push(M.i32[0x4A4738 >> 2]); const x = F[0x4AB010 >> 2], y = F[0x4AB014 >> 2], z = F[0x4AB018 >> 2]; for (let p = sp + 11; p < sp + 20; p += 3) S.v.push(F[p] + x, F[p + 1] + y, F[p + 2] + z); } g.esp.value += 4; };
     // three corners (x, y, distance) and how bright each of them is; colour
     ret("$car", (p, g) => { const f = M.fig; if (!f) return 1; const t = f.t; for (let i = 0; i < 9; i++) t.push(F[p + i]); const c = g.ecx.value & 255; t.push(F[0x1FE40 >> 2], F[p + 9], F[p + 10], c); if (c >= 192) f.car = c - 192 >> 3; return 0; });
-    ret("$dot", (p, g) => { const f = M.fig; if (!f || M.i32[p - 1] > 0x419000) return 1; f.d.push(F[p], F[p + 1], F[p + 2], F[0x1FE44 >> 2], g.ecx.value & 255, f.car | 0, [0x411E65, 0x415B84].includes(M.i32[p - 1]) ? 2 : 1); return 0; });
+    ret("$dot", (p, g) => { const f = M.fig; if (M.i32[p - 1] > 0x419000) return M.noDraw ? 0 : 1; if (!f) return 1; f.d.push(F[p], F[p + 1], F[p + 2], F[0x1FE44 >> 2], g.ecx.value & 255, f.car | 0, [0x411E65, 0x415B84].includes(M.i32[p - 1]) ? 2 : 1); return 0; });
     // every line of text in a race: words, position, colour. With M.txt the page writes it itself
-    ret("$text", (p, g) => { if (!M.txt) return 1; const a = g.ecx.value >>> 0, n = r32(a + 16), q = r32(a + 20) > 15 ? ru(a) : a; M.txt(dec.decode(u8.slice(q, q + Math.min(n, 60))), g.edx.value | 0, M.i32[p], M.i32[p + 1] & 255, M.i32[p - 1] >>> 0); return 0; });
+    ret("$mark", () => M.ghost ? 0 : 1); // tyre marks stay on the ground: only from what really happened
+    ret("$text", (p, g) => { if (M.ghost) return 0; if (!M.txt) return 1; const a = g.ecx.value >>> 0, n = r32(a + 16), q = r32(a + 20) > 15 ? ru(a) : a; M.txt(dec.decode(u8.slice(q, q + Math.min(n, 60))), g.edx.value | 0, M.i32[p], M.i32[p + 1] & 255, M.i32[p - 1] >>> 0); return 0; });
     ret("$shad", () => M.fig ? 0 : 1); }
   const rot = [], tmp = new Float32Array(9);
+  // remembers how the cars stand one step before the one that is drawn
+  M.prime = () => { const F = M.f32, k = Math.round(M.vt / 10), n = Math.min(6, r32(0x4A4DC0)); for (let c = 0; c < n; c++) { const o = 0x4A5210 + c * 0x194 >> 2, q = rot[c] || (rot[c] = { k: -9, R: new Float32Array(9), D: new Float32Array(9), L: new Float32Array(42), E: new Float32Array(42) }); for (let i = 0; i < 9; i++) q.R[i] = F[o + 31 + i]; for (let w = 0; w < 42; w += 3) { const x = F[o + 58 + w] - F[o + 22], y = F[o + 59 + w] - F[o + 23], z = F[o + 60 + w] - F[o + 24]; for (let i = 0; i < 3; i++) q.L[w + i] = x * q.R[i * 3] + y * q.R[i * 3 + 1] + z * q.R[i * 3 + 2]; } q.k = k; } };
   cd("$draw", () => { if (M.noDraw) return; const now = Math.round((M.net ? M.vt : (M.vt | 0) - r32(0x4A4788)) / 10), st = M.u8[0x4A47E3], n = M.smooth && st >= 1 && st <= 4 ? Math.min(6, ru(0x4A4DC0)) : 0, back = (1 - (M.net ? M.frac : Math.min(1, r32(0x4A4788) / 10))) * M.TICK, sv = [], F = M.f32; for (let c = 0; c < n; c++) { const o = 0x4A5210 + c * 0x194 >> 2, v = [F[o + 25] * back, F[o + 26] * back, F[o + 27] * back]; if (Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]) > 3) continue; for (let a = o + 22; a < o + 25; a++) sv.push([a, F[a]]); for (let a = o + 31; a < o + 40; a++) sv.push([a, F[a]]); for (let a = o + 58; a < o + 100; a++) sv.push([a, F[a]]);
       // the car also turns a little between two steps, otherwise it would jerk in curves: how far it turned in the last step tells how much to take back
       const q = rot[c] || (rot[c] = { k: -9, R: new Float32Array(9), D: new Float32Array(9), L: new Float32Array(42), E: new Float32Array(42) }), dk = now - q.k; if (dk) { for (let i = 0; i < 9; i++) { q.D[i] = dk > 0 && dk < 8 ? (F[o + 31 + i] - q.R[i]) / dk : 0; q.R[i] = F[o + 31 + i]; } q.k = now; }
-      const b = back / M.TICK, N = tmp; for (let i = 0; i < 9; i += 3) { const x = q.R[i] - q.D[i] * b, y = q.R[i + 1] - q.D[i + 1] * b, z = q.R[i + 2] - q.D[i + 2] * b, l = Math.sqrt(x * x + y * y + z * z) || 1; N[i] = x / l; N[i + 1] = y / l; N[i + 2] = z / l; }
+      const b = back / M.TICK, N = tmp, O = M.off[c]; if (O) for (let k = 0; k < 3; k++) v[k] -= O[k]; for (let i = 0; i < 9; i += 3) { const x = q.R[i] - q.D[i] * b + (O ? O[3 + i] : 0), y = q.R[i + 1] - q.D[i + 1] * b + (O ? O[4 + i] : 0), z = q.R[i + 2] - q.D[i + 2] * b + (O ? O[5 + i] : 0), l = Math.sqrt(x * x + y * y + z * z) || 1; N[i] = x / l; N[i + 1] = y / l; N[i + 2] = z / l; }
       const px = F[o + 22], py = F[o + 23], pz = F[o + 24], R = q.R; for (let a = o + 58; a < o + 100; a += 3) { const x = F[a] - px, y = F[a + 1] - py, z = F[a + 2] - pz; if (Math.abs(x) + Math.abs(y) + Math.abs(z) > 9) { for (let k = 0; k < 3; k++) F[a + k] -= v[k]; continue; } const w = a - o - 58, G = [0, 3, 6].map(i => { const u = x * R[i] + y * R[i + 1] + z * R[i + 2], j = w + i / 3; if (dk) { q.E[j] = dk > 0 && dk < 8 ? (u - q.L[j]) / dk : 0; q.L[j] = u; } return u - q.E[j] * b; }), [e, f, g] = G; for (let k = 0; k < 3; k++) F[a + k] = F[o + 22 + k] - v[k] + e * N[k] + f * N[3 + k] + g * N[6 + k]; }
       for (let k = 0; k < 3; k++) F[o + 22 + k] -= v[k]; for (let i = 0; i < 9; i++) F[o + 31 + i] = N[i]; } M.shown = M.carOnScreen(Math.max(0, M.me())); if (M.fig) M.fig.t.length = M.fig.d.length = 0; M.call(M.drawFn, 0); for (const [a, x] of sv) F[a] = x; });
   noop("$ret0 $zero", 0, 0); noop("$ret0_4", 1, 0);
@@ -274,7 +287,7 @@ function makeApi(M) {
   cd("SDL_FillRect", () => { const d = S(uarg(0)), r = uarg(1), c = arg(2); let x = 0, y = 0, w = d.w, h = d.h; if (r) { x = dv.getInt16(r, true); y = dv.getInt16(r + 2, true); w = dv.getUint16(r + 4, true); h = dv.getUint16(r + 6, true); if (x < 0) { w += x; x = 0; } if (y < 0) { h += y; y = 0; } w = Math.min(w, d.w - x); h = Math.min(h, d.h - y); } if (w <= 0 || h <= 0) return 0; for (let q = 0; q < h; q++) { const a = d.px + (y + q) * d.p + x * d.b; if (d.b === 1) u8.fill(c, a, a + w); else M.i32.fill(c, a >> 2, (a >> 2) + w); } return 0; });
   const near = (p, r, gg, b) => { let bi = 0, bd = 1e9; for (let i = 0; i < 256; i++) { const q = p + i * 4, a = u8[q] - r, c = u8[q + 1] - gg, e = u8[q + 2] - b, z = a * a + c * c + e * e; if (z < bd) { bd = z; bi = i; if (!z) break; } } return bi; };
   const comp = (v, f, i) => (v >>> u8[f + 10 + i] & 255 >> u8[f + 6 + i]) << u8[f + 6 + i];
-  cd("SDL_UpperBlit", () => { const s = S(uarg(0)), sr = uarg(1), d = S(uarg(2)), dr = uarg(3); let x = 0, y = 0, w = s.w, h = s.h, X0 = 0, Y0 = 0; if (sr) { x = dv.getInt16(sr, true); y = dv.getInt16(sr + 2, true); w = dv.getUint16(sr + 4, true); h = dv.getUint16(sr + 6, true); } if (dr) { X0 = dv.getInt16(dr, true); Y0 = dv.getInt16(dr + 2, true); }
+  cd("SDL_UpperBlit", () => { if (M.noDraw) return 0; const s = S(uarg(0)), sr = uarg(1), d = S(uarg(2)), dr = uarg(3); let x = 0, y = 0, w = s.w, h = s.h, X0 = 0, Y0 = 0; if (sr) { x = dv.getInt16(sr, true); y = dv.getInt16(sr + 2, true); w = dv.getUint16(sr + 4, true); h = dv.getUint16(sr + 6, true); } if (dr) { X0 = dv.getInt16(dr, true); Y0 = dv.getInt16(dr + 2, true); }
     if (x < 0) { w += x; X0 -= x; x = 0; } if (y < 0) { h += y; Y0 -= y; y = 0; } w = Math.min(w, s.w - x); h = Math.min(h, s.h - y); if (X0 < 0) { w += X0; x -= X0; X0 = 0; } if (Y0 < 0) { h += Y0; y -= Y0; Y0 = 0; } w = Math.min(w, d.w - X0); h = Math.min(h, d.h - Y0); if (w <= 0 || h <= 0) return 0;
     if (s.b === d.b && !(s.b === 4 && r32(s.s) & 0x10000)) { for (let q = 0; q < h; q++) { const a = s.px + (y + q) * s.p + x * s.b; u8.copyWithin(d.px + (Y0 + q) * d.p + X0 * d.b, a, a + w * s.b); } return 0; }
     const P = d.b === 1 ? pal(d.f) : 0, Q = s.b === 1 ? pal(s.f) : 0, al = u8[s.f + 36] / 255, ca = new Map();
