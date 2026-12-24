@@ -35,18 +35,26 @@ class Machine {
     // Painting the track, smoke and tyre marks takes a number per pixel from the same table of random numbers as tyres and drivers. Depending on
     // the screen the race would go differently, so these painters (and only they) count for themselves.
     for (const a of relocs) if (dv.getUint32(a, true) === 0x4A475C && ((a > 0x40EF10 && a < 0x40F7AF) || (a > 0x419840 && a < 0x41C41E) || (a > 0x4486C0 && a < 0x451000))) dv.setUint32(a, 0x1FF00, true);
+    hi = Math.max(hi, 0x49AD00); // room for the detours below
     const hle = [], ids = new Map(), iat = new Map(), HA = hi + 16; this.hleAddr = i => HA + i * 4;
     const slotOf = nm => { if (!ids.has(nm)) { ids.set(nm, hle.length); hle.push(nm); } return ids.get(nm); }; this.fnptr = nm => this.hleAddr(slotOf(nm));
     const DATA = { "?_BADOFF@std@@3_JB": 0, "?id@?$codecvt@DDU_Mbstatet@@@std@@2V0locale@2@A": 1 };
     { let [p] = dir(1); p += base; for (; dv.getUint32(p + 12, true); p += 20) { let n = base + (dv.getUint32(p, true) || dv.getUint32(p + 16, true)), t = base + dv.getUint32(p + 16, true); for (; ; n += 4, t += 4) { const v = dv.getUint32(n, true); if (!v) break; const nm = this.str(base + v + 2);
       if (nm in DATA) { const a = this.malloc(16); u8.fill(0, a, a + 16); if (DATA[nm] === 0) { dv.setInt32(a, -1, true); dv.setInt32(a + 4, -1, true); } else dv.setInt32(a, 1, true); dv.setUint32(t, a, true); } else { const id = slotOf(nm); iat.set(t, id); } } } }
+    // Detours for the modern picture. The painter of the track sends every triangle through one function, the painters of the cars theirs through
+    // another, likewise round parts and shadows. Small pieces of code behind the program note them down first; when the page draws
+    // cars and shadows itself (M.fig), the original leaves these out. Only painting is touched, never the race.
+    { let at = 0x49AC10, cell = 0x1FE00; const sites = (fn, to, ...rg) => { for (let i = 0; i < rg.length; i += 2) for (let a = rg[i]; a < rg[i + 1]; a++) if (u8[a] === 0xE8 && a + 5 + dv.getInt32(a + 1, true) === fn) dv.setInt32(a + 1, to - (a + 5), true); };
+      const stub = (nm, fn, skip) => { const s0 = at, put = (...b) => { u8.set(b, at); at += b.length; }; iat.set(cell, slotOf(nm)); if (skip) { put(0xF3, 0x0F, 0x11, 0x1D, 0x40, 0xFE, 1, 0); put(0xF3, 0x0F, 0x11, 0x0D, 0x44, 0xFE, 1, 0); } put(0xFF, 0x15, cell & 255, cell >> 8 & 255, cell >> 16, 0); if (skip) put(0x85, 0xC0, 0x75, 0x01, 0xC3); put(0xE9, 0, 0, 0, 0); dv.setInt32(at - 4, fn - at, true); at = at + 15 & -16; cell += 4; return s0; };
+      sites(0x4486C0, stub("$pic", 0x4486C0), 0x43BA10, 0x443000); sites(0x44E120, stub("$tri", 0x44E120), 0x4486C0, 0x46C000); const car = [0x40F7F0, 0x4180F0];
+      sites(0x4180F0, stub("$car", 0x4180F0, 1), ...car); sites(0x419560, stub("$dot", 0x419560, 1), ...car, 0x419840, 0x41C41E); const none = nm => fn => sites(fn, stub(nm, fn, 1), ...car); none("$shad")(0x418FD0); sites(0x484CF0, stub("$text", 0x484CF0, 1), 0x406000, 0x4486C0); none("$shad")(0x4196D0); }
     for (const nm of ["$draw", "$setw", "$ret0", "$ret0_4", "$zero"]) slotOf(nm);
     for (const [t, id] of iat) dv.setUint32(t, this.hleAddr(id), true);
     const short = this.names = hle.map(n => n), H = makeApi(this);
     const mathHle = new Map(), wasmHle = {}; hle.forEach((n, i) => { const m = /^_libm_sse2_(\w+?)_precise$/.exec(n); if (m) mathHle.set(i, m[1]); if (n === "memcpy" || n === "memmove") wasmHle[i] = "copy"; if (n === "memset") wasmHle[i] = "fill"; });
     const yieldHle = new Set(hle.map((n, i) => ["SDL_Delay", "SDL_Flip", "MessageBoxA"].includes(n) ? i : -1).filter(i => i >= 0));
     const t = performance.now();
-    const R = this.tr = C.R || X.translate(null, { mem: u8, base, textLo: lo, textHi: hi, relocs, iat, entry, FRAMES, TEB, MAP, hle, hleAddr: this.hleAddr, mathHle, wasmHle, yieldHle, pages: PAGES });
+    const R = this.tr = C.R || X.translate(null, { also: [0x4486C0, 0x44E120, 0x4180F0, 0x419560, 0x418FD0, 0x4196D0, 0x484CF0], mem: u8, base, textLo: lo, textHi: hi, relocs, iat, entry, FRAMES, TEB, MAP, hle, hleAddr: this.hleAddr, mathHle, wasmHle, yieldHle, pages: PAGES });
     this.tms = performance.now() - t; for (const [a, s] of R.slots) dv.setUint16(MAP + (a - lo) * 2, s, true);
     const table = hle.map(n => H[n] || (() => { throw new Error("Nicht unterstützt: " + n); }));
     hle.forEach(n => { if (!H[n] && !mathHle.has(ids.get(n)) && wasmHle[ids.get(n)] === undefined) this.missing.add(n); });
@@ -189,7 +197,16 @@ function makeApi(M) {
   def("EnumDisplaySettingsA", 3, () => { const n = arg(1), a = uarg(2), m = M.host.modes[n]; if (!m) return 0; w32(a + 0x68, 32); w32(a + 0x6C, m[0]); w32(a + 0x70, m[1]); w32(a + 0x78, 60); return 1; });
   // The original moves in steps of 10 ms, the screen shows a picture every 16.7 ms. Just for drawing, every car is put back
   // by the part of a step that has not passed yet, so it glides instead of taking one or two steps per picture.
-  cd("$draw", () => { if (M.noDraw) return; const st = M.u8[0x4A47E3], n = M.smooth && st >= 1 && st <= 4 ? Math.min(6, ru(0x4A4DC0)) : 0, back = (1 - (M.net ? M.frac : Math.min(1, r32(0x4A4788) / 10))) * M.TICK, sv = [], F = M.f32; for (let c = 0; c < n; c++) { const o = 0x4A5210 + c * 0x194 >> 2, v = [F[o + 25] * back, F[o + 26] * back, F[o + 27] * back]; if (Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]) > 3) continue; const at = [o + 22]; for (let w = 0; w < 4; w++) at.push(o + 58 + w * 3); for (const a of at) for (let k = 0; k < 3; k++) { sv.push([a + k, F[a + k]]); F[a + k] -= v[k]; } } M.shown = M.carOnScreen(Math.max(0, M.me())); M.call(M.drawFn, 0); for (const [a, x] of sv) F[a] = x; });
+  { const G = M.g, F = M.f32, ret = (n, v) => { A[n] = () => { const g = M.g; g.eax.value = v(g.esp.value + 8 >> 2, g); g.esp.value += 4; }; };
+    A.$pic = () => { if (M.host.hd) { M.scene = { at: [], c: [], k: [], v: [] }; M.scenes = (M.scenes || 0) + 1; M.fig = { t: [], d: [] }; if (M.host.text) M.txt = (...q) => M.host.text(M, ...q); M.hookDraw(); } M.g.esp.value += 4; };
+    A.$tri = () => { const g = M.g, sp = g.esp.value >> 2, S = M.scene; if (S) { S.at.push(M.i32[sp + 1]); S.c.push(g.ecx.value & 255); S.k.push(M.i32[0x4A4738 >> 2]); const x = F[0x4AB010 >> 2], y = F[0x4AB014 >> 2], z = F[0x4AB018 >> 2]; for (let p = sp + 11; p < sp + 20; p += 3) S.v.push(F[p] + x, F[p + 1] + y, F[p + 2] + z); } g.esp.value += 4; };
+    // three corners (x, y, distance) and how bright each of them is; colour
+    ret("$car", (p, g) => { const f = M.fig; if (!f) return 1; const t = f.t; for (let i = 0; i < 9; i++) t.push(F[p + i]); const c = g.ecx.value & 255; t.push(F[0x1FE40 >> 2], F[p + 9], F[p + 10], c); if (c >= 192) f.car = c - 192 >> 3; return 0; });
+    ret("$dot", (p, g) => { const f = M.fig; if (!f || M.i32[p - 1] > 0x419000) return 1; f.d.push(F[p], F[p + 1], F[p + 2], F[0x1FE44 >> 2], g.ecx.value & 255, f.car | 0, [0x411E65, 0x415B84].includes(M.i32[p - 1]) ? 2 : 1); return 0; });
+    // every line of text in a race: words, position, colour. With M.txt the page writes it itself
+    ret("$text", (p, g) => { if (!M.txt) return 1; const a = g.ecx.value >>> 0, n = r32(a + 16), q = r32(a + 20) > 15 ? ru(a) : a; M.txt(dec.decode(u8.slice(q, q + Math.min(n, 60))), g.edx.value | 0, M.i32[p], M.i32[p + 1] & 255, M.i32[p - 1] >>> 0); return 0; });
+    ret("$shad", () => M.fig ? 0 : 1); }
+  cd("$draw", () => { if (M.noDraw) return; const st = M.u8[0x4A47E3], n = M.smooth && st >= 1 && st <= 4 ? Math.min(6, ru(0x4A4DC0)) : 0, back = (1 - (M.net ? M.frac : Math.min(1, r32(0x4A4788) / 10))) * M.TICK, sv = [], F = M.f32; for (let c = 0; c < n; c++) { const o = 0x4A5210 + c * 0x194 >> 2, v = [F[o + 25] * back, F[o + 26] * back, F[o + 27] * back]; if (Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]) > 3) continue; const at = [o + 22]; for (let w = 0; w < 4; w++) at.push(o + 58 + w * 3); for (const a of at) for (let k = 0; k < 3; k++) { sv.push([a + k, F[a + k]]); F[a + k] -= v[k]; } } M.shown = M.carOnScreen(Math.max(0, M.me())); if (M.fig) M.fig.t.length = M.fig.d.length = 0; M.call(M.drawFn, 0); for (const [a, x] of sv) F[a] = x; });
   noop("$ret0 $zero", 0, 0); noop("$ret0_4", 1, 0);
   cd("$setw", () => { w32(uarg(0) + 0x20, arg(1)); w32(uarg(0) + 0x24, 0); return arg(0); });
   /* --- C++ streams (VS2015 layout) --- */
