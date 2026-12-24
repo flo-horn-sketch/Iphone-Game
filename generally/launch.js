@@ -24,7 +24,7 @@ function skip(M) { const u = pause(M); u.click(320, 276); u.click(240, 288); u.r
 function save(M, name) { const u = pause(M); u.click(320, 252); for (const c of name) { const q = c.charCodeAt(0); M.key(q, true, q); u.st(2); M.key(q, false); u.st(2); } u.click(480, 384); u.st(3); u.click(320, 180); u.race(); }
 // game: contents of a .gam file; it starts like options.set and carries the size of the picture
 async function load(base, tracks, drivers, game, opt, host) { host.modes = [[opt.w, opt.h], [640, 480]]; const g = game.slice(), v = new DataView(g.buffer); v.setUint32(19, opt.w, true); v.setUint32(23, opt.h, true); g[28] = +opt.shadows; g[29] = +opt.ghost; g.set(options(opt).subarray(32, 106), 32);
-  const M = new VM(base.concat(tracks.map(([n, d]) => [n, d.slice()]), drivers.map(drv), [["options.set", options(opt)], ["saves/Autosave.gam", g]]), host); await M.load(base.find(f => f[0] === "GeneRally.exe")[1]); M.last = 9; let u = ui(M); u.st(12); u = ui(M); atMenu(M, u);
+  const M = new VM(base.concat(tracks.map(([n, d]) => [n, d.slice()]), drivers.map(drv), [["options.set", options(opt)], ["saves/Autosave.gam", g]]), host); M.fixed = opt.fixed || 0; await M.load(base.find(f => f[0] === "GeneRally.exe")[1]); M.last = 9; let u = ui(M); u.st(12); u = ui(M); atMenu(M, u);
   u.click(400, 464); u.click(300, 140); u.click(480, 384); for (let i = 0; i < 300 && M.atMenu(); i++) u.st(1); if (M.atMenu()) throw new Error("Spielstand passt nicht"); u.st(8); u = ui(M); if (M.last !== 1) u.click(320, 180); u.race(); u.st(5); return M; }
 // base: files without tracks and drivers; tracks: [name, data]; drivers: first one starts at the front
 async function race(base, tracks, drivers, opt, host) {
