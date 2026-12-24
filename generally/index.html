@@ -4,6 +4,10 @@
 <meta name="claude:search" content="Spielt das Windows-Rennspiel GeneRally 1.2d im Browser, auch auf dem iPhone. Das unveränderte Originalprogramm läuft direkt im Browser, im Querformat mit Pfeiltasten neben der Strecke. Eigenes Handy-Menü mit Vorschaubildern aller Strecken, Auto, Farben, Gegnern, Runden und Optionen auf himmelblauem Grund.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="theme-color" content="#006496"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="GeneRally">
+<script>
+// Android offers the installation once; the page keeps the offer until somebody taps "Installieren"
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.offer = e; dispatchEvent(new Event("offer")); });
+</script>
 <link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <style>
@@ -108,7 +112,7 @@ table.st{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric
   <section class="pg" id="pT"><div class="chips" id="fold"></div><div id="grid"></div></section>
   <section class="pg" id="pD" hidden><div id="line"></div><div class="acts" id="join"></div></section>
   <section class="pg" id="pR" hidden><div class="cols"><div class="card" id="cLen"><h2>Renndistanz</h2><div id="len"></div></div><div class="card" id="cVeh"><h2>Fahrzeug</h2></div></div><div class="card"><h2>Punkte</h2><div id="pts"></div></div></section>
-  <section class="pg" id="pO" hidden><div class="cols"><div class="card" id="cCtl"><h2>Steuerung</h2></div><div class="card" id="cSnd"><h2>Ton</h2></div><div class="card" id="cPic"><h2>Bild</h2></div><div class="card"><h2>Spiel</h2><div id="cGame"></div><div class="ln"><span>Weitere Strecken<small>.trk oder .zip</small></span><label class="file txt"><span>Hinzufügen</span><input type="file" id="trks" multiple aria-label="Strecken hinzufügen"></label></div><div class="ln"><span>Gelöschte Strecken</span><button class="txt" id="rest">Wiederherstellen</button></div><div class="ln"><span>Ohne Internet spielen</span><b id="offl">Wird gespeichert …</b></div><div class="ln"><span>Menü des Originals</span><button class="txt" id="orig">Öffnen</button></div><div class="ln"><small>GeneRally © Hannu Räbinä, Jukka Räbinä und James Burgess 2001–2018, gene-rally.com. Inoffizielle Handy-Fassung für Fans.</small></div></div></div></section>
+  <section class="pg" id="pO" hidden><div class="cols"><div class="card" id="cCtl"><h2>Steuerung</h2></div><div class="card" id="cSnd"><h2>Ton</h2></div><div class="card" id="cPic"><h2>Bild</h2></div><div class="card"><h2>Spiel</h2><div id="cGame"></div><div class="ln" id="insR" hidden><span>Als App installieren</span><button class="txt" id="insB">Installieren</button></div><div class="ln"><span>Weitere Strecken<small>.trk oder .zip</small></span><label class="file txt"><span>Hinzufügen</span><input type="file" id="trks" multiple aria-label="Strecken hinzufügen"></label></div><div class="ln"><span>Gelöschte Strecken</span><button class="txt" id="rest">Wiederherstellen</button></div><div class="ln"><span>Ohne Internet spielen</span><b id="offl">Wird gespeichert …</b></div><div class="ln"><span>Menü des Originals</span><button class="txt" id="orig">Öffnen</button></div><div class="ln"><small>GeneRally © Hannu Räbinä, Jukka Räbinä und James Burgess 2001–2018, gene-rally.com. Inoffizielle Handy-Fassung für Fans.</small></div></div></div></section>
  </div>
  <div id="sheet" hidden><div role="dialog" aria-modal="true"><div class="hd"><h2 id="sT"></h2><button class="txt" id="sX">Fertig</button></div><div class="bd" id="sB"></div></div></div>
  <div id="load" hidden><div class="card"><h2 id="loadT"></h2><button class="txt" id="loadX">Abbrechen</button></div></div>
@@ -160,6 +164,11 @@ table.st{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric
 #rot i{width:92px;height:168px;border:6px solid #00324b;border-radius:18px;background:linear-gradient(#69a83a,#69a83a);display:block;animation:turn 2.6s ease-in-out infinite}@keyframes turn{0%,25%{transform:none}60%,100%{transform:rotate(-90deg)}}
 @media(orientation:portrait) and (max-width:700px){#rot{display:grid}}
 </style>
+<style>
+#ins{position:fixed;inset:0;z-index:12;background:rgba(0,16,26,.72);display:grid;place-items:center;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));overflow:auto}#ins[hidden]{display:none}
+#ins>div{background:#062f45;color:#fff;border:1px solid rgba(255,255,255,.16);border-radius:22px;padding:18px 20px;width:min(430px,100%);display:grid;grid-template-columns:64px 1fr;gap:6px 14px;align-items:center;box-shadow:0 12px 50px rgba(0,0,0,.5)}#ins img{width:64px;height:64px;border-radius:15px}#ins h2{font-size:20px;line-height:1.2;margin:0;font-weight:800}#ins p{grid-column:1/3;margin:4px 0 8px;font-size:15px;line-height:1.4}#ins .b{grid-column:1/3;display:flex;gap:10px}#ins button{flex:1;min-height:50px;border-radius:25px;border:1px solid rgba(255,255,255,.35);background:none;color:#fff;font:700 16px/1 inherit;font-family:inherit;padding:0 12px}#ins #insY{flex:1.6;background:#ffe11e;border-color:#ffe11e;color:#00324b}#ins button[hidden]{display:none}
+</style>
+<div id="ins" hidden><div role="dialog" aria-modal="true" aria-labelledby="insT"><img src="icon-192.png" alt=""><h2 id="insT">GeneRally als App installieren</h2><p id="insP"></p><div class="b"><button id="insN">Später</button><button id="insY">Installieren</button></div></div></div>
 <div id="rot" role="alert"><i></i><b>Bitte quer halten</b></div>
 <script src="x86.js"></script><script src="dmath.js"></script><script src="runtime.js"></script><script src="launch.js"></script><script src="net.js"></script><script src="hd.js"></script>
 <script>
@@ -631,5 +640,15 @@ function netStep(now) {
 function online() { if (on && on.loading) busyBox(on.loading); else if (!on || !on.joining) busyBox(); lineup(); sum(); }
 let inv = (new URLSearchParams(location.search).get("r") || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4); if (inv) history.replaceState(null, "", location.pathname);
 let invited = inv.length === 4; function invite() { if (invited) { invited = false; joinRace(inv); } }
+/* installing on Android. The browser only opens its own window after a tap, so the page asks first, right when it is opened */
+{ const app = matchMedia("(display-mode: standalone),(display-mode: fullscreen),(display-mode: minimal-ui)"), droid = /Android/i.test(navigator.userAgent), inApp = () => app.matches && !document.fullscreenElement;
+  const get = () => { try { return +localStorage.getItem("installSpaeter") || 0; } catch (e) { return 0; } }, later = t => { try { localStorage.setItem("installSpaeter", t); } catch (e) {} }; let done = false, own = false;
+  const show = () => { const o = !!window.offer; $("insP").textContent = o ? "Startet dann im Vollbild vom Startbildschirm und läuft auch ohne Internet." : "Tippen Sie im Browser oben rechts auf das Menü ⋮ und dann auf „App installieren“ oder „Zum Startbildschirm hinzufügen“. Danach startet das Spiel im Vollbild und läuft auch ohne Internet."; $("insY").hidden = !o; $("insN").textContent = o ? "Später" : "Verstanden"; $("ins").hidden = false; };
+  const auto = () => { if (droid && !done && !own && !inApp() && $("game").hidden && !on && inv.length !== 4 && Date.now() > get()) { own = true; show(); } };
+  $("insN").onclick = () => { $("ins").hidden = true; later(Date.now() + 3 * 864e5); };
+  $("insY").onclick = async () => { const o = window.offer; $("ins").hidden = true; if (!o) return; window.offer = null; try { o.prompt(); const c = await o.userChoice; if (c.outcome !== "accepted") later(Date.now() + 3 * 864e5); } catch (e) { window.offer = null; show(); } row(); };
+  const row = () => { $("insR").hidden = !droid || done || inApp(); }; $("insB").onclick = show; row();
+  addEventListener("offer", () => { row(); if (!$("ins").hidden) show(); else auto(); }); addEventListener("appinstalled", () => { done = true; window.offer = null; $("ins").hidden = true; row(); toast("Installiert. Öffnen Sie GeneRally jetzt vom Startbildschirm."); });
+  if (window.offer) auto(); else if (droid && !inApp()) (async () => { try { if ((await navigator.getInstalledRelatedApps()).length) { done = true; row(); return; } } catch (e) {} setTimeout(auto, 4000); })(); }
 }
 </script></body></html>
