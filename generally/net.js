@@ -12,7 +12,7 @@ const hash = b => { let h = 2166136261; for (let i = 0; i < b.length; i++) h = M
 class Room {
   constructor(url, on) { this.url = url; this.on = on; this.id = rid(); this.peers = new Map(); this.closed = false; this.code = ""; this.box = new Map(); }
   open(code, make) { this.code = code; return new Promise((ok, no) => { let w; try { w = new WebSocket(`${this.url}?r=${code}&id=${this.id}${make ? "&new=1" : ""}`); } catch (e) { return no(e); } w.binaryType = "arraybuffer"; let up = false; const t = setTimeout(() => { if (!up) { w.close(); no(new Error("Der Server antwortet nicht. Bitte gleich noch einmal versuchen.")); } }, 15000);
-    w.onmessage = e => { if (typeof e.data !== "string") { if (this.ws === w) this.on.data(new Uint8Array(e.data)); return; } const m = JSON.parse(e.data);
+    w.onmessage = e => { if (typeof e.data !== "string") { if (this.ws === w) { const b = new Uint8Array(e.data); if (b[0] === 8) { if (this.voice) this.voice.packet(b); } else this.on.data(b); } return; } const m = JSON.parse(e.data);
       if (m.t === "hi") { up = true; clearTimeout(t); const old = this.ws; this.ws = w; if (old && old !== w) { old.onclose = null; old.close(); } this.born = Date.now(); this.inst = m.inst; for (const p of m.peers) this.meet(p); ok(m.peers); }
       else if (m.t === "taken" || m.t === "full") { clearTimeout(t); up = true; no(Object.assign(new Error(m.t === "full" ? "Dieses Rennen ist schon voll." : "vergeben"), { why: m.t })); }
       else if (m.t === "in") this.meet(m.id); else if (m.t === "out") { const p = this.peers.get(m.id); if (p) p.off = Date.now(); this.on.out(m.id); } else if (m.t === "sig") this.signal(m); else this.on.msg(m); };
@@ -24,12 +24,34 @@ class Room {
   // buttons: directly where possible, over the relay for the others
   send(b, all) { let relay = false; for (const p of this.peers.values()) { if (p.off && !(p.dc && p.dc.readyState === "open")) continue; if (p.dc && p.dc.readyState === "open" && Date.now() - p.heard < 1500) { try { p.dc.send(b); } catch (e) { relay = true; } } else relay = true; } if ((relay || all) && this.ws && this.ws.readyState === 1 && this.ws.bufferedAmount < 60000) this.ws.send(b); return relay; }
   meet(id) { let p = this.peers.get(id); if (p) { p.off = 0; if (p.dc && p.dc.readyState === "open") return; } else this.peers.set(id, p = { id, heard: 0, off: 0, q: [] }); this.on.in(id); if (typeof RTCPeerConnection === "undefined" || Room.noDirect) return; if (this.id < id) this.dial(p); }
-  dial(p) { this.link(p); const dc = p.pc.createDataChannel("t", { ordered: false, maxRetransmits: 0 }); this.wire(p, dc); p.pc.createOffer().then(o => p.pc.setLocalDescription(o)).then(() => this.say({ t: "sig", d: p.pc.localDescription }, p.id)).catch(() => {}); }
-  link(p) { if (p.pc) try { p.pc.close(); } catch (e) {} const pc = p.pc = new RTCPeerConnection({ iceServers: ICE }); p.q = []; pc.onicecandidate = e => { if (e.candidate) this.say({ t: "sig", c: e.candidate }, p.id); }; pc.ondatachannel = e => this.wire(p, e.channel); }
+  dial(p) { this.link(p); this.audio(p, p.pc.addTransceiver("audio", { direction: "sendrecv" })); const dc = p.pc.createDataChannel("t", { ordered: false, maxRetransmits: 0 }); this.wire(p, dc); p.pc.createOffer().then(o => p.pc.setLocalDescription(o)).then(() => this.say({ t: "sig", d: p.pc.localDescription }, p.id)).catch(() => {}); }
+  link(p) { if (p.pc) try { p.pc.close(); } catch (e) {} const pc = p.pc = new RTCPeerConnection({ iceServers: ICE }); p.q = []; pc.onicecandidate = e => { if (e.candidate) this.say({ t: "sig", c: e.candidate }, p.id); }; pc.ondatachannel = e => this.wire(p, e.channel); pc.ontrack = e => { p.sound = new MediaStream([e.track]); if (this.voice) this.voice.play(p); }; }
+  // a place for the voice is agreed upon from the start, so that switching the microphone on and off needs no new connection
+  audio(p, x) { p.tx = x || null; if (x && this.voice) this.voice.feed(p); }
   wire(p, dc) { p.dc = dc; dc.binaryType = "arraybuffer"; dc.onopen = () => { p.heard = Date.now(); }; dc.onmessage = e => { p.heard = Date.now(); this.on.data(new Uint8Array(e.data)); }; }
-  async signal(m) { const p = this.peers.get(m.from); if (!p || typeof RTCPeerConnection === "undefined" || Room.noDirect) return; try { if (m.d) { if (m.d.type === "offer") this.link(p); await p.pc.setRemoteDescription(m.d); for (const c of p.q.splice(0)) await p.pc.addIceCandidate(c); if (m.d.type === "offer") { await p.pc.setLocalDescription(await p.pc.createAnswer()); this.say({ t: "sig", d: p.pc.localDescription }, p.id); } } else if (m.c && p.pc) { if (p.pc.remoteDescription) await p.pc.addIceCandidate(m.c); else p.q.push(m.c); } } catch (e) {} }
+  async signal(m) { const p = this.peers.get(m.from); if (!p || typeof RTCPeerConnection === "undefined" || Room.noDirect) return; try { if (m.d) { if (m.d.type === "offer") this.link(p); await p.pc.setRemoteDescription(m.d); if (m.d.type === "offer") { const x = p.pc.getTransceivers().find(t => t.receiver.track.kind === "audio"); if (x) x.direction = "sendrecv"; this.audio(p, x); } for (const c of p.q.splice(0)) await p.pc.addIceCandidate(c); if (m.d.type === "offer") { await p.pc.setLocalDescription(await p.pc.createAnswer()); this.say({ t: "sig", d: p.pc.localDescription }, p.id); } } else if (m.c && p.pc) { if (p.pc.remoteDescription) await p.pc.addIceCandidate(m.c); else p.q.push(m.c); } } catch (e) {} }
   direct(id) { const p = this.peers.get(id); return !!(p && p.dc && p.dc.readyState === "open"); }
-  close() { this.closed = true; if (this.ws) this.ws.close(); for (const p of this.peers.values()) if (p.pc) try { p.pc.close(); } catch (e) {} this.peers.clear(); }
+  close() { if (this.voice) this.voice.stop(); this.closed = true; if (this.ws) this.ws.close(); for (const p of this.peers.values()) if (p.pc) try { p.pc.close(); } catch (e) {} this.peers.clear(); }
+}
+
+/* talking to each other: straight from phone to phone where that is possible, otherwise in small packets over the relay */
+const MU = (() => { const d = new Float32Array(256); for (let i = 0; i < 256; i++) { const u = ~i & 255, e = u >> 4 & 7, v = ((u & 15) * 8 + 132 << e) - 132; d[i] = (u & 128 ? -v : v) / 32768; } return d; })();
+const mu = x => { let v = Math.max(-1, Math.min(1, x)) * 32635 | 0, s = 0; if (v < 0) { v = -v; s = 128; } v += 132; let e = 7; for (let m = 0x4000; e > 0 && !(v & m); m >>= 1) e--; return ~(s | e << 4 | v >> e + 3 & 15) & 255; };
+class Voice {
+  constructor(room) { this.room = room; this.el = new Map(); this.at = new Map(); this.quiet = 99; }
+  async start() {
+    if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; const AC = window.AudioContext || webkitAudioContext, ac = this.ac = new AC(); ac.resume().catch(() => {});
+    try { this.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch (e) { this.stop(); throw e; }
+    if (this.off) { this.stop(); return; } this.track = this.mic.getAudioTracks()[0]; this.track.onended = () => { if (!this.off && this.ended) this.ended(); }; this.room.voice = this; for (const p of this.room.peers.values()) { this.feed(p); this.play(p); }
+    // 16000 values a second in packets of 40 ms, for friends without a direct connection
+    try { const code = `registerProcessor("mic",class extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(640);this.n=0;this.p=0;this.s=0;this.c=0}process(i){const x=i[0][0];if(!x)return true;const k=16000/sampleRate;for(const v of x){this.s+=v;this.c++;this.p+=k;if(this.p>=1){this.p-=1;this.b[this.n++]=this.s/this.c;this.s=0;this.c=0;if(this.n===640){this.port.postMessage(this.b.slice());this.n=0}}}return true}})`, u = URL.createObjectURL(new Blob([code], { type: "text/javascript" })); await ac.audioWorklet.addModule(u); URL.revokeObjectURL(u); if (this.off) return; const n = new AudioWorkletNode(ac, "mic", { numberOfOutputs: 1 }), z = ac.createGain(); z.gain.value = 0; ac.createMediaStreamSource(this.mic).connect(n); n.connect(z).connect(ac.destination); n.port.onmessage = e => this.frame(e.data); } catch (e) { console.warn(e); }
+  }
+  direct(p) { return !!(p.tx && p.sound && this.room.direct(p.id)); }
+  feed(p) { if (p.tx && this.track) p.tx.sender.replaceTrack(this.track).catch(() => {}); }
+  play(p) { if (!p.sound || this.off) return; let a = this.el.get(p.id); if (!a) { a = new Audio(); a.autoplay = true; a.playsInline = true; this.el.set(p.id, a); } if (a.srcObject !== p.sound) a.srcObject = p.sound; a.play().catch(() => {}); }
+  frame(f) { let s = 0; for (const v of f) s += v * v; this.quiet = Math.sqrt(s / f.length) > .008 ? 0 : this.quiet + 1; const w = this.room.ws; if (this.off || this.quiet > 12 || !w || w.readyState !== 1 || w.bufferedAmount > 20000 || ![...this.room.peers.values()].some(p => !p.off && !this.direct(p))) return; const b = new Uint8Array(1 + 8 + f.length); b[0] = 8; for (let i = 0; i < 8; i++) b[1 + i] = this.room.id.charCodeAt(i); for (let i = 0; i < f.length; i++) b[9 + i] = mu(f[i]); w.send(b); }
+  packet(b) { const id = String.fromCharCode(...b.subarray(1, 9)), p = this.room.peers.get(id), ac = this.ac; if (!p || this.off || this.direct(p) || b.length < 100 || b.length > 2000) return; const n = b.length - 9, q = ac.createBuffer(1, n, 16000), d = q.getChannelData(0); for (let i = 0; i < n; i++) d[i] = MU[b[9 + i]]; const now = ac.currentTime; let t = this.at.get(id) || 0; if (t < now + .02) t = now + .12; if (t > now + .6) return; const s = ac.createBufferSource(); s.buffer = q; s.connect(ac.destination); s.start(t); this.at.set(id, t + n / 16000); this.got = (this.got || 0) + 1; }
+  stop() { this.off = true; if (this.room.voice === this) this.room.voice = null; for (const p of this.room.peers.values()) if (p.tx) p.tx.sender.replaceTrack(null).catch(() => {}); if (this.mic) this.mic.getTracks().forEach(t => t.stop()); for (const a of this.el.values()) { a.pause(); a.srcObject = null; } this.el.clear(); if (this.ac && this.ac.state !== "closed") this.ac.close().catch(() => {}); if (navigator.audioSession) navigator.audioSession.type = "playback"; }
 }
 
 /* the race: buttons of all drivers, step by step. ids: one per place, in the same order on every phone */
@@ -66,6 +88,6 @@ class Race {
   msg(m) { if (m.tag !== this.tag) return; const at = this.ids.indexOf(m.from); if (m.t === "bye") this.leave(m.from); else if (m.t === "have") this.room.say({ t: "had", s: m.s, k: m.k, b: [...this.in[m.s].subarray(m.k, Math.max(m.k, this.got[m.s]))], tag: this.tag }, m.from); else if (m.t === "had") { const q = this.asked.get(m.s); if (q && !q.sent) { if (m.b.length > q.b.length) q.b = m.b; q.need.delete(at); } } else if (m.t === "cut") { if (m.s === this.me) return this.on.lost(); m.b.forEach((x, i) => this.put(m.s, m.f + i, x)); if (this.got[m.s] >= m.T) this.gone(m.s, m.T); } }
   end() { clearInterval(this.pump); }
 }
-return { Room, Race, VER, STEP, newCode, hash, wait };
+return { Room, Race, Voice, mu, MU, VER, STEP, newCode, hash, wait };
 })();
 if (typeof module !== "undefined") module.exports = Net;

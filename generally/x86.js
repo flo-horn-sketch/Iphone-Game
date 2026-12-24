@@ -154,7 +154,7 @@ function translate(img, cfg) {
   const log = cfg.log || (() => {});
   const funcs = new Map(), queue = [], stats = { bad: new Map() };
   const addFn = a => { if (!funcs.has(a)) { funcs.set(a, null); queue.push(a); } };
-  addFn(entry);
+  addFn(entry); for (const a of cfg.also || []) addFn(a);
   for (const r of relocs) if (!inText(r)) { const v = rd32(r); if (inText(v)) addFn(v); }
   const icache = new Map();
   const dec = a => { let i = icache.get(a); if (!i) { i = decode(code, base, a); icache.set(a, i);
