@@ -125,7 +125,7 @@ table.st{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric
 .zone{position:absolute;top:0;bottom:0;width:50%;touch-action:none}#Z1{left:0}#Z2{right:0}
 .pad{position:absolute;display:flex;gap:6px;pointer-events:none}
 .k{flex:1;border-radius:16px;background:rgba(0,50,75,.62);border:2px solid rgba(255,255,255,.8);display:grid;place-items:center}
-.k svg{width:min(44px,72%);fill:#fff}.k.on{background:var(--sun);border-color:var(--sun)}.k.on svg{fill:#00202f}
+.pad .k{min-width:0;transition:flex-basis .25s}#L{transition:width .25s}.k svg{width:min(44px,72%);fill:#fff}.k.on{background:var(--sun);border-color:var(--sun)}.k.on svg{fill:#00202f}
 #back.on{background:var(--red,#d21e1e)}#back.on svg{fill:#fff}#gas{background:rgba(36,140,48,.72)}#gas b{font-size:26px;font-weight:800}#gas.on{background:#2fbf3a;border-color:#fff}
 #bar{position:absolute;display:flex;gap:8px}
 #bar .vc{padding:0;width:44px;flex:none}.vc svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block;margin:auto}#bar .vc[aria-pressed=true]{background:#ffe11f;color:#00324b;border-color:#ffe11f}#join .vc{display:flex;align-items:center;gap:8px}#join .vc svg{margin:0}
@@ -252,7 +252,7 @@ function layout() {
   const pb = Math.max(12, inset.b * .6), pm = Math.min(176, Math.max(110, sh * .42)), low = Math.max(96, Math.min(pm, sh - pb - ((Math.min(screen.width, screen.height) || sh) / 2 - Math.max(0, (Math.min(screen.width, screen.height) || sh) - sh) + 68))), hi = right => isl === (right ? "r" : "l") ? low : pm, wd = right => side + (right ? -o : o), pe = 8, put = (i, right) => Object.assign($(i).style, { left: right ? "" : pe + "px", right: right ? pe + "px" : "", bottom: pb + "px", width: wd(right) - pe - 4 + "px", height: hi(right) + "px" });
   const two = S.swap === "b", sw2 = S.swap === true; put("L", sw2); put("R", !sw2); $("gas").hidden = S.auto || two; { const w = 60, gr = !sw2, h = Math.round(Math.max(76, hi(gr) * .62)), sd = wd(gr); $("back").hidden = two; Object.assign($("back").style, { [sw2 ? "left" : "right"]: pe + (S.auto ? 0 : sd - pe - 4 + 6) + "px", [sw2 ? "right" : "left"]: "", bottom: pb + "px", width: (S.auto ? sd - pe - 4 : w) + "px", height: h + "px" }); } $("Z1").dataset.r = sw2 ? "R" : "L"; $("Z2").dataset.r = sw2 ? "L" : "R";
   // steering with both thumbs: one arrow on each side, both together drive backwards
-  if (two) $("R").append($("rt")); else $("L").append($("rt"));
+  if (two) $("R").append($("rt")); else $("L").append($("rt")); geo.lw = wd(sw2) - pe - 4; Thumb.s = pe + geo.lw / 2; Thumb.g = geo.lw / 4 + 2; if (Thumb.hand !== S.swap) { [Thumb.a, Thumb.b] = Thumb.hand === undefined && S.st || [0, 0]; Thumb.hand = S.swap; Thumb.last = null; } arrows();
 Object.assign($("bar").style, { right: er + "px", left: "", top: Math.max(6, inset.t) + "px" }); $("vc").hidden = !R; $("esc").style.width = cur ? geo.cr - (R ? 52 : 0) + "px" : ""; $("hint").style.top = sh - 64 + "px"; for (const i of ["li", "sc", "hint"]) $(i).style.marginLeft = o + "px";
 }
 // iPhones report a rotation before the new size is in place, above all when started from the home screen: compare on every frame
@@ -373,7 +373,7 @@ $("p3").onclick = () => { $("pau").hidden = true; menuOpen = true; escAt = perfo
 
 /* own menu: every setting of the original, kept in the original's own files (drivers/*.drv, options.set) */
 const COL = ["#d21e1e", "#ff8c00", "#ffe11e", "#2fa52f", "#1e5ad2", "#7a2fb0", "#ffffff", "#1c1c1e"], CARS = ["General", "Formula", "Go-Kart", "Mini", "Truck", "McTurbo", "Triangle", "Yankee", "Onewheeler", "MonsterTruck", "Sidamob", "Rallycar"];
-var S = { sel: [], fold: "", line: [], dirs: [], res: "s", swap: false, auto: false, zoom: true, o: { laps: 5, unit: 0, order: 1, p: [9, 6, 4, 2, 1, 0], fl: 1, wear: 30, fuel: 30, mass: 50, damage: 30, shadows: true, ghost: true, goofy: false, fx: 100, eng: 80, skid: 80, vol: 80, lang: "English", set: "Default", pal: "Default" } };
+var S = { sel: [], fold: "", line: [], dirs: [], res: "s", swap: false, fix: false, auto: false, zoom: true, o: { laps: 5, unit: 0, order: 1, p: [9, 6, 4, 2, 1, 0], fl: 1, wear: 30, fuel: 30, mass: 50, damage: 30, shadows: true, ghost: true, goofy: false, fx: 100, eng: 80, skid: 80, vol: 80, lang: "English", set: "Default", pal: "Default" } };
 try { const q = JSON.parse(localStorage.getItem("rennmenue") || "{}"), o = q.o || {}; for (const k of ["laps", "wear", "fuel", "damage"]) if (!q.o && q[k] !== undefined) o[k] = q[k]; if (!q.o && q.snd) o.set = q.snd; Object.assign(S, q, { o: { ...S.o, ...o } }); } catch (e) {}
 const keep = () => { try { localStorage.setItem("rennmenue", JSON.stringify(S)); } catch (e) {} };
 const esc = t => String(t).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";"), tname = k => k.split("/").pop().replace(/\.trk$/i, ""), tfold = k => { const p = k.split("/"); return p.length > 2 ? p[1] : ""; };
@@ -501,7 +501,7 @@ function forms() {
   line($("cLen"), "Startreihenfolge", seg(og("order"), os("order"), [[0, "Zufall"], [1, "Punkte"], [2, "Umgekehrt"]]), "Beim ersten Rennen zählt der Startplatz unter „Fahrer“.");
   bar($("cVeh"), "Reifenverschleiß", og("wear"), os("wear"), 100, "%"); bar($("cVeh"), "Benzinverbrauch", og("fuel"), os("fuel"), 100, "%"); bar($("cVeh"), "Benzingewicht", og("mass"), os("mass"), 200, "kg"); bar($("cVeh"), "Schaden", og("damage"), os("damage"), 100, "%");
   for (let i = 0; i < 7; i++) { const t = i < 6 ? i + 1 + ". Platz" : "Schnellste Runde", d = el(`<div>${t}</div>`); d.append(i < 6 ? stepper(t, () => S.o.p[i], v => { S.o.p[i] = v; keep(); }, 0, 50) : stepper(t, og("fl"), os("fl"), 0, 50)); $("pts").append(d); }
-  for (const b of [$("cCtl"), $("pset")]) { const v = k => [() => S[k], q => { S[k] = q; keep(); if (!stop) layout(); }]; line(b, "Lenken mit", choose("Lenken mit", ...v("swap"), [[false, "Linkem Daumen"], [true, "Rechtem Daumen"], ["b", "Beiden Daumen"]])); line(b, "Gas", choose("Gas", ...v("auto"), [[false, "Selbst drücken"], [true, "Automatisch"]])); const w = b.id === "pset", z = bar(b, "Zoom", near, q => { S.near = q; keep(); if (w && !stop) { zoomT = performance.now() + 1500; $("pau").classList.add("see"); clearTimeout(view.see); view.see = setTimeout(() => $("pau").classList.remove("see"), 1400); } }, 100, "", "0 zeigt die ganze Strecke, höhere Werte gehen näher ans Auto."); z.classList.add("zm"); }
+  for (const b of [$("cCtl"), $("pset")]) { const v = k => [() => S[k], q => { S[k] = q; keep(); if (!stop) layout(); }]; line(b, "Lenken mit", choose("Lenken mit", ...v("swap"), [[false, "Linkem Daumen"], [true, "Rechtem Daumen"], ["b", "Beiden Daumen"]])); line(b, "Pfeile", choose("Pfeile", ...v("fix"), [[false, "Folgen dem Daumen"], [true, "Fest"]])); line(b, "Gas", choose("Gas", ...v("auto"), [[false, "Selbst drücken"], [true, "Automatisch"]])); const w = b.id === "pset", z = bar(b, "Zoom", near, q => { S.near = q; keep(); if (w && !stop) { zoomT = performance.now() + 1500; $("pau").classList.add("see"); clearTimeout(view.see); view.see = setTimeout(() => $("pau").classList.remove("see"), 1400); } }, 100, "", "0 zeigt die ganze Strecke, höhere Werte gehen näher ans Auto."); z.classList.add("zm"); }
   line($("cCtl"), "Rückwärts umgekehrt lenken", tog("Rückwärts umgekehrt lenken", og("goofy"), os("goofy")));
   bar($("cSnd"), "Motor", og("eng"), os("eng"), 100, "%"); bar($("cSnd"), "Reifenquietschen", og("skid"), os("skid"), 100, "%"); bar($("cSnd"), "Effekte", og("vol"), os("vol"), 100, "%");
   const names = (re, d) => { const s = new Set(); for (const k of mem.keys()) { const m = re.exec(k); if (m) s.add(m[1]); } if (!s.size) s.add(d); return [...s].map(n => [n, { Default: "Standard", Funny: "Lustig", Suomi: "Finnisch", English: "Englisch" }[n] || n]); };
@@ -537,19 +537,39 @@ async function thumbs() {
 /* touch: left half steers, right half is the gas; the thumbs rest on the buttons in the side strips */
 const autoGas = () => S.auto || S.swap === "b";
 const held = new Map(), down = new Set(), kd = new Set();
-function keys() { const s = new Set(held.values()); if (S.swap === "b" && s.has("lt") && s.has("rt")) { s.clear(); s.add("back"); } for (const k of ["lt", "rt", "gas", "back"]) { const on = s.has(k); if (on !== down.has(k)) { on ? down.add(k) : down.delete(k); $(k).classList.toggle("on", on); } } }
+function keys() { const s = new Set(held.values()); if (S.swap === "b" && s.has("lt") && s.has("rt")) { s.clear(); s.add("back"); } else if (s.has("lt") && s.has("rt")) s.delete([...held.values()].filter(k => k === "lt" || k === "rt").pop() === "lt" ? "rt" : "lt"); for (const k of ["lt", "rt", "gas", "back"]) { const on = s.has(k); if (on !== down.has(k)) { on ? down.add(k) : down.delete(k); $(k).classList.toggle("on", on); } } }
 // what is pressed now: 1 gas, 2 reverse (it is the brake as well), 4 left, 8 right
 const pads = () => { const b = down.has("back") || kd.has(274); return ((autoGas() ? !b : down.has("gas")) || kd.has(273) ? 1 : 0) | (b ? 2 : 0) | (down.has("lt") || kd.has(276) ? 4 : 0) | (down.has("rt") || kd.has(275) ? 8 : 0); };
 function drive() { if (menuOpen || M.state === 10) return; const st = M.state, b = pads(); [273, 274, 276, 275].forEach((c, i) => { M.u8[M.keys + c] = st >= 1 && st <= 3 || (i && st) ? b >> i & 1 : 0; }); }
+/*thumb*/
+// Nobody can feel the edge between the arrows, and every thumb rests somewhere else. So the line between them is not fixed: it stays
+// in the middle between the places where the thumb really comes down for one and for the other direction. Everything is measured
+// from the edge of the screen; "out" is the arrow at the edge. s: line of the plain layout, g: from there to the middle of an arrow.
+const Thumb = { s: 85, g: 39, a: 0, b: 0, last: null,
+  line(fix) { return fix ? this.s : this.s + Math.max(-22, Math.min(48, (this.a + this.b) / 2)); },
+  down(u, t, fix) { const c = this.line(fix), l = this.last; let out = u < c;
+    // close to the line the way from the last touch says more than the place itself
+    if (l && t - l.t < 1500 && Math.abs(u - c) < 16) { const w = u - l.u; if (Math.abs(w) > 20) out = w < 0; else if (Math.abs(w) < 9) out = l.out; }
+    return { out, first: out, side: out, u0: u, t0: t, x: u, t, turned: 0 }; },
+  // A thumb that is down changes direction with a quick move the other way, wherever it is, or by crossing the line.
+  // Slowly slipping or rolling on the glass is neither.
+  move(f, u, t, fix) { const c = this.line(fix), dt = Math.max(1, Math.min(40, t - f.t)); f.t = t; const was = f.out;
+    if (t - f.t0 < 70 && Math.abs(u - f.u0) < 24) f.x = u; else { f.x += (u - f.x) * (1 - Math.exp(-dt / 300)); f.x = f.out ? Math.min(f.x, u) : Math.max(f.x, u); if (Math.abs(u - f.x) > 15) { f.out = !f.out; f.x = u; } }
+    if (f.side ? u > c + 13 : u < c - 13) { f.side = !f.side; if (f.out !== f.side) { f.out = f.side; f.x = u; } }
+    if (f.out !== was && !f.turned) f.turned = t; },
+  up(f, t) { this.last = { u: f.x, out: f.out, t }; const o = f.turned && f.turned - f.t0 < 220 ? !f.first : f.first, e = Math.max(-45, Math.min(45, f.u0 - (this.s + (o ? this.a - this.g : this.b + this.g)))), q = v => Math.max(-40, Math.min(75, v));
+    this.a = q(this.a + e * (o ? .3 : .16)); this.b = q(this.b + e * (o ? .16 : .3)); } };
+/*end*/
+// the arrows are drawn where they count
+function arrows() { const L = $("L"), two = S.swap === "b", o = $(S.swap === true ? "rt" : "lt"), i = $(S.swap === true ? "lt" : "rt"); for (const k of [o, i]) k.style.flex = ""; if (two) return; const c = Thumb.line(S.fix); L.style.width = Math.max(geo.lw, c + 3 + 58 - 8) + "px"; o.style.flex = `0 0 ${c - 3 - 8}px`; }
+let kept = 0; const keepThumb = () => { clearTimeout(kept); kept = setTimeout(() => { S.st = [Math.round(Thumb.a), Math.round(Thumb.b)]; keep(); }, 2000); };
 for (const z of [$("Z1"), $("Z2")]) {
-  const steers = () => z.dataset.r === "L" && S.swap !== "b", pick = e => { if (S.swap === "b") return z.id === "Z1" ? "lt" : "rt"; if (z.dataset.r === "R") { if (S.auto) return "back"; const q = $("back").getBoundingClientRect(); return e.clientY > q.top - 24 && (S.swap ? e.clientX > q.left - 3 && e.clientX < q.right + 40 : e.clientX < q.right + 3 && e.clientX > q.left - 40) ? "back" : "gas"; } const q = $("L").getBoundingClientRect(); return e.clientX < q.left + q.width / 2 ? "lt" : "rt"; };
-  // Nobody can feel the edge between the arrows. A thumb that is down changes direction as soon as it moves clearly the
-  // other way, wherever it is; crossing the line between the buttons is not needed.
-  const far = new Map(), turn = e => { const x = e.clientX, id = e.pointerId; let f = far.get(id); if (!f) return; const G = 16; if (f.d === "lt") { f.x = Math.min(f.x, x); if (x > f.x + G) { f = { d: "rt", x }; far.set(id, f); } } else { f.x = Math.max(f.x, x); if (x < f.x - G) { f = { d: "lt", x }; far.set(id, f); } } held.set(id, f.d); };
+  const steers = () => z.dataset.r === "L" && S.swap !== "b", pick = e => { if (S.swap === "b") return z.id === "Z1" ? "lt" : "rt"; if (S.auto) return "back"; const q = $("back").getBoundingClientRect(); return e.clientY > q.top - 24 && (S.swap ? e.clientX > q.left - 3 && e.clientX < q.right + 40 : e.clientX < q.right + 3 && e.clientX > q.left - 40) ? "back" : "gas"; };
+  const far = new Map(), from = e => S.swap === true ? sw - e.clientX : e.clientX, way = f => f.out === (S.swap === true) ? "rt" : "lt";
   z.onpointerdown = e => { e.preventDefault(); wake(); try { z.setPointerCapture(e.pointerId); } catch (q) {} if (!M) return; if (!cur || menuOpen) return cv.onpointerdown(e); if (waiting()) return tap(13, 13);
-    { const d = pick(e); held.set(e.pointerId, d); if (steers()) far.set(e.pointerId, { d, x: e.clientX }); keys(); } };
-  z.onpointermove = e => { if (held.has(e.pointerId)) { if (far.has(e.pointerId)) turn(e); else held.set(e.pointerId, pick(e)); keys(); } else if (M && (!cur || menuOpen)) cv.onpointermove(e); };
-  z.onpointerup = z.onpointercancel = e => { held.delete(e.pointerId); far.delete(e.pointerId); keys(); if (!cur || menuOpen) cv.onpointerup(e); };
+    if (steers()) { const f = Thumb.down(from(e), e.timeStamp, S.fix); far.set(e.pointerId, f); held.set(e.pointerId, way(f)); } else held.set(e.pointerId, pick(e)); keys(); };
+  z.onpointermove = e => { if (held.has(e.pointerId)) { const f = far.get(e.pointerId); if (f) { const d = f.out; Thumb.move(f, from(e), e.timeStamp, S.fix); if (f.out !== d) { held.delete(e.pointerId); held.set(e.pointerId, way(f)); } } else held.set(e.pointerId, pick(e)); keys(); } else if (M && (!cur || menuOpen)) cv.onpointermove(e); };
+  z.onpointerup = z.onpointercancel = e => { { const f = far.get(e.pointerId); if (f) { far.delete(e.pointerId); if (e.type === "pointerup") { Thumb.up(f, e.timeStamp); if (!far.size) arrows(); keepThumb(); } } } held.delete(e.pointerId); keys(); if (!cur || menuOpen) cv.onpointerup(e); };
 }
 $("game").addEventListener("touchstart", e => { if (!e.target.closest("button,input")) e.preventDefault(); }, { passive: false }); $("game").addEventListener("touchmove", e => { if (!e.target.closest("#pau")) e.preventDefault(); }, { passive: false });
 /* A phone makes no "click" of a tap while another finger is on the screen, and in a race a thumb is always on the gas. So the
