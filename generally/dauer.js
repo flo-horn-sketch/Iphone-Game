@@ -10,6 +10,15 @@ const lap = (name, len, car) => { const q = TAB.get(name.toLowerCase().replace(/
 // o: the rules (neu, wet, wear, fuel, damage)
 const more = o => { const x = Math.max(o.wear || 0, .75 * (o.fuel || 0)); return (1.03 + .0009 * (o.damage || 0) + (x ? .015 + .0042 * x : 0)) * (o.neu ? [1, 1.06, 1.06, 1.025][o.wet] || 1 : 1.02); };
 const laps = (min, name, len, cars, o) => { const t = (cars.length ? cars : [11]).map(c => lap(name, len, c)); return Math.max(1, Math.min(999, Math.round(min * 60 / (t.reduce((a, b) => a + b, 0) / t.length * more(o))))); };
-return { laps, lap, more };
+/* How strong is a person, on the scale of the computer drivers (0 to 200)? SK: how much longer a lap takes at which strength, measured on 14
+   tracks. In a race everybody's average lap, pit stops and all, is compared with that of the computer drivers beside him, so track, weather
+   and rules cancel out. Traffic stretches the differences (the faster car soon drives alone), hence .6: with it, a computer driver in the
+   place of the person was given back his own strength over ten tracks. L: { car, skill (undefined for the person), t: seconds per lap } */
+const SK = [[0, 1.25], [25, 1.19], [40, 1.155], [55, 1.115], [70, 1.065], [85, 1.028], [100, 1], [115, .973], [130, .952], [150, .94], [200, .93]];
+const slow = s => { for (let i = 1; i < SK.length; i++) if (s <= SK[i][0]) { const [a, b] = SK[i - 1], [c, d] = SK[i]; return b + (d - b) * (s - a) / (c - a); } return SK[SK.length - 1][1]; };
+const back = r => { if (r >= SK[0][1]) return 0; for (let i = 1; i < SK.length; i++) if (r >= SK[i][1]) { const [a, b] = SK[i - 1], [c, d] = SK[i]; return a + (c - a) * (b - r) / (b - d); } return 200; };
+const median = L => { const q = L.slice().sort((a, b) => a - b), n = q.length; return n % 2 ? q[n >> 1] : (q[n / 2 - 1] + q[n / 2]) / 2; };
+function strength(L, name, len) { const ai = L.filter(q => q.skill !== undefined), me = L.find(q => q.skill === undefined); if (!me || !ai.length) return NaN; const free = q => q.t / lap(name, len, q.car), f = median(ai.map(q => free(q) / slow(q.skill))), mid = ai.reduce((a, q) => a + Math.min(200, q.skill), 0) / ai.length; return Math.max(0, Math.min(200, mid + .6 * (back(free(me) / f) - mid))); }
+return { laps, lap, more, strength, median };
 })();
 if (typeof module !== "undefined") module.exports = Dauer;
