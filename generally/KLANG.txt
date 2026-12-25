@@ -1,0 +1,18 @@
+Woher die Klänge dieses Spiels kommen
+
+klang.bin
+  Motoren         gerechnet mit engine-sim von Ange Yaghi (MIT-Lizenz), https://github.com/ange-yaghi/engine-sim
+  Aufprall, Blech, Schaltgeräusch, Schlagschrauber
+                  Halleck und CryHam (Stunt Rally), CC BY 4.0, geschnitten und bearbeitet
+                  https://github.com/stuntrally/stuntrally3 (data/sounds/_crash.txt), https://freesound.org/people/Halleck/
+                  https://creativecommons.org/licenses/by/4.0/
+  Reifen, Schotter, Gras, Fahrtwind
+                  VDrift (GPL 3), aus Stunt Rally, https://github.com/stuntrally/stuntrally3, geschnitten
+                  https://www.gnu.org/licenses/gpl-3.0.html
+  Fehlzündungen, Turbolader, Tanken, Schweißen, Wumms
+                  für dieses Spiel gerechnet
+
+funk.mp3
+  Boxenfunk       gesprochen von Qwen3-TTS (Apache 2.0) mit einer für dieses Spiel entworfenen Stimme
+
+Jingles           aus GeneRally 1.2d

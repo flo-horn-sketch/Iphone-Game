@@ -115,6 +115,12 @@ class Machine {
   hookDraw() { const p = 0x4A4D20 >> 2, h = this.fnptr("$draw"); if (this.i32[p] !== h) { this.drawFn = this.i32[p]; this.i32[p] = h; } this.smooth = true; }
   // pixels per unit of length in the middle of the picture, for a picture 480 high: how large the cars look on this track
   carScale(h) { const f = q => this.dv.getFloat32(q, true), i = Math.max(0, this.me()), d = f(0x4AB008), t = (f(0x4A526C + i * 0x194) - f(0x4AB014)) / d; return t > 1 && t < 1e5 ? f(0x4A4768) / t * 480 / h : 0; }
+  // The same mixing as in the original (0x46F080), but its engine, tyre and crash sounds stay silent, because klang.js plays them;
+  // they only move on, so that every channel is free again at the same time as before.
+  mixOwn(out) { const a = this.audio; if (!a || a.paused || this.dead) return false; const u = this.i32, f = this.f32, s = this.i16, n = a.size >> 2, B = u[0x4AAFEC >> 2], N = u[0x4AAFF0 >> 2] - B >> 2, own = new Set(), of = h => { const k = u[h >> 2]; if (k > 0 && k <= N) { const o = u[B + (k - 1) * 4 >> 2]; if (o) own.add(u[o >> 2]); } }; for (let i = 0; i < 6; i++) of(0x4A4D24 + i * 4); of(0x4A4E04); of(0x4A4DBC);
+    const L = out[0], R = out[1]; L.fill(0); R.fill(0); for (let c = 0; c < 16; c++) { const q = 0x4AB068 + c * 12 >> 2, o = u[q]; if (!o) continue; const p = u[o >> 2], r = f[o + 4 >> 2], v = u[o + 8 >> 2] / 4194304, d = u[p >> 2] >>> 1, m = u[p + 4 >> 2] / 2, loop = u[q + 2]; let x = f[q + 1];
+      if (own.has(p)) { x += r * n; if (x >= m) { if (loop && m > 0) x %= m; else { x = 0; u[q] = 0; } } } else for (let i = 0; i < n; i++) { const j = d + (x | 0) * 2; L[i] += s[j] * v; R[i] += s[j + 1] * v; x += r; if (x >= m) { if (loop) x -= m; else { x = 0; u[q] = 0; break; } } } f[q + 1] = x; }
+    for (let i = 0; i < n; i++) { L[i] /= 1 + Math.abs(L[i]); R[i] /= 1 + Math.abs(R[i]); } return true; }
   mixAudio(out) { const a = this.audio; if (!a || a.paused || this.dead) return false; const n = a.size, ea = this.g.eax.value, ed = this.g.edx.value; this.u8.fill(0, a.buf, a.buf + n); this.call(a.cb, 0, a.ud, a.buf, n); this.g.eax.value = ea; this.g.edx.value = ed; const s = this.i16, o = a.buf >> 1; for (let i = 0; i < n >> 2; i++) { out[0][i] = s[o + i * 2] / 32768; out[1][i] = s[o + i * 2 + 1] / 32768; } return true; }
 }
 
