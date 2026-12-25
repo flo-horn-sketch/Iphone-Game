@@ -3,6 +3,7 @@
 const Machine = (() => {
 const X = typeof X86 !== "undefined" ? X86 : require("./x86.js");
 const DM = typeof DMath !== "undefined" ? DMath : require("./dmath.js");
+const FA = typeof Fahr !== "undefined" ? Fahr : require("./fahr.js");
 const TEB = 0x10000, FRAMES = 0x20000, MAP = 0x40000, STACK = 0x3FF000, HEAP = 0x600000, PAGES = 1024; // 64 MB
 const dec = new TextDecoder("windows-1252");
 const enc = s => { const r = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) r[i] = s.charCodeAt(i); return r; };
@@ -14,7 +15,7 @@ class Machine {
     this.host = host; this.files = new Map(); this.dirs = new Set([ROOT.toLowerCase()]); this.dirNames = new Map();
     for (const [n, d] of files) this.addFile(ROOT + "\\" + n.replace(/\//g, "\\"), d);
     this.cwd = ROOT; this.events = []; this.pending = []; this.t0 = performance.now(); this.missing = new Set();
-    this.handles = new Map(); this.nh = 0x7000; this.surfs = new Map(); this.free = new Map(); this.brk = HEAP; this.audio = null; this.flips = 0; this.mod = 0; this.steer = 0; this.vt = 0; this.idleFlips = 0;
+    this.handles = new Map(); this.nh = 0x7000; this.surfs = new Map(); this.free = new Map(); this.brk = HEAP; this.audio = null; this.flips = 0; this.mod = 0; this.steer = 0; this.vt = 0; this.idleFlips = 0; this.phys = null;
   }
   addFile(p, data) { const k = p.toLowerCase(); this.files.set(k, { name: p, data, len: data.length }); let d = p; while ((d = d.slice(0, d.lastIndexOf("\\"))).length > 2) { this.dirs.add(d.toLowerCase()); if (!this.dirNames.has(d.toLowerCase())) this.dirNames.set(d.toLowerCase(), d); } }
   path(p) { p = p.replace(/\//g, "\\"); if (!/^[a-z]:/i.test(p)) p = (p[0] === "\\" ? ROOT.slice(0, 2) : this.cwd + "\\") + p; const o = []; for (const q of p.split("\\")) { if (q === "" || q === ".") continue; if (q === "..") o.pop(); else o.push(q); } return o.join("\\"); }
@@ -46,16 +47,18 @@ class Machine {
     // another, likewise round parts and shadows. Small pieces of code behind the program note them down first; when the page draws
     // cars and shadows itself (M.fig), the original leaves these out. Only painting is touched, never the race.
     { let at = 0x49AC10, cell = 0x1FE00; const sites = (fn, to, ...rg) => { for (let i = 0; i < rg.length; i += 2) for (let a = rg[i]; a < rg[i + 1]; a++) if (u8[a] === 0xE8 && a + 5 + dv.getInt32(a + 1, true) === fn) dv.setInt32(a + 1, to - (a + 5), true); };
-      const stub = (nm, fn, skip) => { const s0 = at, put = (...b) => { u8.set(b, at); at += b.length; }; iat.set(cell, slotOf(nm)); if (skip) { put(0xF3, 0x0F, 0x11, 0x1D, 0x40, 0xFE, 1, 0); put(0xF3, 0x0F, 0x11, 0x0D, 0x44, 0xFE, 1, 0); } put(0xFF, 0x15, cell & 255, cell >> 8 & 255, cell >> 16, 0); if (skip) put(0x85, 0xC0, 0x75, 0x01, 0xC3); put(0xE9, 0, 0, 0, 0); dv.setInt32(at - 4, fn - at, true); at = at + 15 & -16; cell += 4; return s0; };
+      const stub = (nm, fn, skip) => { const s0 = at, put = (...b) => { u8.set(b, at); at += b.length; }; iat.set(cell, slotOf(nm)); if (skip === 1) { put(0xF3, 0x0F, 0x11, 0x1D, 0x40, 0xFE, 1, 0); put(0xF3, 0x0F, 0x11, 0x0D, 0x44, 0xFE, 1, 0); } put(0xFF, 0x15, cell & 255, cell >> 8 & 255, cell >> 16, 0); if (skip) put(0x85, 0xC0, skip === 2 ? 0x78 : 0x75, 0x01, 0xC3); put(0xE9, 0, 0, 0, 0); dv.setInt32(at - 4, fn - at, true); at = at + 15 & -16; cell += 4; return s0; };
       sites(0x4486C0, stub("$pic", 0x4486C0), 0x43BA10, 0x443000); sites(0x44E120, stub("$tri", 0x44E120), 0x4486C0, 0x46C000); const car = [0x40F7F0, 0x4180F0];
-      sites(0x4180F0, stub("$car", 0x4180F0, 1), ...car); sites(0x419560, stub("$dot", 0x419560, 1), ...car, 0x419840, 0x41C41E); const none = nm => fn => sites(fn, stub(nm, fn, 1), ...car); for (const fn of [0x40EF10, 0x40F2F0]) sites(fn, stub("$mark", fn, 1), 0x401000, 0x410000); none("$shad")(0x418FD0); sites(0x484CF0, stub("$text", 0x484CF0, 1), 0x406000, 0x4486C0); none("$shad")(0x4196D0); }
+      sites(0x4180F0, stub("$car", 0x4180F0, 1), ...car); sites(0x419560, stub("$dot", 0x419560, 1), ...car, 0x419840, 0x41C41E); const none = nm => fn => sites(fn, stub(nm, fn, 1), ...car); for (const fn of [0x40EF10, 0x40F2F0]) sites(fn, stub("$mark", fn, 1), 0x401000, 0x410000); none("$shad")(0x418FD0); sites(0x484CF0, stub("$text", 0x484CF0, 1), 0x406000, 0x4486C0); none("$shad")(0x4196D0);
+      // the driving mode "Modern" (fahr.js) looks at every car just before it is calculated, at every pair that may touch, and once at the end of a step
+      sites(0x407CD0, stub("$step", 0x407CD0), 0x4061C0, 0x4076F0); sites(0x41F3C0, stub("$hit", 0x41F3C0), 0x4061C0, 0x4076F0); sites(0x41C760, stub("$end", 0x41C760), 0x4061C0, 0x4076F0); sites(0x407C00, stub("$key", 0x407C00, 2), 0x408538, 0x40855A); }
     for (const nm of ["$draw", "$setw", "$ret0", "$ret0_4", "$zero"]) slotOf(nm);
     for (const [t, id] of iat) dv.setUint32(t, this.hleAddr(id), true);
     const short = this.names = hle.map(n => n), H = makeApi(this);
     const mathHle = new Map(), wasmHle = {}; hle.forEach((n, i) => { const m = /^_libm_sse2_(\w+?)_precise$/.exec(n); if (m) mathHle.set(i, m[1]); if (n === "memcpy" || n === "memmove") wasmHle[i] = "copy"; if (n === "memset") wasmHle[i] = "fill"; });
     const yieldHle = new Set(hle.map((n, i) => ["SDL_Delay", "SDL_Flip", "MessageBoxA"].includes(n) ? i : -1).filter(i => i >= 0));
     const t = performance.now();
-    const R = this.tr = C.R || X.translate(null, { also: [0x4486C0, 0x44E120, 0x4180F0, 0x419560, 0x418FD0, 0x4196D0, 0x484CF0, 0x40EF10, 0x40F2F0], mem: u8, base, textLo: lo, textHi: hi, relocs, iat, entry, FRAMES, TEB, MAP, hle, hleAddr: this.hleAddr, mathHle, wasmHle, yieldHle, pages: PAGES });
+    const R = this.tr = C.R || X.translate(null, { also: [0x4486C0, 0x44E120, 0x4180F0, 0x419560, 0x418FD0, 0x4196D0, 0x484CF0, 0x40EF10, 0x40F2F0, 0x407CD0, 0x41F3C0, 0x41C760, 0x407C00], mem: u8, base, textLo: lo, textHi: hi, relocs, iat, entry, FRAMES, TEB, MAP, hle, hleAddr: this.hleAddr, mathHle, wasmHle, yieldHle, pages: PAGES });
     this.tms = performance.now() - t; for (const [a, s] of R.slots) dv.setUint16(MAP + (a - lo) * 2, s, true);
     const table = hle.map(n => H[n] || (() => { throw new Error("Nicht unterstützt: " + n); }));
     hle.forEach(n => { if (!H[n] && !mathHle.has(ids.get(n)) && wasmHle[ids.get(n)] === undefined) this.missing.add(n); });
@@ -228,6 +231,9 @@ function makeApi(M) {
     ret("$mark", () => M.ghost ? 0 : 1); // tyre marks stay on the ground: only from what really happened
     ret("$text", (p, g) => { if (M.ghost) return 0; if (!M.txt) return 1; const a = g.ecx.value >>> 0, n = r32(a + 16), q = r32(a + 20) > 15 ? ru(a) : a; M.txt(dec.decode(u8.slice(q, q + Math.min(n, 60))), g.edx.value | 0, M.i32[p], M.i32[p + 1] & 255, M.i32[p - 1] >>> 0); return 0; });
     ret("$shad", () => M.fig ? 0 : 1); }
+  { const G = M.g, on = fn => () => { const g = M.g; if (M.phys) fn(g); g.esp.value += 4; };
+    A.$step = on(g => FA.step(M, g.ecx.value)); A.$hit = on(g => FA.hit(M, g.ecx.value, g.edx.value)); A.$end = on(() => FA.end(M));
+    A.$key = () => { const g = M.g; g.eax.value = M.phys ? FA.key(M, M.i32[g.esp.value + 4 >> 2], g.edi.value) : -1; g.esp.value += 4; }; }
   const rot = [], tmp = new Float32Array(9);
   // remembers how the cars stand one step before the one that is drawn
   M.prime = () => { const F = M.f32, k = Math.round(M.vt / 10), n = Math.min(6, r32(0x4A4DC0)); for (let c = 0; c < n; c++) { const o = 0x4A5210 + c * 0x194 >> 2, q = rot[c] || (rot[c] = { k: -9, R: new Float32Array(9), D: new Float32Array(9), L: new Float32Array(42), E: new Float32Array(42) }); for (let i = 0; i < 9; i++) q.R[i] = F[o + 31 + i]; for (let w = 0; w < 42; w += 3) { const x = F[o + 58 + w] - F[o + 22], y = F[o + 59 + w] - F[o + 23], z = F[o + 60 + w] - F[o + 24]; for (let i = 0; i < 3; i++) q.L[w + i] = x * q.R[i * 3] + y * q.R[i * 3 + 1] + z * q.R[i * 3 + 2]; } q.k = k; } };

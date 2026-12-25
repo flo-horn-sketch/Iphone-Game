@@ -2,7 +2,7 @@
 // A step of 20 ms is calculated once the buttons of all drivers for it are known, so everyone sees exactly the same race.
 "use strict";
 const Net = (() => {
-const VER = 6, STEP = 20, AHEAD = 30, ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
+const VER = 7, STEP = 20, AHEAD = 30, ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
 const rid = () => { const a = new Uint8Array(8); crypto.getRandomValues(a); return [...a].map(x => (x % 36).toString(36)).join(""); };
 const newCode = () => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ", a = new Uint8Array(4); crypto.getRandomValues(a); return [...a].map(x => A[x % 24]).join(""); };
 const wait = ms => new Promise(r => setTimeout(r, ms));
