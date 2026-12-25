@@ -2,7 +2,7 @@
 // A step of 20 ms is calculated once the buttons of all drivers for it are known, so everyone sees exactly the same race.
 "use strict";
 const Net = (() => {
-const VER = 4, STEP = 20, AHEAD = 30, ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
+const VER = 5, STEP = 20, AHEAD = 30, ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
 const rid = () => { const a = new Uint8Array(8); crypto.getRandomValues(a); return [...a].map(x => (x % 36).toString(36)).join(""); };
 const newCode = () => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ", a = new Uint8Array(4); crypto.getRandomValues(a); return [...a].map(x => A[x % 24]).join(""); };
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -10,12 +10,13 @@ const hash = b => { let h = 2166136261; for (let i = 0; i < b.length; i++) h = M
 
 /* the room: a small relay on the web introduces the phones to each other; when a direct connection works, the buttons use that */
 class Room {
-  constructor(url, on) { this.url = url; this.on = on; this.id = rid(); this.peers = new Map(); this.closed = false; this.code = ""; this.box = new Map(); }
+  constructor(url, on) { this.url = url; this.on = on; this.id = rid(); this.peers = new Map(); this.closed = false; this.code = ""; this.box = new Map(); this.echoAt = 0; this.askedAt = 0; }
+  echo() { const now = Date.now(); if (now - this.askedAt < 1200) return; this.askedAt = now; this.say({ t: "echo" }, this.id); }
   open(code, make) { this.code = code; return new Promise((ok, no) => { let w; try { w = new WebSocket(`${this.url}?r=${code}&id=${this.id}${make ? "&new=1" : ""}`); } catch (e) { return no(e); } w.binaryType = "arraybuffer"; let up = false; const t = setTimeout(() => { if (!up) { w.close(); no(new Error("Der Server antwortet nicht. Bitte gleich noch einmal versuchen.")); } }, 15000);
     w.onmessage = e => { if (typeof e.data !== "string") { if (this.ws === w) { const b = new Uint8Array(e.data); if (b[0] === 8) { if (this.voice) this.voice.packet(b); } else this.on.data(b); } return; } const m = JSON.parse(e.data);
       if (m.t === "hi") { up = true; clearTimeout(t); const old = this.ws; this.ws = w; if (old && old !== w) { old.onclose = null; old.close(); } this.born = Date.now(); this.inst = m.inst; for (const p of m.peers) this.meet(p); ok(m.peers); }
       else if (m.t === "taken" || m.t === "full") { clearTimeout(t); up = true; no(Object.assign(new Error(m.t === "full" ? "Dieses Rennen ist schon voll." : "vergeben"), { why: m.t })); }
-      else if (m.t === "in") this.meet(m.id); else if (m.t === "out") { const p = this.peers.get(m.id); if (p) p.off = Date.now(); this.on.out(m.id); } else if (m.t === "sig") this.signal(m); else this.on.msg(m); };
+      else if (m.t === "echo") { if (m.from === this.id) this.echoAt = Date.now(); } else if (m.t === "in") this.meet(m.id); else if (m.t === "out") { const p = this.peers.get(m.id); if (p) p.off = Date.now(); this.on.out(m.id); } else if (m.t === "sig") this.signal(m); else this.on.msg(m); };
     w.onclose = () => { clearTimeout(t); if (!up) no(new Error("Der Server ist nicht erreichbar.")); else if (this.ws === w && !this.closed) { this.ws = null; this.again(); } }; w.onerror = () => {}; }); }
   // the relay ends every connection after five minutes at the latest: a new one is ready before that, without a gap
   async again() { if (this.busy || this.closed) return; this.busy = true; for (let i = 0; !this.closed; i++) { try { const others = [...this.peers.values()].filter(p => !p.off).length, seen = await this.open(this.code, false); if (seen.length || !others || i > 5) break; } catch (e) {} await wait(Math.min(4000, 300 * (i + 1))); } this.busy = false; if (!this.closed && this.ws) this.on.back(); }
@@ -61,43 +62,60 @@ class Voice {
   stop() { this.off = true; if (this.room.voice === this) this.room.voice = null; for (const p of this.room.peers.values()) if (p.tx) p.tx.sender.replaceTrack(null).catch(() => {}); if (this.mic) this.mic.getTracks().forEach(t => t.stop()); for (const a of this.el.values()) { a.pause(); a.srcObject = null; } this.el.clear(); for (const id of [...this.nd.keys()]) this.unwire(id); if (this.ac && this.ac.state !== "closed") this.ac.close().catch(() => {}); if (navigator.audioSession) navigator.audioSession.type = "playback"; }
 }
 
+/* buttons hardly change from step to step: value and how often it repeats */
+const pack = a => { const o = []; for (let i = 0; i < a.length;) { let j = i; while (j < a.length && a[j] === a[i] && j - i < 65535) j++; o.push(a[i], j - i >> 8, j - i & 255); i = j; } let t = ""; for (let i = 0; i < o.length; i += 8192) t += String.fromCharCode(...o.slice(i, i + 8192)); return btoa(t); };
+const unpack = t => { const b = Uint8Array.from(atob(t), c => c.charCodeAt(0)); let n = 0; for (let i = 0; i < b.length; i += 3) n += b[i + 1] << 8 | b[i + 2]; const a = new Uint8Array(n); let k = 0; for (let i = 0; i < b.length; i += 3) { const l = b[i + 1] << 8 | b[i + 2]; a.fill(b[i], k, k + l); k += l; } return a; };
 /* the race: buttons of all drivers, step by step. ids: one per place, in the same order on every phone */
 class Race {
-  constructor(room, ids, on) { this.room = room; this.ids = ids; this.on = on; this.n = ids.length; this.me = ids.indexOf(room.id); this.in = ids.map(() => new Uint8Array(65536)); this.got = ids.map(() => 0); this.ack = ids.map(() => 0); this.cut = ids.map(() => -1); this.heard = ids.map(() => Date.now()); this.gap = ids.map(() => 0); this.lead = ids.map(() => 0); this.seen = ids.map(() => false); this.done = 0; this.t = 0; this.D = 1; this.stall = 0; this.sums = new Map(); this.bad = 0; this.over = false; this.asked = new Map();
-    this.last = 0; this.pump = setInterval(() => { this.tend(); }, 60); for (let i = 0; i < this.D; i++) this.put(this.me, i, 0); }
+  constructor(room, ids, on, st) { this.room = room; this.ids = ids; this.on = on; this.n = ids.length; this.me = ids.indexOf(room.id); this.in = ids.map(() => new Uint8Array(65536)); this.got = ids.map(() => 0); this.ack = ids.map(() => 0); this.out = ids.map(() => []); this.acc = ids.map(() => [0, 0]); this.join = new Set(); this.cmd = []; this.car = ids.map(() => -1); this.away = 0; this.far = 0; this.heard = ids.map(() => Date.now()); this.gap = ids.map(() => 0); this.lead = ids.map(() => 0); this.seen = ids.map(() => false); this.done = 0; this.t = 0; this.D = 1; this.stall = 0; this.sums = new Map(); this.bad = 0; this.over = false; this.asked = new Map();
+    this.last = 0; this.pump = setInterval(() => { this.tend(); }, 60); if (st) { this.away = Date.now(); this.far = st.done; st.log.forEach((x, s) => { const a = unpack(x); if (a.length > this.in[s].length) this.in[s] = new Uint8Array(a.length * 2); this.in[s].set(a); this.got[s] = a.length; }); this.out = st.out; this.ack.fill(this.got[this.me]); } else for (let i = 0; i < this.D; i++) this.put(this.me, i, 0); }
+  // Somebody who was away for too long: the computer drives his car from step T on, until all phones give it back at step U. A list of [T, U] for every driver.
+  gap_(s) { const l = this.out[s]; return l.length && l[l.length - 1][1] === undefined ? l[l.length - 1] : null; }
+  auto(s, i) { for (const [T, U] of this.out[s]) if (i >= T && (U === undefined || i < U)) return true; return false; }
+  // everything that has happened so far, for a phone that comes back
+  story() { return { done: this.done, out: this.out, log: this.in.map((x, s) => pack(x.subarray(0, this.got[s]))) }; }
+  chief() { const now = Date.now(); for (let s = 0; s < this.n; s++) if (this.live(s) && (s === this.me || now - this.heard[s] < 3000)) return s; return this.me; }
+  kicked() { if (this.away || this.over) return; this.away = Date.now(); this.on.away(); }
+  // the car goes back to its driver, on every phone at the same step
+  home(s, U) { const g = s < this.n && this.gap_(s); if (!g || g[0] > this.done) return; g[1] = U; while (this.got[s] < U) this.put(s, this.got[s], 0); this.join.delete(s); this.heard[s] = Date.now() + 5000; this.seen[s] = false; if (this.left) this.left.delete(this.ids[s]); this.asked.delete(s); if (s === this.me) { this.away = 0; this.backAt = Date.now() + 6000; this.off = undefined; this.ack = this.ack.map(a => Math.max(a, U)); } this.on.back(s); }
   put(s, i, v) { if (i !== this.got[s]) return; if (i >= this.in[s].length) { const q = new Uint8Array(this.in[s].length * 2); q.set(this.in[s]); this.in[s] = q; } this.in[s][i] = v; this.got[s]++; }
-  live(s) { return this.cut[s] < 0; }
+  live(s) { return !this.gap_(s); }
   // The clock of the race runs on every phone by itself. What the others have not sent yet is assumed, and corrected once it is there;
   // only a longer gap makes the race wait. Clocks that drift apart find together again.
   get now() { return Math.floor(this.t / STEP); }
   clock(dt) { dt = Math.min(dt, 100); const at = Math.floor((this.t + dt) / STEP), lag = []; for (let s = 0; s < this.n; s++) if (s !== this.me && this.live(s) && this.seen[s]) lag.push(((this.got[s] - at) - this.lead[s]) / 2); const off = lag.length ? lag.reduce((a, b) => a + b) / lag.length : 0; // above zero: this phone is behind the others
     this.off = this.off === undefined ? off : this.off + (off - this.off) * .08; const o = this.off; this.t += dt * (1 + Math.max(-.12, Math.min(.5, Math.abs(o) < .7 ? 0 : (o - Math.sign(o) * .5) * .05))); if (this.t < this.done * STEP) this.t = this.done * STEP; const top = (this.done + AHEAD) * STEP; this.held = this.t > top; if (this.held) this.t = top; }
-  ready(at = this.done) { for (let s = 0; s < this.n; s++) if (this.got[s] <= at && !(this.cut[s] >= 0 && at >= this.cut[s])) return false; return true; }
+  ready(at = this.done) { for (let s = 0; s < this.n; s++) if (this.got[s] <= at && !this.auto(s, at)) return false; return true; }
   // the buttons pressed now count from D steps later; the waiting time follows the quality of the connection
-  mine(bits) { while (this.got[this.me] <= this.now + this.D) this.put(this.me, this.got[this.me], bits); }
+  mine(bits) { if (this.away) return; while (this.got[this.me] <= this.now + this.D) this.put(this.me, this.got[this.me], this.cmd.length ? bits | 64 | this.cmd.shift() << 7 : bits); }
   // for looking ahead: the button bits of a step, or the last ones known
-  guess(s, i) { if (this.cut[s] >= 0 && i >= this.cut[s]) return 0; const g = this.got[s]; return (i < g ? this.in[s][i] : g ? this.in[s][g - 1] : 0) & 15; }
-  bits(s) { return this.cut[s] >= 0 && this.done >= this.cut[s] ? 0 : this.in[s][this.done]; }
-  took() { this.done++; }
+  guess(s, i) { if (this.auto(s, i)) return 0; const g = this.got[s]; return (i < g ? this.in[s][i] : g ? this.in[s][g - 1] : 0) & 15; }
+  bits(s) { return this.auto(s, this.done) ? 0 : this.in[s][this.done]; }
+  // The word that somebody is back travels among the buttons of one driver, a bit per step. So every phone hears it at the same step of the race.
+  took() { for (let s = 0; s < this.n; s++) { const a = this.acc[s], v = this.auto(s, this.done) ? -1 : this.in[s][this.done]; if (v < 0) a[0] = a[1] = 0; else if (v & 64) { a[0] = a[0] * 2 + (v >> 7); if (++a[1] === 3) { const who = a[0]; a[0] = a[1] = 0; this.home(who, this.done + 75); } } } this.done++; }
   blame() { return this.ids.map((_, s) => s).filter(s => this.live(s) && s !== this.me && this.got[s] <= this.done); }
   flush(now) { // everything the others have not confirmed yet goes along again, so a lost packet does no harm
-    let from = this.got[this.me]; for (let s = 0; s < this.n; s++) if (s !== this.me && this.live(s)) from = Math.min(from, this.ack[s]); const c = Math.min(250, this.got[this.me] - from), b = new Uint8Array(25 + this.n * 5 + c), v = new DataView(b.buffer); b[0] = 7; b[1] = this.me; b[2] = this.n; b[3] = c; v.setUint32(4, from); v.setUint32(8, this.done); const h = this.sum || [0, 0]; v.setUint32(12, h[0]); v.setUint32(16, h[1]); v.setUint32(20, this.tag); this.cut.forEach((x, i) => { if (x >= 0) b[24] |= 1 << i; });
+    let from = this.got[this.me]; for (let s = 0; s < this.n; s++) if (s !== this.me && (this.live(s) || this.join.has(s))) from = Math.min(from, this.ack[s]); const c = Math.min(250, this.got[this.me] - from), b = new Uint8Array(25 + this.n * 5 + c), v = new DataView(b.buffer); b[0] = 7; b[1] = this.me; b[2] = this.n; b[3] = c; v.setUint32(4, from); v.setUint32(8, this.done); const h = this.sum || [0, 0]; v.setUint32(12, h[0]); v.setUint32(16, h[1]); v.setUint32(20, this.tag); this.out.forEach((_, i) => { if (!this.live(i)) b[24] |= 1 << i; });
     for (let s = 0; s < this.n; s++) { v.setUint32(25 + s * 5, this.got[s]); v.setInt8(29 + s * 5, Math.max(-100, Math.min(100, this.got[s] - this.now))); } b.set(this.in[this.me].subarray(from, from + c), 25 + this.n * 5); this.room.send(b); this.last = now; }
-  data(b) { if (b[0] !== 7 || b.length < 25) return; const s = b[1], n = b[2], c = b[3], v = new DataView(b.buffer, b.byteOffset, b.length); if (s >= this.n || n !== this.n || s === this.me || v.getUint32(20) !== this.tag || b.length < 25 + n * 5 + c) return; if (b[24] >> this.me & 1) return this.on.lost(); this.heard[s] = Date.now(); const from = v.getUint32(4), o = 25 + n * 5; if (this.live(s)) for (let i = Math.max(0, this.got[s] - from); i < c; i++) this.put(s, from + i, b[o + i]);
-    const a = v.getUint32(25 + this.me * 5), lead = v.getInt8(29 + this.me * 5); if (a > this.ack[s]) this.ack[s] = a; this.lead[s] = lead; this.seen[s] = true; const q = v.getUint32(12); if (q) this.check(q, v.getUint32(16), s); }
+  data(b) { if (b[0] !== 7 || b.length < 25) return; const s = b[1], n = b[2], c = b[3], v = new DataView(b.buffer, b.byteOffset, b.length); if (s >= this.n || n !== this.n || s === this.me || v.getUint32(20) !== this.tag || b.length < 25 + n * 5 + c) return; if (b[24] >> this.me & 1 && Date.now() > (this.backAt || 0)) this.kicked(); this.heard[s] = Math.max(this.heard[s], Date.now()); this.far = Math.max(this.far, v.getUint32(8)); const from = v.getUint32(4), o = 25 + n * 5; if (this.live(s)) for (let i = Math.max(0, this.got[s] - from); i < c; i++) this.put(s, from + i, b[o + i]);
+    const a = v.getUint32(25 + this.me * 5), lead = v.getInt8(29 + this.me * 5); if (a > this.ack[s] || this.join.has(s)) this.ack[s] = a; this.lead[s] = lead; this.seen[s] = true; const q = v.getUint32(12); if (q && this.live(s) && !this.away) this.check(q, v.getUint32(16), s); }
   mark(step, h) { this.sum = [step, h]; this.sums.set(step, h); if (this.sums.size > 60) this.sums.delete(this.sums.keys().next().value); }
   check(step, h, s) { const m = this.sums.get(step); if (m !== undefined && m !== h && !this.bad) { this.bad = step; this.on.split(step, s); } }
   tend() { if (this.over && Date.now() > this.over) return this.end(); const now = Date.now(); if (now - (this.beat || now) > 2500) { this.heard = this.heard.map(h => Math.max(h, now)); this.asked.clear(); } this.beat = now; this.room.tend(); // after a sleep of this phone nobody is taken for lost at once
-    if (now - this.last > 45) this.flush(now);
+    if (now - this.last > 45) this.flush(now); if (this.away) { if (this.near && now - (this.rang || 0) > 700) { this.rang = now; this.room.say({ t: "home", tag: this.tag }); } return; }
+    // silence can also mean that this very phone has lost its connection: then nobody else is taken for lost
+    if (this.heard.some((h, s) => s !== this.me && this.live(s) && now - h > 3000)) this.room.echo(); const sure = now - this.room.echoAt < 5000; this.cutOff = !sure && this.heard.some((h, s) => s !== this.me && this.live(s) && now - h > 5000);
     // somebody is gone: the first driver still here asks everybody for his last buttons, then the computer takes his car from the same step on all phones
-    const gone = s => this.live(s) && s !== this.me && now - this.heard[s] > (this.left && this.left.has(s) ? 400 : 9000); if (this.over) return; let boss = 0; while (boss < this.n && (!this.live(boss) || (boss !== this.me && gone(boss)))) boss++; if (boss !== this.me) return;
+    const gone = s => this.live(s) && s !== this.me && (this.left && this.left.has(s) ? now - this.heard[s] > 400 : sure && now - this.heard[s] > 9000); if (this.over) return; let boss = 0; while (boss < this.n && (!this.live(boss) || (boss !== this.me && gone(boss)))) boss++; if (boss !== this.me) return;
     for (let s = 0; s < this.n; s++) if (gone(s) && !this.asked.has(s)) { const q = { at: now, from: this.got[s], b: [], need: new Set(this.ids.filter((_, i) => i !== this.me && i !== s && this.live(i) && !gone(i))) }; this.asked.set(s, q); this.room.say({ t: "have", s, k: q.from, tag: this.tag }); }
     for (const [s, q] of this.asked) if (!q.sent && (!q.need.size || now - q.at > 2500)) { q.sent = true; q.b.forEach((x, i) => this.put(s, q.from + i, x)); const T = this.got[s], f = Math.max(0, T - 400); this.room.say({ t: "cut", s, T, f, b: [...this.in[s].subarray(f, T)], tag: this.tag }); this.gone(s, T); } }
-  gone(s, T) { if (!this.live(s)) return; this.cut[s] = T; this.on.gone(s); }
+  gone(s, T) { if (!this.live(s)) return; this.out[s].push([T]); this.on.gone(s); }
   // painting a track can keep a phone busy for a moment: the others are told, so that nobody is taken for lost
   hold() { this.room.say({ t: "hold", tag: this.tag }); }
   leave(id) { const s = this.ids.indexOf(id); if (s >= 0) (this.left = this.left || new Set()).add(s); }
-  msg(m) { if (m.tag !== this.tag) return; const at = this.ids.indexOf(m.from); if (m.t === "hold" && at >= 0) this.heard[at] = Date.now() + 25000; else if (m.t === "bye") this.leave(m.from); else if (m.t === "have") this.room.say({ t: "had", s: m.s, k: m.k, b: [...this.in[m.s].subarray(m.k, Math.max(m.k, this.got[m.s]))], tag: this.tag }, m.from); else if (m.t === "had") { const q = this.asked.get(m.s); if (q && !q.sent) { if (m.b.length > q.b.length) q.b = m.b; q.need.delete(at); } } else if (m.t === "cut") { if (m.s === this.me) return this.on.lost(); m.b.forEach((x, i) => this.put(m.s, m.f + i, x)); if (this.got[m.s] >= m.T) this.gone(m.s, m.T); } }
+  msg(m) { if (m.tag !== this.tag) return; const at = this.ids.indexOf(m.from); if (m.t === "hold" && at >= 0) this.heard[at] = Date.now() + 25000; else if (m.t === "again" && at >= 0) { if (this.live(at)) { this.heard[at] = Math.min(this.heard[at], Date.now() - 500); return this.leave(m.from); } this.join.add(at); this.ack[at] = this.got[this.me]; if (this.chief() === this.me) this.on.tell(m.from); }
+    else if (m.t === "home" && at >= 0) { if (!this.live(at) && this.chief() === this.me && Date.now() - (this.cmdAt || 0) > 2500) { this.cmdAt = Date.now(); this.cmd = [at >> 2 & 1, at >> 1 & 1, at & 1]; } }
+    else if (m.t === "bye") this.leave(m.from); else if (m.t === "have") this.room.say({ t: "had", s: m.s, k: m.k, b: [...this.in[m.s].subarray(m.k, Math.max(m.k, this.got[m.s]))], tag: this.tag }, m.from); else if (m.t === "had") { const q = this.asked.get(m.s); if (q && !q.sent) { if (m.b.length > q.b.length) q.b = m.b; q.need.delete(at); } } else if (m.t === "cut") { if (m.s === this.me) return this.kicked(); m.b.forEach((x, i) => this.put(m.s, m.f + i, x)); if (this.got[m.s] >= m.T) this.gone(m.s, m.T); } }
   end() { clearInterval(this.pump); }
 }
 return { Room, Race, Voice, mu, MU, VER, STEP, newCode, hash, wait };
