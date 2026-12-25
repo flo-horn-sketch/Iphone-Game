@@ -45,6 +45,25 @@ async function race(base, tracks, drivers, opt, host) {
   if (opt.trace) opt.trace(M);
   click(560, 464); for (let i = 0; i < 400 && M.last !== 1; i++) st(1); if (M.last !== 1) throw new Error("Rennen startet nicht"); st(5); return M;
 }
-return { race, load, save, skip, replay, driver, options, parse };
+/* The computer takes over car c of a person, and a person gets it back. The original keeps the four key codes of a person and the
+   memory of a computer driver (always 0, skill, next point of the line, side of the road) in the same four numbers, so all of them
+   have to be set: the point of the line that comes next where the car is now. Everything here is the same on every phone. */
+function robot(M, c, skill) {
+  const u = M.i32, f = M.f32, o = 0x4A5210 + c * 0x194, w = o + 0x48 >> 2; if (!u[w]) return;
+  const x = f[o + 0x58 >> 2], y = f[o + 0x5C >> 2], z = f[o + 0x60 >> 2], hx = f[o + 0x94 >> 2], hz = f[o + 0x9C >> 2];
+  // the nearest piece of a line, from point k to the next; a piece that runs the way the car looks is preferred
+  const near = (p, n, ring) => { let b = 1e30, at = 0; for (let k = 0; k < (ring ? n : n - 1); k++) { const a = p + k * 12 >> 2, e = p + (k + 1) % n * 12 >> 2, dx = f[e] - f[a], dy = f[e + 1] - f[a + 1], dz = f[e + 2] - f[a + 2], l = dx * dx + dy * dy + dz * dz + 1e-4; let t = ((x - f[a]) * dx + (y - f[a + 1]) * dy + (z - f[a + 2]) * dz) / l; t = t < 0 ? 0 : t > 1 ? 1 : t; const qx = x - f[a] - t * dx, qy = y - f[a + 1] - t * dy, qz = z - f[a + 2] - t * dz, d = qx * qx + 3 * qy * qy + qz * qz + (dx * hx + dz * hz < 0 ? 9 : 0); if (d < b) { b = d; at = k; } } return [at, b]; };
+  const n = M.u16[0x4A47E0 >> 1], m = M.u8[0x4A475D], line = near(u[0x4A473C >> 2] >>> 0, n, true), pit = m > 2 ? near(u[0x4A47EC >> 2] >>> 0, m, false) : [0, 1e30];
+  u[w] = 0; u[w + 1] = skill || 100; u[w + 3] = 100; if (u[o + 0xC >> 2] < 1000) u[o + 0xC >> 2] = 0;
+  // in the pit lane it drives out along the lane
+  if (pit[1] + 4 < line[1]) { M.u8[o + 1] = 2; u[w + 2] = Math.min(m - 1, pit[0] + 2); } else { M.u8[o + 1] = 0; u[w + 2] = (line[0] + 2) % n; } }
+// A car that was taken over somewhere behind a wall may never find back. After 8 seconds without getting on it is put on the line, where no other car is.
+function rescue(M, c, m) { const u = M.i32, f = M.f32, o = 0x4A5210 + c * 0x194, n = M.u16[0x4A47E0 >> 1], at = u[o + 0x50 >> 2]; if (M.state !== 2 || M.u8[o + 1] || !M.u16[o + 0xE0 >> 1] || !n) { m.t = 0; m.n = at; return; }
+  if ((at - m.n + n) % n >= 3 && (m.n - at + n) % n >= 3) { m.n = at; m.t = 0; return; } if (++m.t < 400) return; m.t = 0; const L = u[0x4A473C >> 2] >>> 0, cars = u[0x4A4DC0 >> 2], P = k => L + (k % n + n) % n * 12 >> 2;
+  for (let b = 1; b < 12; b++) { const k = at - b, a = P(k), e = P(k + 1), x = f[a], y = f[a + 1], z = f[a + 2]; let free = true; for (let i = 0; i < cars; i++) if (i !== c) { const q = 0x4A5268 + i * 0x194 >> 2, dx = f[q] - x, dz = f[q + 2] - z; if (dx * dx + dz * dz < 80) free = false; } if (!free) continue;
+    let X = f[e] - x, Y = f[e + 1] - y, Z = f[e + 2] - z; const l = Math.sqrt(X * X + Y * Y + Z * Z) || 1; X /= l; Y /= l; Z /= l; const h = Math.sqrt(X * X + Z * Z) || 1, rx = Z / h, rz = -X / h, w = [x, y + .6, z, 0, 0, 0, 0, 0, 0, rx, 0, rz, Y * rz, Z * rx - X * rz, -Y * rx, X, Y, Z]; for (let i = 0; i < 18; i++) f[(o + 0x58 >> 2) + i] = w[i];
+    u[o + 0x50 >> 2] = ((k + 2) % n + n) % n; u[o + 0xC >> 2] = 0; m.n = u[o + 0x50 >> 2]; return; } }
+function person(M, c, key) { const o = 0x4A5210 + c * 0x194, w = o + 0x48 >> 2; if (M.i32[w]) return; for (let k = 0; k < 4; k++) M.i32[w + k] = key + k; M.u8[o + 1] = 0; if (M.i32[o + 0xC >> 2] < 1000) M.i32[o + 0xC >> 2] = 0; }
+return { robot, person, rescue, race, load, save, skip, replay, driver, options, parse };
 })();
 if (typeof module !== "undefined") module.exports = Launch;
