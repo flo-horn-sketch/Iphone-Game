@@ -51,7 +51,7 @@ class Machine {
       sites(0x4486C0, stub("$pic", 0x4486C0), 0x43BA10, 0x443000); sites(0x44E120, stub("$tri", 0x44E120), 0x4486C0, 0x46C000); const car = [0x40F7F0, 0x4180F0];
       sites(0x4180F0, stub("$car", 0x4180F0, 1), ...car); sites(0x419560, stub("$dot", 0x419560, 1), ...car, 0x419840, 0x41C41E); const none = nm => fn => sites(fn, stub(nm, fn, 1), ...car); for (const fn of [0x40EF10, 0x40F2F0]) sites(fn, stub("$mark", fn, 1), 0x401000, 0x410000); none("$shad")(0x418FD0); sites(0x484CF0, stub("$text", 0x484CF0, 1), 0x406000, 0x4486C0); none("$shad")(0x4196D0);
       // the driving mode "Modern" (fahr.js) looks at every car just before it is calculated, at every pair that may touch, and once at the end of a step
-      sites(0x407CD0, stub("$step", 0x407CD0), 0x4061C0, 0x4076F0); sites(0x41F3C0, stub("$hit", 0x41F3C0), 0x4061C0, 0x4076F0); sites(0x41C760, stub("$end", 0x41C760), 0x4061C0, 0x4076F0); sites(0x407C00, stub("$key", 0x407C00, 2), 0x408538, 0x40855A); }
+      sites(0x407CD0, stub("$step", 0x407CD0), 0x4061C0, 0x4076F0); sites(0x41F3C0, stub("$hit", 0x41F3C0, 3), 0x4061C0, 0x4076F0); sites(0x41C760, stub("$end", 0x41C760), 0x4061C0, 0x4076F0); sites(0x407C00, stub("$key", 0x407C00, 2), 0x408538, 0x40855A); }
     for (const nm of ["$draw", "$setw", "$ret0", "$ret0_4", "$zero"]) slotOf(nm);
     for (const [t, id] of iat) dv.setUint32(t, this.hleAddr(id), true);
     const short = this.names = hle.map(n => n), H = makeApi(this);
@@ -219,7 +219,7 @@ function makeApi(M) {
   { const G = M.g, F = M.f32, ret = (n, v) => { A[n] = () => { const g = M.g; g.eax.value = v(g.esp.value + 8 >> 2, g); g.esp.value += 4; }; };
     // what flies about, by the place in the original that draws it: 0 smoke, 1 sparks, 2 dark smoke, 3 dust, 4 grass, 5 mud, 6 snow, 7 splinters, 8 fire
     const PUFF = { 0x41A61F: 0, 0x41A2C9: 1, 0x419C46: 2, 0x41AF59: 3, 0x41A8D3: 4, 0x41AC13: 5, 0x41B2A8: 6, 0x41B5A9: 7, 0x419F90: 8 };
-    A.$pic = () => { if (M.host.hd) { M.scene = { name: M.trk, at: [], c: [], k: [], v: [] }; M.scenes = (M.scenes || 0) + 1; M.fig = { t: [], d: [], p: [] }; if (M.host.text) M.txt = (...q) => M.host.text(M, ...q); M.hookDraw(); } M.g.esp.value += 4; };
+    A.$pic = () => { M.scenes = (M.scenes || 0) + 1; if (M.host.pic) M.host.pic(); if (M.host.hd) { M.scene = { name: M.trk, at: [], c: [], k: [], v: [] }; M.fig = { t: [], d: [], p: [] }; if (M.host.text) M.txt = (...q) => M.host.text(M, ...q); M.hookDraw(); } M.g.esp.value += 4; };
     A.$tri = () => { const g = M.g, sp = g.esp.value >> 2, S = M.scene; if (S) { S.at.push(M.i32[sp + 1]); S.c.push(g.ecx.value & 255); S.k.push(M.i32[0x4A4738 >> 2]); const x = F[0x4AB010 >> 2], y = F[0x4AB014 >> 2], z = F[0x4AB018 >> 2]; for (let p = sp + 11; p < sp + 20; p += 3) S.v.push(F[p] + x, F[p + 1] + y, F[p + 2] + z); } g.esp.value += 4; };
     // three corners (x, y, distance) and how bright each of them is; colour
     ret("$car", (p, g) => { const f = M.fig; if (!f) return 1; const t = f.t; for (let i = 0; i < 9; i++) t.push(F[p + i]); const c = g.ecx.value & 255; t.push(F[0x1FE40 >> 2], F[p + 9], F[p + 10], c); if (c >= 192) f.car = c - 192 >> 3; return 0; });
@@ -232,7 +232,7 @@ function makeApi(M) {
     ret("$text", (p, g) => { if (M.ghost) return 0; if (!M.txt) return 1; const a = g.ecx.value >>> 0, n = r32(a + 16), q = r32(a + 20) > 15 ? ru(a) : a; M.txt(dec.decode(u8.slice(q, q + Math.min(n, 60))), g.edx.value | 0, M.i32[p], M.i32[p + 1] & 255, M.i32[p - 1] >>> 0); return 0; });
     ret("$shad", () => M.fig ? 0 : 1); }
   { const G = M.g, on = fn => () => { const g = M.g; if (M.phys) fn(g); g.esp.value += 4; };
-    A.$step = on(g => FA.step(M, g.ecx.value)); A.$hit = on(g => FA.hit(M, g.ecx.value, g.edx.value)); A.$end = on(() => FA.end(M));
+    A.$step = on(g => FA.step(M, g.ecx.value)); A.$hit = () => { const g = M.g; g.eax.value = M.phys ? FA.hit(M, g.ecx.value, g.edx.value) : 1; g.esp.value += 4; }; A.$end = on(() => FA.end(M));
     A.$key = () => { const g = M.g; g.eax.value = M.phys ? FA.key(M, M.i32[g.esp.value + 4 >> 2], g.edi.value) : -1; g.esp.value += 4; }; }
   const rot = [], tmp = new Float32Array(9);
   // remembers how the cars stand one step before the one that is drawn
