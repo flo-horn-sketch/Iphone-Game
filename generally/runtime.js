@@ -177,7 +177,7 @@ function makeApi(M) {
   const save = f => { if (M.host.fileChanged) M.host.fileChanged(f.name.slice(ROOT.length + 1), f); };
   const FO = a => M.handles.get(a);
   const grow = (f, n) => { if (n > f.data.length) { const d = new Uint8Array(Math.max(n, f.data.length * 2, 256)); d.set(f.data.subarray(0, f.len)); f.data = d; } if (n > f.len) f.len = n; };
-  cd("?_Fiopen@std@@YAPAU_iobuf@@PBDHH@Z", () => { if (M.ghost) throw new Error("Vorausschau"); const p = M.path(M.str(uarg(0))), md = arg(1), k = p.toLowerCase(); let f = M.files.get(k); const wr = md & (2 | 8 | 16);
+  cd("?_Fiopen@std@@YAPAU_iobuf@@PBDHH@Z", () => { if (M.ghost) throw new Error("Vorausschau"); const p = M.path(M.str(uarg(0))), md = arg(1), k = p.toLowerCase(); let f = M.files.get(k); if (k.endsWith(".trk")) M.trk = p.split("\\").pop().slice(0, -4).replace(/\++$/, ""); const wr = md & (2 | 8 | 16);
     if (M.dirs.has(k)) return 0; if (!f) { if (md & 0x40 || !wr || ((md & 3) === 3 && !(md & 24))) { M.nofile = p; return 0; } const dn = p.slice(0, p.lastIndexOf("\\")).toLowerCase(); if (!M.dirs.has(dn)) return 0; f = { name: p, data: new Uint8Array(256), len: 0 }; M.files.set(k, f); }
     if (md & 16 || (md & 2 && !(md & 1) && !(md & 8))) f.len = 0; const h = M.malloc(32); M.handles.set(h, { f, pos: md & 4 ? f.len : 0, app: md & 8, text: !(md & 32), wr, un: -1 }); return h; });
   const rd = o => { if (o.un >= 0) { const c = o.un; o.un = -1; return c; } const f = o.f; if (o.pos >= f.len) return -1; let c = f.data[o.pos++]; if (o.text && c === 13 && f.data[o.pos] === 10 && o.pos < f.len) c = f.data[o.pos++]; else if (o.text && c === 26) { o.pos--; return -1; } return c; };
@@ -216,7 +216,7 @@ function makeApi(M) {
   { const G = M.g, F = M.f32, ret = (n, v) => { A[n] = () => { const g = M.g; g.eax.value = v(g.esp.value + 8 >> 2, g); g.esp.value += 4; }; };
     // what flies about, by the place in the original that draws it: 0 smoke, 1 sparks, 2 dark smoke, 3 dust, 4 grass, 5 mud, 6 snow, 7 splinters, 8 fire
     const PUFF = { 0x41A61F: 0, 0x41A2C9: 1, 0x419C46: 2, 0x41AF59: 3, 0x41A8D3: 4, 0x41AC13: 5, 0x41B2A8: 6, 0x41B5A9: 7, 0x419F90: 8 };
-    A.$pic = () => { if (M.host.hd) { M.scene = { at: [], c: [], k: [], v: [] }; M.scenes = (M.scenes || 0) + 1; M.fig = { t: [], d: [], p: [] }; if (M.host.text) M.txt = (...q) => M.host.text(M, ...q); M.hookDraw(); } M.g.esp.value += 4; };
+    A.$pic = () => { if (M.host.hd) { M.scene = { name: M.trk, at: [], c: [], k: [], v: [] }; M.scenes = (M.scenes || 0) + 1; M.fig = { t: [], d: [], p: [] }; if (M.host.text) M.txt = (...q) => M.host.text(M, ...q); M.hookDraw(); } M.g.esp.value += 4; };
     A.$tri = () => { const g = M.g, sp = g.esp.value >> 2, S = M.scene; if (S) { S.at.push(M.i32[sp + 1]); S.c.push(g.ecx.value & 255); S.k.push(M.i32[0x4A4738 >> 2]); const x = F[0x4AB010 >> 2], y = F[0x4AB014 >> 2], z = F[0x4AB018 >> 2]; for (let p = sp + 11; p < sp + 20; p += 3) S.v.push(F[p] + x, F[p + 1] + y, F[p + 2] + z); } g.esp.value += 4; };
     // three corners (x, y, distance) and how bright each of them is; colour
     ret("$car", (p, g) => { const f = M.fig; if (!f) return 1; const t = f.t; for (let i = 0; i < 9; i++) t.push(F[p + i]); const c = g.ecx.value & 255; t.push(F[0x1FE40 >> 2], F[p + 9], F[p + 10], c); if (c >= 192) f.car = c - 192 >> 3; return 0; });
