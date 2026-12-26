@@ -307,7 +307,7 @@ const modern = () => S.look !== "o" && cur;
 const near = () => S.near === undefined ? S.zoom === false ? 0 : 55 : S.near, closeUp = () => { const v = near(), cs = M.carScale(H), f = Math.pow(2, v / 40 - .625); return v > 0 && cs > 0 && AGARI * f / cs > 1.04 ? Math.min(v > 25 ? 7 : 2.2, AGARI * f / cs) : 1; };
 // the closer the camera, the finer the picture of the track has to be
 const fine = () => Math.min(lost ? 1000 : 2000, Math.floor((gl.getParameter(gl.MAX_TEXTURE_SIZE) - 8) * H / W), Math.max(900, Math.round(480 * geo.z * dpr * 1.3 * Math.max(1, closeUp()))));
-let today = "m"; const bin = q => { const h = q || hdp; if (!h) return; for (const k of ["tex", "depth", "inf"]) if (h[k]) gl.deleteTexture(h[k]); if (!q) hdp = null; }, lively = () => S.life !== false && !tired;
+let today = "m"; const bin = q => { const h = q || hdp; if (!h) return; for (const k of ["tex", "depth", "inf"]) if (h[k]) gl.deleteTexture(h[k]); if (!q) hdp = null; }, lively = () => S.life !== false && !tired && akku() > 0;
 let crawl = 0; var tired = false; // too slow for moving water and trees
 function paint(src) { for (const e of ["v", "c", "k", "at"]) if (Array.isArray(src[e])) src[e] = (e === "v" ? Float32Array : e === "c" ? Uint8Array : Uint32Array).from(src[e]); let h = fine(); for (;;) { const q = HD.build(gl, src, Math.round(W / H * h / 2) * 2, h, { depth: true, sm: lost ? 2048 : 4096, day: today, life: lively() }); if (!q.err) { bin(); hdp = q; hdp.src = src; return; } bin(q); if (h <= 1000) throw new Error("GL " + q.err); h = 1000; } }
 function sharpen() { if (!hdp || !hdp.src || !cur || picM !== M || fine() < hdp.h * 1.25) return; try { paint(hdp.src); } catch (e) { console.warn(e); } gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, texB); gl.bindVertexArray(uni.va); gl.useProgram(uni.p); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
@@ -544,8 +544,13 @@ function digit(e, ms) { const n = String(Math.max(1, Math.min(3, Math.ceil(ms / 
    picture that still keeps the pace is searched for and remembered; if it does not help, something else holds the phone back (iPhones in low
    power mode never show more than 30), and the picture stays
    fairly fine, only a little coarser to keep the phone cool. */
+/* Battery: nearly all of it goes into painting, so what counts is how many pictures a second and how many dots each has.
+   S.akku: 0 thrifty (30 pictures, coarser, still surroundings), 1 balanced (as set by default), 2 best picture */
+const akku = () => [0, 1, 2].includes(S.akku) ? S.akku : 1, topCap = () => [1.5, 1.8, 2.2][akku()], gap = () => akku() ? 10.6 : 27;
+// screens on which nothing moves but the water: twenty pictures a second are enough
+const still = now => !!cur && [0, 5, 7].includes(M.state) && now > zoomT && view.t && Math.abs(view.z - 1) < .01;
 const Pace = { n: 0, sum: 0, busy: 0, at: 0, lo: 1.3, hi: 2.2, step: "", from: 0, off: 0, fps: 0, held: false };
-const setCap = v => { cap = v; Pace.n = -14; Pace.sum = Pace.busy = 0; layout(); }, startCap = () => { const k = S.cap; Pace.held = false; Pace.step = ""; Pace.off = 0; Pace.hi = 2.2; cap = k && k.v ? Math.min(2.2, k.v + (Date.now() - k.at > 864e5 ? .3 : 0)) : 2.2; };
+const setCap = v => { cap = v; Pace.n = -14; Pace.sum = Pace.busy = 0; layout(); }, startCap = () => { const k = S.cap; Pace.held = false; Pace.step = ""; Pace.off = 0; Pace.hi = topCap(); cap = k && k.v ? Math.min(topCap(), k.v + (Date.now() - k.at > 864e5 ? .3 : 0)) : topCap(); if (!akku()) Pace.held = true; };
 function pace(now) {
   const d = now - (tick.l || now); tick.l = now; if (!cur || !race || M.state < 1 || M.state > 3 || document.hidden || counting.on) { Pace.n = -20; Pace.sum = 0; return; }
   if (d >= 200 && d < 3000) { if (++crawl > 5 && hdp && (hdp.life || cap > 1.3)) { tired = true; hdp.life = false; crawl = 0; setCap(1.3); } return; } crawl = 0; if (d <= 0 || d >= 200) return;
@@ -557,12 +562,12 @@ function pace(now) {
   if (ok) Pace.lo = cap; else Pace.hi = cap; if (Pace.hi - Pace.lo > .3) return setCap((Pace.lo + Pace.hi) / 2); Pace.step = ""; S.cap = { v: Math.round(Pace.lo * 100) / 100, at: Date.now() }; keep(); if (cap !== Pace.lo) setCap(Pace.lo); }
 const fpsOn = () => S.fps === true;
 function tick(now) {
-  if (stop) return; requestAnimationFrame(tick); if (!fits()) layout();
+  if (stop) return; requestAnimationFrame(tick); if (now - (tick.at || 0) < gap()) return; tick.at = now; if (!fits()) layout();
   pace(now); if (!R && turned && !upright()) { turned = false; if ($("pau").hidden) countIn(); } if (counting(now) || !R && (!$("box").hidden || !$("pau").hidden || upright())) { t0 = now - M.vt; if (upright()) { held.clear(); keys(); turned = true; } else if (cnt) { dirty = true; draw(now); } else if (cur && now < zoomT) { dirty = true; draw(now); } return; }
   const now0 = performance.now(); try { if (now - t0 - M.vt > 100) t0 = now - M.vt - 17; if (cur) { M.hookDraw(); if (!R) drive(); reel(); }
     if (!quali(now) && strategy(now)) { if (!R) t0 = now - M.vt; return; } if (R) { if (!netStep(now)) return; } else { M.vt = Math.max(M.vt, now - t0); M.wait = null; if (!M.run()) return quit(); if (cur && Quali.due(M)) { Quali.finish(M); t0 = performance.now() - M.vt; dirty = true; } } { const w = M.wait; if (w && w.box) { show(w.box); return; } race = !(w && w.ms > 1); if (cur && !R) { if (race) ended = 0; else if (++ended > 15 && M.atMenu()) return quit(); } }
     if (M.flips !== fc) { fc = M.flips; lastFlip = now; } else if (!race) lastFlip = now; if (race && M.flips && now - lastFlip < 50 && now > escAt + 400) menuOpen = false;
-    $("hint").hidden = (!waiting() || choosing() || quWait() || !$("plan").hidden) && now > hintT; if (now > hintT) $("hint").textContent = "Zum Fortfahren tippen"; if (cur && !race && !menuOpen) return; draw(now); sound(); tick.w = performance.now() - now0; if (now - (tick.s || 0) > 1500) { tick.s = now; saveOpts(); }
+    $("hint").hidden = (!waiting() || choosing() || quWait() || !$("plan").hidden) && now > hintT; if (now > hintT) $("hint").textContent = "Zum Fortfahren tippen"; if (cur && !race && !menuOpen) return; if (!still(now) || now - (tick.d || 0) > 45) { tick.d = now; draw(now); } sound(); tick.w = performance.now() - now0; if (now - (tick.s || 0) > 1500) { tick.s = now; saveOpts(); }
   } catch (e) { if (e.exit) quit(); else { console.error(e); quit("Das Spiel ist stehen geblieben: " + e.message); } } }
 // phases of a race: 0 track info, 1 lights, 2 and 3 driving, 5 result, 7 points, 9 ceremony; the odd ones out wait for a key
 const waiting = () => cur ? race && !menuOpen && [0, 5, 7, 9].includes(M.state) : race && !menuOpen && performance.now() - lastFlip > 400;
@@ -791,6 +796,7 @@ function forms() {
   const names = (re, d) => { const s = new Set(); for (const k of mem.keys()) { const m = re.exec(k); if (m) s.add(m[1]); } if (!s.size) s.add(d); return [...s].map(n => [n, { Default: "Standard", Funny: "Lustig", Suomi: "Finnisch", English: "Englisch" }[n] || n]); };
   line($("cSnd"), "Klangpaket", choose("Klangpaket", og("set"), os("set"), names(/^sounds\/([^/]+)\//i, "Default"))); talkBars($("cSnd"));
   line($("cPic"), "Grafik", seg(() => S.look || "n", v => { S.look = v; keep(); }, [["n", "Modern"], ["o", "Original"]])); line($("cPic"), "Auflösung", seg(() => S.res, v => { S.res = v; keep(); }, [["k", "Klassisch"], ["s", "Scharf"], ["m", "Maximal"]]));
+  line($("cPic"), "Akku", seg(akku, v => { S.akku = v; S.cap = null; keep(); }, [[0, "Sparsam"], [1, "Ausgewogen"], [2, "Beste Grafik"]]), "Sparsam: 30 statt 60 Bilder pro Sekunde, gröberes Bild, ruhige Umgebung.");
   line($("cPic"), "Bewegte Umgebung", tog("Bewegte Umgebung", () => S.life !== false, v => { S.life = v; keep(); }), "Wellen, Bäume, Zuschauer. Aus spart Akku."); line($("cPic"), "Bildrate anzeigen", tog("Bildrate anzeigen", fpsOn, v => { S.fps = v; keep(); if (!v) $("fps").hidden = true; }), "Bilder pro Sekunde im Rennen"); line($("cPic"), "Geisterauto", tog("Geisterauto", og("ghost"), os("ghost")), "Ihre Bestzeit fährt im Zeitfahren mit."); line($("cPic"), "Schatten", tog("Schatten", og("shadows"), os("shadows")));
   bar($("cPic"), "Effekte", og("fx"), os("fx"), 100, "%"); line($("cPic"), "Farbpalette", choose("Farbpalette", og("pal"), os("pal"), names(/^palettes\/([^/]+)\.pal$/i, "Default")));
   line($("cGame"), "Sprache im Rennen", choose("Sprache", og("lang"), os("lang"), names(/^lang\/([^/]+)\.lng$/i, "English")));
