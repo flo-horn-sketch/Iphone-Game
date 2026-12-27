@@ -20,7 +20,7 @@ function tyres(M, c) { if (M.phys && M.phys.on & FA.TYRES) FA.put(M, c, FA.weath
 function save(M) { const s = M.surfInfo && M.screen ? M.surfInfo(M.screen) : null, rg = M.ranges().map(q => q.slice()); return { rg, d: rg.map(([a, b]) => M.u8.slice(a, b)), r: REG.map(k => M.g[k].value), p: M.pending.slice(), vt: M.vt, ev: M.events.slice(), w: M.wait, fl: M.idleFlips, free: [...M.free].map(([k, l]) => [k, l.slice()]), brk: M.brk, px: s && [s.px, M.u8.slice(s.px, s.px + s.p * s.h)] }; }
 function load(M, s) { const u = M.u8, au = u.slice(0x4AB060, 0x4AB130); s.rg.forEach(([a], i) => u.set(s.d[i], a)); u.set(au, 0x4AB060); REG.forEach((k, i) => { M.g[k].value = s.r[i]; }); M.g.unw.value = 0; M.g.nfr.value = 0; M.pending = s.p; M.vt = s.vt; M.events = s.ev; M.wait = s.w; M.idleFlips = s.fl; M.free = new Map(s.free); M.brk = s.brk; if (s.px) u.set(s.px[1], s.px[0]); }
 const quick = (M, f) => { const was = M.noDraw; M.noDraw = true; M.trial = true; try { f(); } finally { M.noDraw = was; M.trial = false; } };
-function begin(M) { M.qs = save(M); quick(M, () => { M.u8[STATE] = 2; M.u8[0x4A47E2] = 0; M.i32[0x4A4760 >> 2] = 999; M.u8[0x4A4733] = 0; for (let i = 0; i < 40 && M.i32[CLOCK] < 3; i++) M.step(); });
+function begin(M) { M.bare = false; M.qs = save(M); quick(M, () => { M.u8[STATE] = 2; M.u8[0x4A47E2] = 0; M.i32[0x4A4760 >> 2] = 999; M.u8[0x4A4733] = 0; for (let i = 0; i < 40 && M.i32[CLOCK] < 3; i++) M.step(); });
   const k = start(M), H = all(M).filter(c => human(M, c)), w = Math.min(2.6, 8 / H.length); for (let i = 0; i < 64; i++) M.i32[Q + i] = 0; for (const c of all(M)) { const i = H.indexOf(c); tyres(M, c); if (i >= 0) put(M, c, k, (i - (H.length - 1) / 2) * w); } M.i32[Q] = 1; }
 const limit = M => M.u16[0x4A47E0 >> 1] * 40 + 2000;
 // a car at the line: the clock of its lap starts
@@ -45,6 +45,8 @@ function grid(M, L) { const f = M.f32, n = L.length, spot = [], loc = []; for (l
   L.forEach((c, p) => { const o = CARS + c * SZ >> 2, { b, ax } = spot[p], P = b.map((v, i) => v + ax[6 + i] * loc[c].len); for (let i = 0; i < 9; i++) f[o + 31 + i] = ax[i]; for (let i = 0; i < 3; i++) f[o + 22 + i] = P[i]; loc[c].w.forEach((w, q) => { for (let i = 0; i < 3; i++) f[o + 58 + q * 3 + i] = P[i] + w[0] * ax[i] + w[1] * ax[3 + i] + w[2] * ax[6 + i]; }); M.u8[CARS + c * SZ] = p; M.i32[(0x4A47C0 >> 2) + p] = c; }); }
 // for the page
 const time = (M, c) => M.i32[Q + 16 + c], since = (M, c) => M.i32[Q + 8 + c] ? M.i32[CLOCK] - M.i32[Q + 8 + c] : -1, order = M => all(M).sort((a, b) => M.u8[CARS + a * SZ] - M.u8[CARS + b * SZ]);
-return { wanted, phase, runs, begin, tick, due, finish, time, since, order, hidden: (M, c) => runs(M) && !human(M, c), pending: M => M.state === 0 && phase(M) === 0 && wanted(M), reset(M) { for (let i = 0; i < 64; i++) M.i32[Q + i] = 0; } };
+// paints the picture anew without leaving a trace in the race: painting also moves things in the memory of the game
+const paint = M => { if (!M.paint || !M.drawFn || M.noDraw) return; const s = save(M); s.px = null; try { M.paint(); } finally { load(M, s); } };
+return { paint, wanted, phase, runs, begin, tick, due, finish, time, since, order, hidden: (M, c) => runs(M) && !human(M, c), pending: M => M.state === 0 && phase(M) === 0 && wanted(M), reset(M) { for (let i = 0; i < 64; i++) M.i32[Q + i] = 0; } };
 })();
 if (typeof module !== "undefined") module.exports = Quali;

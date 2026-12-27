@@ -209,6 +209,6 @@ const WAGEN = (() => {
   // which car it is, told by its measures in the running original; an unknown one keeps its old look
   const which = (a, b, c) => list.find(k => Math.abs(T[k].sig[0] - a) < .02 && Math.abs(T[k].sig[1] - b) < .02 && Math.abs(T[k].sig[2] - c) < .02) || null;
   function get(k) { if (!ready[k]) { const m = new Mesh(); T[k].mesh(m); const r = m.done(); ready[k] = { ...T[k], v: r.v, n: r.n, sheet: () => sheet((V, h) => T[k].paint(V, h)) }; } return ready[k]; }
-  return { get, which, list, SHEET, U };
+  return { get, which, list, SHEET, U, Mesh };
 })();
 if (typeof module !== "undefined") module.exports = WAGEN;
